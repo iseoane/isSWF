@@ -82,7 +82,8 @@ function declaredArgv(command, pathApi) {
 /**
  * Validates the assignment, creates the worktree on the new branch at the base and runs every locked install that
  * the created worktree's tree carries (one whose prefix has no package.json in that tree is `not-applicable`), then the
- * `lockedInstalls` the base branch declares (`readDeclaration`), each reported with its `command`.
+ * `lockedInstalls` the base branch declares (`readDeclaration`), each reported with its `command`; `declaredInstallsSkipped`
+ * says why when the base branch does not exist.
  * With `initiative`, the resolved base must be the tip of that initiative's branch, read without network access from
  * `refs/remotes/origin/initiative/<id>` when it exists (where `isswf-integrate` pushes) unless the local branch is its descendant, else from the local branch;
  * `allowBase` (a stated reason) accepts another base and is reported.
@@ -136,7 +137,7 @@ export async function prepareWorktree({ project, branch, path: destination, base
     },
     dir: project,
   });
-  // A repository without the base branch has no declaration to run; a declaration that cannot be read stops here.
+  // A repository without the base branch has no declaration to run, which the result reports; a declaration that cannot be read stops here.
   if (declaration.problem !== undefined && !declaration.noBase)
     throw Object.assign(new Error(`project-guards-invalid: ${declaration.problem}`), {
       code: 'project-guards-invalid',
@@ -179,6 +180,7 @@ export async function prepareWorktree({ project, branch, path: destination, base
     path: target,
     base: baseSha,
     installs,
+    ...(declaration.noBase && { declaredInstallsSkipped: declaration.problem }),
     ...(comparison && { initiative: comparison.initiative }),
     ...(comparison?.allowBase !== undefined && { allowBase: comparison.allowBase }),
   };

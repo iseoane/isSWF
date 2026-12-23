@@ -141,7 +141,7 @@ function timeoutOperands(words) {
   return words.slice(i);
 }
 
-const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
+const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'push-location', 'set-location', 'sl']);
 const VARIABLE = /^\$(?:(\w+)|\{(\w+)\})$/u;
 // A directory the command spells out, or null when it is a substitution, `~`, quoted text with spaces, `-`, or a variable that no
 // earlier literal assignment in the same command (`vars`) gave a value.
@@ -476,11 +476,18 @@ const VALUE_FLAGS = new Set([
   '--directory',
   '--project',
 ]);
+// Flags that take a value only for the command that names them.
+const COMMAND_VALUE_FLAGS = {
+  composer: ['--working-dir', '-d'],
+  uv: ['--python', '-p'],
+  bundle: ['--gemfile'],
+  cargo: ['--config'],
+};
 // The first word that is neither a flag nor the value of a flag that takes one.
-function subcommand(args, from = 0) {
+function subcommand(args, from = 0, valueFlags = []) {
   for (let i = from; i < args.length; i++) {
     if (!args[i].startsWith('-')) return { name: args[i], next: i + 1 };
-    if (VALUE_FLAGS.has(args[i])) i++;
+    if (VALUE_FLAGS.has(args[i]) || valueFlags.includes(args[i])) i++;
   }
   return { name: undefined, next: args.length };
 }
@@ -500,11 +507,13 @@ const INSTALLERS = {
 const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'pipx', 'corepack']);
 // A bare call of these installs; with only a version or help flag it prints and exits.
 const BARE_INSTALLERS = new Set(['yarn', 'bundle']);
+// Package managers that `python -m <name>` runs.
+const PYTHON_MODULES = /^(?:pip[\d.]*|poetry|uv|pipx)$/u;
 const INFORMATION_FLAG = /^(?:-v|--version|-h|--help)$/u;
 
 export function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
-  const { name, next } = subcommand(args);
+  const { name, next } = subcommand(args, 0, COMMAND_VALUE_FLAGS[command]);
   if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
   // `npm init <package>` downloads and runs a `create-<package>`; without one it only writes a manifest.
   if (command === 'npm' && (name === 'init' || name === 'innit')) return subcommand(args, next).name !== undefined;
@@ -517,7 +526,12 @@ export function acquires({ command, args }) {
   if (command === 'dotnet') return name === 'add' && args.slice(next, next + 2).includes('package');
   if (/^(?:python[\d.]*|py)$/u.test(command)) {
     const at = args.indexOf('-m');
-    return at >= 0 && /^pip[\d.]*$/u.test(args[at + 1] ?? '') && subcommand(args, at + 2).name === 'install';
+    const module = at < 0 ? undefined : args[at + 1];
+    if (!PYTHON_MODULES.test(module ?? '')) return false;
+    return acquires({
+      command: module.startsWith('pip') && module !== 'pipx' ? 'pip' : module,
+      args: args.slice(at + 2),
+    });
   }
   return INSTALLERS[command]?.includes(name) ?? false;
 }

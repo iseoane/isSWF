@@ -8,10 +8,21 @@ import { parseProjectGuards, PROJECT_GUARDS_FILE } from './isswf-gate-tamper-cor
 // isSWF's own installs, which the guard allows in every project; a refusal names each one only where the base locks it.
 const TOOLING = ['tooling/quality', 'tooling/host-tests'];
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
-const DIRECTORY_COMMANDS_UNTRACKED = new Set(['popd', 'pop-location']);
-// An output redirection, which may follow a declared command; alone, it takes the next word as its target.
-const OUTPUT_REDIRECTION = /^(?:\d*|\*|&)?(?:>>?|>&|&>|>\|)/u;
-const OUTPUT_REDIRECTION_ALONE = /^(?:\d*|\*|&)?(?:>>?|>&|&>|>\|)$/u;
+// Commands that can move the shell to a directory the segments do not record: a stack, a wrapper of `cd`, or text run in the same shell.
+const DIRECTORY_COMMANDS_UNTRACKED = new Set([
+  'popd',
+  'pop-location',
+  'builtin',
+  'eval',
+  'source',
+  '.',
+  'invoke-expression',
+  'iex',
+]);
+// An output redirection, which may follow a declared command; alone, it takes the next word as its target. PowerShell's `*>` is not
+// one here: in a POSIX shell the `*` is a word of its own, every file name in the directory, and the segments do not say which shell runs.
+const OUTPUT_REDIRECTION = /^(?:\d*|&)(?:>>?|>&|&>|>\|)[^<]*$/u;
+const OUTPUT_REDIRECTION_ALONE = /^(?:\d*|&)(?:>>?|>&|&>|>\|)$/u;
 // What may stand before and after a declared command. Any other operator, such as the `(` of `$(...)` or the `{` of a
 // brace expansion, gives the shell more words for the same command.
 const BEFORE = new Set([undefined, ';', '&&', '||', '|', '&', '(', '{']);
@@ -87,7 +98,7 @@ const declaredNote = ({ installs, problem, branch, ref }) => {
     return `The installs this project declares could not be read, so none is allowed: ${problem}.`;
   if (installs.length)
     return `The installs this project declares in ${ref} are ${installs.map((command) => `\`${command}\``).join(', ')}: run one exactly as written, at the root of a checkout of this repository.`;
-  return `This project declares no locked install. To declare one, add \`"lockedInstalls": ["<exact command>"]\` to \`${PROJECT_GUARDS_FILE}\` in its state directory (\`.isswf/\` or \`.factory/\`) on the base branch \`${branch}\` (docs/en/operations.md, Shell command guard).`;
+  return `This project declares no locked install. To declare one, add \`"lockedInstalls": ["<exact command>"]\` to \`${PROJECT_GUARDS_FILE}\` in its state directory (\`.isswf/\` or \`.factory/\`) on the base branch \`${branch}\` (<factory-root>/docs/en/operations.md, Declared locked installs).`;
 };
 
 const toolingNote = (tooling) =>
@@ -139,7 +150,6 @@ export async function guardShellCommand(command, { cwd, git, toNative = (dir) =>
     declaration = await readDeclaration({ git, dir: cwd });
     if (declaration.installs.length) {
       const segments = tokenize(command);
-      // `popd` moves to a directory the segments do not record.
       const untracked = segments.some((segment) => DIRECTORY_COMMANDS_UNTRACKED.has(segment.command));
       const home = await checkoutAt(git, cwd);
       let allowed = home !== undefined && !untracked;

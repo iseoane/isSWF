@@ -23,7 +23,10 @@ const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
  * data written under the wrong shape or place, which a code revert does not undo. Records under an initiatives directory alone are not code.
  */
 const DECLARED_PATHS = [
-  { kind: 'authority', pattern: /^tools\/isswf-(?:dispatch[^/]*|command-core|host-command)\.mjs$/u },
+  {
+    kind: 'authority',
+    pattern: /^tools\/isswf-(?:dispatch[^/]*|command-core|locked-installs-core|host-command)\.mjs$/u,
+  },
   {
     kind: 'persisted-key',
     pattern: /^tools\/isswf-(?:plan|record-new|snapshot|ledger|runs|proposals|misses)-core\.mjs$/u,
