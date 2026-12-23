@@ -12,6 +12,7 @@ Integration: initiative-branch
 - 2026-12-23: Design. One file, `<state>/project-guards.json`, holds what a project declares to the guards: its CI and quality paths (J002) and its locked installs as exact commands (J005). It is read at the base, so a job cannot change the rules that judge it. Exact commands serve any package manager without a parser for each.
 - 2026-12-23: Foreign projects. The operator asked "Y que podemos hacer para que a partir de ahora no se te pase que isswf no es solo el mismo si no para ajecutsrse en otros repos y lo tengas en cuenta??". The coordinator proposed a new job after J005 with a CI test on example projects, a rule in `AGENTS.md` and a line in `REVIEW.md`, and asked "¿Añado ese job con las tres, incluido el cambio en `REVIEW.md`?". The operator answered "Ok". This starts J009 and approves that one line of `REVIEW.md`; any other change to `REVIEW.md` stays reserved.
 - 2026-12-23: Audit before the close. The operator wrote "Antes de cerrar la iniciativa por favor lanza una auditoría" and then set its scope: "La auditoría completa, no solo de los cambios que hemos hecho". After the last job is integrated and before the pull request merges, an independent read-only audit covers the whole of isSWF on the closing head, like the external audit of 1.13.0: guards and authority, tools, hooks, dependencies, CI, packaging, skills and roles, tests, and guides in both languages, judged also in a foreign project and on Windows. It also says whether each of the eleven findings and the identity finding is really fixed. Its findings are reported to the operator, and the initiative does not close while one that blocks is open.
+- 2026-12-23: Performance audit. The operator wrote "Haz también una auditoría independiente para ver como podemos optimizar en tiempos, consumo de memoria y consumo de cpu". It is a second independent read-only audit, separate from the full one and at the same point: on the closing head, with no other work running that would distort a measurement. It covers wall-clock time, memory and CPU of what an operator of any project waits for (the hooks and guards of each call, dispatch, and the plan, review, verify and integrate commands) and of the development of isSWF (test tiers, CI and temporary files). Each proposal has a measurement, its expected gain and its risk. The proposals are reported to the operator, who decides which ones to do. They do not hold the close.
 
 ## J001
 
@@ -78,13 +79,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, one checked script and two workflow files; coordinator inline because it measures the registry
 - Objective: CI audits the three lockfiles, and the identity guard runs on every push to `main`
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the audit script and the identities workflow inline, then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -93,17 +94,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass with no blocking findings; job tier passed at 64b52f0a (63 passed); the three lockfiles are audited and the identity guard runs on every push
+- merge risk: high (V002)
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: M, the command guard on every host and the worktree preparation; three correction cycles
 - Objective: A project declares its own locked installs, and the refusal of a package install names what that project allows
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J004.
+- Next step: Worker attempt A001.
 
 ### Acceptance
 
