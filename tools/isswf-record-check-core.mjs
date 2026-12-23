@@ -1110,10 +1110,11 @@ export function correctionChainRequest({ text, jobRecords }) {
 
 const BRIEF_NAME = /^brief-r\d+\.md$/u;
 
-/** Each path inside a user's home directory that `text` holds, as the violation a new record is refused for. */
-export function homePathViolations(text) {
+/** Each path inside a user's home directory that `text` holds, as the violation a new record is refused for; a line `baseText` also holds is not judged. */
+export function homePathViolations(text, baseText) {
+  const held = new Set(baseText?.split('\n').map((line) => line.trimEnd()));
   return text.split('\n').flatMap((line, index) =>
-    findHomePaths(line).map(({ portable, anonymous }) => ({
+    (held.has(line.trimEnd()) ? [] : findHomePaths(line)).map(({ portable, anonymous }) => ({
       code: 'home-path',
       line: index + 1,
       message: `line ${index + 1} holds a path inside a user's home directory, which is published with the record: write it as "${portable}" when it is yours, relative to the project when it is inside it, or as "${anonymous}" when it is another person's or no home directory at all, such as a web route`,
@@ -1193,7 +1194,12 @@ export function checkRecord({
 }) {
   const name = baseName(path);
   let violations = [];
-  if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
+  if (name === 'plan.md')
+    violations = [
+      ...planViolations(text, jobFiles, basePlan, newRecord),
+      // Only a named base tells the lines a plan already held.
+      ...(newRecord === undefined ? [] : homePathViolations(text, basePlan)),
+    ];
   else if (RECORD_NAME.test(name))
     violations = [
       ...runViolations(text),

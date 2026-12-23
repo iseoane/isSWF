@@ -65,6 +65,18 @@ function below(path, directory) {
 
 const fromHome = (rest) => (rest === '' ? '~' : `~/${rest}`);
 
+// The matches of `pattern` that name a person. A passed-over match is searched again from its second character, because its rest may hold a
+// person's path, as in `/home/runner/work=/home/<name>`.
+function personMatches(line, pattern) {
+  const search = new RegExp(pattern);
+  const found = [];
+  for (let match = search.exec(line); match; match = search.exec(line)) {
+    if (!NOT_A_PERSON.has(match.groups.name.toLowerCase()) && !insideWebAddress(line, match.index)) found.push(match);
+    else search.lastIndex = match.index + 1;
+  }
+  return found;
+}
+
 /**
  * The paths inside a user's home directory that one line holds (`/home/<name>`, `/Users/<name>` and `<drive>:\Users\<name>`, also as
  * WSL and Git Bash write it), in order, as `{ index, path, portable, anonymous }`; `portable` is the `~/` form and `anonymous` the same path
@@ -72,8 +84,7 @@ const fromHome = (rest) => (rest === '' ? '~' : `~/${rest}`);
  */
 export function findHomePaths(line) {
   return (
-    PATTERNS.flatMap((pattern) => [...line.matchAll(pattern)])
-      .filter(({ index, groups }) => !NOT_A_PERSON.has(groups.name.toLowerCase()) && !insideWebAddress(line, index))
+    PATTERNS.flatMap((pattern) => personMatches(line, pattern))
       .map(({ 0: path, index, groups }) => ({
         index,
         path,
