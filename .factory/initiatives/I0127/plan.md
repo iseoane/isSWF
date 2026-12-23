@@ -203,18 +203,19 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M, one page of 43,000 words divided in two languages without a change of meaning
 - Objective: The operations guide holds daily use, and a reference per tool holds the detail
 - Depends on: J005, J006, J007, J009, J010
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J005, J006, J007, J009 and J010.
+- Next step: Dispatch the worker.
 
 ### Acceptance
 
 - `docs/en/operations.md` covers the daily use, and the detail of each tool is in its own reference pages. Every link and quoted section name in the repository resolves. No rule is lost: each paragraph of the old page is in one of the new ones. The Spanish mirror matches. Audit finding 7.
 - An installed release holds each guide page that its own files name. Today the package ships instructions and messages that name `docs/en/operations.md`, but not the page.
+- The message check of `tests/isswf-foreign-projects.mjs` accepts a correct pointer into the installed isSWF at any depth (J009, V002-F1).
 
 ### Evidence
 
