@@ -298,7 +298,21 @@ try {
       records[`${JOB}/${name}.md`] = `${git(other.worktree, 'show', `HEAD:${JOB}/${name}.md`)}\n`;
     forgeCommit(f, records, 'docs: missing records');
     const resumed = await perJob(f);
-    assert.notEqual(resumed.code, 'merged-without-records', JSON.stringify(resumed));
+    assert.equal(resumed.state, 'closed', JSON.stringify(resumed));
+  }
+  // A job whose head was pushed to the base on the remote, while the local base is behind: the printed steps close it as they are.
+  {
+    const f = await fixture();
+    git(f.project, 'push', '-q', '-f', 'origin', `${f.head}:refs/heads/main`);
+    const perJob = (job) => integrate(request(job, fakeGh(job).gh));
+    const [refused] = await refusedByBoth(f, 'no-own-commits', ['main'], [['integrate', perJob]]);
+    const steps = refused.next.split('close it by hand: ')[1];
+    const closed = spawnSync(steps, { shell: true, cwd: f.project, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(closed.status, 0, closed.stderr + closed.stdout);
+    assert.match(
+      git(f.project, 'show', 'origin/main:.factory/initiatives/I0001/plan.md'),
+      /## J001\r?\n(?:(?!## J).*\r?\n)*- Status: completed/u,
+    );
   }
   // Merged with its records and its close interrupted: it resumes to closed, also once the worktree is gone.
   {

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
@@ -671,6 +672,7 @@ try {
     ['absolute', { covers: ['/src/a.js'] }, /project-relative/u],
     ['outside', { covers: ['../a.js'] }, /project-relative/u],
     ['platform', { platforms: ['ubuntu'] }, /ubuntu.*linux/u],
+    ['file-as-directory', { covers: ['src/a.js/'] }, /write `src\/a\.js`/u],
   ];
   for (const [name, extra, form] of unusable) {
     const bad = makeRepo(`unusable-${name}`, [check('row-id', node('-e', ''), extra)], [], { 'src/a.js': 'a\n' });
@@ -698,6 +700,23 @@ try {
   const kinds = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
   assert.equal(kinds.status, 0, kinds.out.message);
   assert.equal(kinds.out.results[0].status, 'passed', 'the submodule path selects its check');
+  // The same submodule with a trailing `/` would never select its check.
+  const kindsManifest = join(typed.repo, '.factory/verification.json');
+  writeFileSync(kindsManifest, readFileSync(kindsManifest, 'utf8').replace('"vendor/lib"', '"vendor/lib/"'));
+  const slashed = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
+  assert.match(slashed.out.message ?? '', /write `vendor\/lib`/u, 'a submodule named as a directory');
+  // A tree whose directory list is longer than a small output limit is still read whole.
+  const large = makeRepo('large', [check('row-id', node('-e', ''), { covers: ['src'] })], [], { 'src/a.js': 'a\n' });
+  const sub = git(large.repo, 'rev-parse', 'HEAD:src');
+  const entries = Array.from({ length: 5000 }, (_, i) => `040000 tree ${sub}\ta${String(i).padStart(240, '0')}\n`);
+  const tree = execFileSync('git', ['mktree'], {
+    cwd: large.repo,
+    encoding: 'utf8',
+    input: `${git(large.repo, 'ls-tree', 'HEAD')}\n${entries.join('')}`,
+  }).trim();
+  git(large.repo, 'update-ref', 'HEAD', git(large.repo, 'commit-tree', '-m', 'large', tree));
+  const listed = await verify(large.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp');
+  assert.match(listed.out.message ?? '', /write `src\/`/u, 'a directory in a large tree');
   // A route file's row stays valid after the file is removed.
   git(usable.repo, 'rm', '-q', 'app/[id]/page.js');
   git(usable.repo, 'commit', '-qm', 'remove the route');
