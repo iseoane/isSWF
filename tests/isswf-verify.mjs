@@ -663,6 +663,53 @@ try {
   const dollars = makeRepo("dollar-$&-$$-$`-$'", printRoot);
   assert.equal(await rootOf(dollars.repo), dollars.repo, 'a root path with replacement patterns');
 
+  // A `covers` or `platforms` value that would never select the check is refused, naming the row and the right form.
+  const unusable = [
+    ['glob', { covers: ['src/**'] }, /src\/\*\*.*`src\/`/u],
+    ['directory', { covers: ['src'] }, /`src\/`/u],
+    ['absolute', { covers: ['/src/a.js'] }, /project-relative/u],
+    ['outside', { covers: ['../a.js'] }, /project-relative/u],
+    ['platform', { platforms: ['ubuntu'] }, /ubuntu.*linux/u],
+  ];
+  for (const [name, extra, form] of unusable) {
+    const bad = makeRepo(`unusable-${name}`, [check('row-id', node('-e', ''), extra)], [], { 'src/a.js': 'a\n' });
+    const { out } = await verify(bad.repo, '--base', bad.head, '--tier', 'job', '--no-stamp');
+    assert.equal(out.code, 'verification-invalid', name);
+    assert.match(out.message, /row-id/u, name);
+    assert.match(out.message, form, name);
+  }
+  const usable = makeRepo(
+    'usable',
+    [check('row-id', node('-e', ''), { covers: ['src/', 'src/a.js', 'not-there.md', 'app/[id]/page.js'] })],
+    [],
+    { 'src/a.js': 'a\n', 'app/[id]/page.js': 'p\n' },
+  );
+  assert.equal((await verify(usable.repo, '--base', usable.head, '--tier', 'job', '--no-stamp')).status, 0);
+  const own = await verify(resolve(process.argv[2] || '.'), '--base', 'HEAD', '--tier', 'job', '--only', 'no-such-check');
+  assert.equal(own.out.code, 'check-not-found', `this repository's verification file is accepted: ${own.out.message}`);
+
+  // A run that ends on another commit than it started on vouches for neither: no stamp, and both commits named.
+  const commit = ['git', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=none', 'commit', '-q', '--allow-empty'];
+  const moving = makeRepo('moving', [check('moves', [...commit, '-m', 'moved'])]);
+  git(moving.repo, 'update-ref', 'refs/remotes/origin/main', moving.head);
+  const moved = await verify(moving.repo, '--tier', 'job');
+  assert.equal(moved.out.code, 'stamp-withheld', JSON.stringify(moved.out.stamp));
+  assert.equal(moved.status, 3);
+  assert.equal(moved.out.stamp.written, false);
+  for (const sha of [moving.head, git(moving.repo, 'rev-parse', 'HEAD')])
+    assert.match(moved.out.stamp.reason, new RegExp(sha, 'u'));
+
+  // A base that does not resolve, or gives no stamp, names the setting that changes the base branch.
+  const setting = /git config isswf\.baseBranch <branch>/u;
+  const lost = makeRepo('no-base', [check('row-id', node('-e', ''))]);
+  git(lost.repo, 'branch', '-qm', 'trunk');
+  const unresolved = await verify(lost.repo, '--tier', 'job');
+  assert.equal(unresolved.out.code, 'base-not-found');
+  assert.match(unresolved.out.message, setting);
+  const uncovered = await verify(lost.repo, '--base', lost.head, '--tier', 'job');
+  assert.equal(uncovered.out.code, 'base-gives-no-stamp');
+  assert.match(uncovered.out.message, setting);
+
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {
   rmSync(temp, { recursive: true, force: true });
