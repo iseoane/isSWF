@@ -57,13 +57,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, two lockfiles with their pins, one advisory note and the tests that name them; coordinator inline because a worker may not install packages
 - Objective: The delegation and host-test dependencies have no known vulnerability that a published version fixes
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Update the two lockfiles inline, then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -73,7 +73,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass; job tier and host checks exit 0 at 0f6129d795286a9182c8f8eaa52596ef119b9195
+- merge risk: medium (V001)
 
 ## J004
 
