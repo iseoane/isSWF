@@ -9,6 +9,7 @@ Instala isSWF una vez e inicializa cada repositorio donde quieras utilizarlo. Un
 Necesitas:
 
 - Git y una release ejecutable de confianza para tu sistema operativo y arquitectura. El núcleo de la factoría no necesita instalar Node.js ni Bun; Pi, Claude, los SDK y las comprobaciones del proyecto mantienen sus propios requisitos.
+- Node.js 24 o posterior con npm, para instalar y ejecutar los paquetes que necesita la delegación.
 - Un proyecto Git existente.
 - Pi o Claude Code ya instalado.
 - Una cuenta de modelos compatible y autenticada antes de ejecutar encargos con agentes.

@@ -266,7 +266,7 @@ Pi is the reference execution host. Its isolated workers require the documented 
 
 The Claude Code plugin provides its own entry points, and both hosts delegate through `isswf dispatch`. This does not establish feature parity with Pi. The new installation flow does not claim fresh live validation in Claude.
 
-The newer complete-package installation and migration work is being prepared for release. The repository's version number is not evidence of an npm publication or public marketplace availability.
+The repository's version number is not evidence of an npm publication or public marketplace availability.
 
 The following limits remain important:
 

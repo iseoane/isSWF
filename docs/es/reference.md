@@ -266,7 +266,7 @@ Pi es el entorno de ejecución de referencia. Sus workers aislados necesitan las
 
 El plugin de Claude Code proporciona sus propias entradas, y ambos hosts delegan mediante `isswf dispatch`. Esto no acredita las mismas funciones que Pi. El nuevo flujo de instalación no afirma una validación real reciente en Claude.
 
-El trabajo más reciente de instalación del paquete completo y migraciones se está preparando para su publicación. El número de versión del repositorio no demuestra que exista una publicación en npm o un marketplace público.
+El número de versión del repositorio no demuestra que exista una publicación en npm o un marketplace público.
 
 Siguen siendo importantes estos límites:
 
