@@ -13,6 +13,7 @@ Integration: initiative-branch
 - 2026-12-23: Foreign projects. The operator asked "Y que podemos hacer para que a partir de ahora no se te pase que isswf no es solo el mismo si no para ajecutsrse en otros repos y lo tengas en cuenta??". The coordinator proposed a new job after J005 with a CI test on example projects, a rule in `AGENTS.md` and a line in `REVIEW.md`, and asked "¿Añado ese job con las tres, incluido el cambio en `REVIEW.md`?". The operator answered "Ok". This starts J009 and approves that one line of `REVIEW.md`; any other change to `REVIEW.md` stays reserved.
 - 2026-12-23: Audit before the close. The operator wrote "Antes de cerrar la iniciativa por favor lanza una auditoría" and then set its scope: "La auditoría completa, no solo de los cambios que hemos hecho". After the last job is integrated and before the pull request merges, an independent read-only audit covers the whole of isSWF on the closing head, like the external audit of 1.13.0: guards and authority, tools, hooks, dependencies, CI, packaging, skills and roles, tests, and guides in both languages, judged also in a foreign project and on Windows. It also says whether each of the eleven findings and the identity finding is really fixed. Its findings are reported to the operator, and the initiative does not close while one that blocks is open.
 - 2026-12-23: Performance audit. The operator wrote "Haz también una auditoría independiente para ver como podemos optimizar en tiempos, consumo de memoria y consumo de cpu". It is a second independent read-only audit, separate from the full one and at the same point: on the closing head, with no other work running that would distort a measurement. It covers wall-clock time, memory and CPU of what an operator of any project waits for (the hooks and guards of each call, dispatch, and the plan, review, verify and integrate commands) and of the development of isSWF (test tiers, CI and temporary files). Each proposal has a measurement, its expected gain and its risk. The proposals are reported to the operator, who decides which ones to do. They do not hold the close.
+- 2026-12-23: Parallel jobs. The operator wrote "Recuerda que si quieres paralelizar puedes la máquina deberis estar solo con esto y puedes cerrar edge si quieres". J006 and J007 need nothing from J005 or J009, so they now depend on J004 and run beside J005, each in its own worktree, with at most three agents and one job tier at a time. They are integrated one by one. J009 still needs J005, and J008 waits for all of them because it divides a page they edit. J007 is now M: the recorded run directory has readers in both panes.
 
 ## J001
 
@@ -138,13 +139,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: M, public pages in two languages and one build message
 - Objective: A new reader can download, try, report and contribute from the public pages
-- Depends on: J009
+- Depends on: J004
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J009.
+- Next step: Worker attempt A001.
 
 ### Acceptance
 
@@ -158,13 +159,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: pending
-- Size: S, one check on new records with its test
+- Status: in-progress
+- Size: M, one check, the writers of records and every reader of a run directory on two hosts
 - Objective: New records hold no personal home path
-- Depends on: J006
+- Depends on: J004
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J006.
+- Next step: Worker attempt A001.
 
 ### Acceptance
 
@@ -179,10 +180,10 @@ Integration: initiative-branch
 - Status: pending
 - Size: M, one page of 43,000 words divided in two languages without a change of meaning
 - Objective: The operations guide holds daily use, and a reference per tool holds the detail
-- Depends on: J007
+- Depends on: J005, J006, J007, J009
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J007.
+- Next step: Wait for J005, J006, J007 and J009.
 
 ### Acceptance
 
