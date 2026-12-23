@@ -694,15 +694,17 @@ try {
   {
     const name = 'run-line';
     const sessionId = '5d3c9f0e-1b2a-4c7d-8e6f-0a1b2c3d4e5f';
+    // The record directory is inside the dispatch's home directory, so the line holds no home path.
+    const homeEnv = { HOME: root, USERPROFILE: root };
     const result = await run(name, 'ok', {
       agent: 'claude',
-      env: { ...envFor(name, 'ok'), STANDIN_SESSION_ID: sessionId },
+      env: { ...envFor(name, 'ok'), STANDIN_SESSION_ID: sessionId, ...homeEnv },
     });
     assert.equal(result.sessionId, sessionId);
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
     const line = RUN_LINE_SUFFIX.exec(prompt);
     assert.ok(line, `the prompt carries the Run line: ${prompt}`);
-    const runLine = `- Run: dispatch id=${result.dispatchId} dir=${result.recordDir}`;
+    const runLine = `- Run: dispatch id=${result.dispatchId} dir=~/${name}.records`;
     assert.equal(line[0].trim(), `Run line for your attempt record (copy it as is): ${runLine}`);
 
     const claudeDir = join(root, 'run-line-claude');
@@ -738,7 +740,12 @@ try {
         encoding: 'utf8',
         windowsHide: true,
         timeout: 30000,
-        env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'run-line-pi') },
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: claudeDir,
+          PI_CODING_AGENT_DIR: join(root, 'run-line-pi'),
+          ...homeEnv,
+        },
       },
     );
     assert.deepEqual(JSON.parse(checked.stdout).files[0].notes, [

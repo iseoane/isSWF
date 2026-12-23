@@ -117,7 +117,7 @@ try {
         'Plan path and revision, if used:': ` .factory/initiatives/I0001/plan.md, ${checkpoint}`,
         'Profile path and revision, if available:': ` .agents/roles/worker.md, blob ${blob(checkpoint, '.agents/roles/worker.md')}`,
         'Target codebase base (full Git SHA):': ` ${base}`,
-        'Exclusive checkout or worktree:': ` ${project}`,
+        'Exclusive checkout or worktree:': ' .',
         'Branch:': ' feat/x',
         'Candidate commit SHA:': ` ${candidate}`,
         'Model configuration path and input Git SHA (full SHA):': ` .factory/dispatch-selection.json, blob ${blob(checkpoint, '.factory/dispatch-selection.json')}`,
@@ -146,7 +146,7 @@ try {
         'Plan path and revision, if used:': ` .factory/initiatives/I0001/plan.md, ${base}`,
         'Profile path and revision, if available:': ' .agents/roles/researcher.md, not tracked at the checkpoint',
         'Target codebase base (full Git SHA):': ` ${base}`,
-        'Exclusive checkout or worktree:': ` ${project}`,
+        'Exclusive checkout or worktree:': ' .',
         'Branch:': ' main',
         'Model configuration path and input Git SHA (full SHA):':
           ' .factory/dispatch-selection.json, not tracked at the checkpoint',
@@ -310,6 +310,24 @@ try {
       await readFile(racer, 'utf8'),
       new RegExp(`^- Run: dispatch id=${dispatchId} dir=${dispatchRunDir.replaceAll('\\', '\\\\')}$`, 'mu'),
     );
+
+    // Inside the home directory the record directory and checkout are written as `~/...`, so a tool-written record passes the check as new.
+    {
+      const home = join(root, 'home');
+      const homeOut = join(root, 'dispatch-home.out');
+      const homeRun = join(home, 'runs', 'r1');
+      await writeFile(
+        homeOut,
+        `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId, recordDir: homeRun })}\n`,
+      );
+      const args = { ...next, '--id': 'A004', '--launch-result': homeOut, '--checkout': join(home, 'wt') };
+      const written = cliProcess(command('create', args), { ...process.env, HOME: home, USERPROFILE: home });
+      assert.equal(written.status, 0, JSON.stringify(written));
+      const text = await readFile(join(jobDir, 'A004.md'), 'utf8');
+      assert.ok(text.includes(`\n- Run: dispatch id=${dispatchId} dir=~/runs/r1\n`), text);
+      assert.ok(text.includes('\n- Exclusive checkout or worktree: ~/wt\n'), text);
+      await rm(join(jobDir, 'A004.md'));
+    }
 
     // A correction the coordinator applies itself is recorded under its own role, with the skill as profile and the round it corrects.
     const corrected = await cli('create', { ...next, '--id': 'A004', '--role': 'coordinator', '--round': '1' });

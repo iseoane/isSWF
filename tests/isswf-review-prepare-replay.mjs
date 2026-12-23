@@ -794,6 +794,42 @@ try {
     'the Run line names the Codex session',
   );
   await rm(codexPrepared.record);
+  // A result with no session names the record directory, as `~/...` when it is inside the home directory.
+  const sessionless = prepare({ '--out': join(temp, 'out-sessionless'), '--host': 'codex' });
+  assert.equal(sessionless.ok, true, JSON.stringify(sessionless));
+  const home = join(temp, 'home');
+  const sessionlessResult = await resultFile(
+    'sessionless.json',
+    dispatchResult({
+      sessionId: '',
+      recordDir: join(home, 'runs', 'r1'),
+      finalText: reviewerReport.replaceAll(prepared.id, sessionless.id),
+    }),
+  );
+  const sessionlessWritten = tool(
+    [
+      'record',
+      '--project',
+      root,
+      '--initiative',
+      'I0001',
+      '--job',
+      'J001',
+      '--record',
+      sessionless.id,
+      '--result',
+      sessionlessResult,
+    ],
+    { HOME: home, USERPROFILE: home },
+  );
+  assert.equal(sessionlessWritten.ok, true, JSON.stringify(sessionlessWritten));
+  assert.ok(
+    (await readFile(sessionless.record, 'utf8'))
+      .split('\n')
+      .includes('- Run: dispatch id=0b6a3e1c-1111-4222-8333-444455556666 dir=~/runs/r1'),
+    'the Run line names the record directory portably',
+  );
+  await rm(sessionless.record);
   // An OpenCode reviewer gets the OpenCode child guide and agent, and its dispatch result is recorded as `opencode session=<id>`.
   const opencodePrepared = prepare({ '--out': join(temp, 'out-opencode-record'), '--host': 'opencode' });
   assert.equal(opencodePrepared.ok, true, JSON.stringify(opencodePrepared));
