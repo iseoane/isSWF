@@ -160,6 +160,7 @@ const installedToolNames = [
   'isswf-snapshot.mjs',
   'isswf-snapshot-core.mjs',
   'isswf-run-usage-core.mjs',
+  'isswf-home-path-core.mjs',
   'isswf-prices.mjs',
   'token-native-transcript-core.mjs',
   'isswf-plan-core.mjs',
