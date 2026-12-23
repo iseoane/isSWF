@@ -160,7 +160,7 @@ try {
   const revisionA = commit('Fixture installable release A');
   // A shallow clone lacks commits the builder reads, so the refusal has to say how to get them.
   const shallow = join(temp, 'shallow');
-  run('git', ['clone', '-q', '--depth', '1', pathToFileURL(fixture).href, shallow]);
+  cloneRepository(pathToFileURL(fixture).href, shallow, ['--depth', '1'], { env });
   const refusedBuild = (repository, revision) =>
     run(
       process.execPath,
