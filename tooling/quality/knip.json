@@ -65,7 +65,6 @@
     "tools/isswf-opencode-guard-plugin.mjs",
     "tools/token-native-pi.mjs",
     "tools/git-evidence-mcp.mjs",
-    "tools/pi-jsonl-projection.mjs",
     "tools/factory-package.mjs",
     "tests/*.mjs",
     "tests/e2e/*.mjs",

@@ -17,7 +17,6 @@
     ".factory/**",
     ".audit/**",
     ".engram/**",
-    ".pi/**",
-    "isswf/**"
+    ".pi/**"
   ]
 }

@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "9d9a8ee54d3a895212f86157c3837144a2895771e2856f7438f7fc35ebe8f744"
+      "sha256": "ed6238b3fb50b842d2c89ca85bf2efe4e31c8bd39b392c5d46f60e3ac6896012"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "c51c129a50b5c65fa791e5c45a2684f83a3747c6ee692744b1078b19d62db25f"
+      "sha256": "a1650e7585647dd2a7f045a3a9a5f67ef98b86fa5763b8c137ec89ea29942475"
     }
   ],
   "checks": [
@@ -1641,10 +1641,10 @@
       "timeoutSeconds": 120
     },
     {
-      "id": "coordinator-split",
+      "id": "skill-rules",
       "argv": [
         "node",
-        "tests/coordinator-split.mjs",
+        "tests/skill-rules.mjs",
         "."
       ],
       "platforms": [
@@ -1654,27 +1654,10 @@
       "cost": "job",
       "covers": [
         ".agents/skills/isswf-coordinator/",
-        "tests/coordinator-split.mjs",
-        "tests/fixtures/coordinator-presplit/"
-      ],
-      "timeoutSeconds": 120
-    },
-    {
-      "id": "director-split",
-      "argv": [
-        "node",
-        "tests/director-split.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
         ".agents/skills/isswf-director/",
-        "tests/director-split.mjs",
-        "tests/fixtures/director-presplit/"
+        "docs/en/reference.md",
+        "docs/es/reference.md",
+        "tests/skill-rules.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2284,24 +2267,6 @@
         "tools/project-state.mjs",
         ".factory/initiatives/",
         "tests/plan-records.mjs"
-      ],
-      "timeoutSeconds": 120
-    },
-    {
-      "id": "j030-reverse-protocol",
-      "argv": [
-        "node",
-        "tests/j030-reverse-protocol.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        "tools/pi-jsonl-projection.mjs",
-        "tests/j030-reverse-protocol.mjs"
       ],
       "timeoutSeconds": 120
     },

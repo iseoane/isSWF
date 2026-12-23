@@ -1079,6 +1079,84 @@
       "phrase": "Write factory issues and PRs in English",
       "reason": "the project's language rule applies, and English only without one",
       "since": "I0127/J015"
+    },
+    {
+      "phrase": "the path still resolves such a historical run",
+      "scope": "docs/*.md",
+      "reason": "a record of the retired Pi launcher is no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "la ruta sigue resolviendo esa ejecución histórica",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: a record of the retired Pi launcher is no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "or its Pi launch trace has an `agent_settled` event",
+      "scope": "docs/*.md",
+      "reason": "launch traces are no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "o su traza de lanzamiento de Pi tiene un evento",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: launch traces are no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "is kept only as this checkout's historical legacy state",
+      "scope": "docs/*.md",
+      "reason": "the checkout's old route file was removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "se conserva solo como estado heredado histórico",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: the checkout's old route file was removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "belong to earlier intake prototypes",
+      "scope": "docs/*.md",
+      "reason": "the intake prototypes were removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "pertenece a los prototipos anteriores de recepción de issues",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: the intake prototypes were removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "These diagrams retain legacy execution details",
+      "scope": "docs/*.html",
+      "reason": "the published diagrams are the current ones",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "Estos diagramas conservan detalles de ejecución heredados",
+      "scope": "docs/*.html",
+      "reason": "the Spanish page: the published diagrams are the current ones",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "or the missing grant, and points to the pull request path",
+      "scope": "docs/*.md",
+      "reason": "a project without the grant gets the refusal the page now describes",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "o la concesión que falta, y remite a la vía del pull request",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: a project without the grant gets the refusal the page now describes",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "preserved historical methodology sources",
+      "scope": "docs/*.md",
+      "reason": "a release no longer copies old methodology",
+      "since": "I0127/J016"
     }
   ]
 }

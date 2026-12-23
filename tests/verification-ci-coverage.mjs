@@ -638,7 +638,6 @@ const EXEMPT = {
   'platform-package': MANUAL_ONLY,
   'host-discovery': MANUAL_ONLY,
   'source-host-isolation': MANUAL_ONLY,
-  'audit-archive': QUALITY_ONLY,
   'bun-release': QUALITY_ONLY,
   'check-budgets': QUALITY_ONLY,
   'check-coverage-mode': QUALITY_ONLY,

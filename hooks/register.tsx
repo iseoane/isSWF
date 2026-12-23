@@ -107,6 +107,7 @@ const LABELS = {
     blocked: 'bloqueados',
     open: 'sin cerrar',
     usage: 'consumo',
+    piRetired: 'el lanzador de Pi retirado no dejó una sesión que leer',
     briefUnread: 'el brief nombra y la ejecución no leyó',
     briefRead: 'el brief nombra: todo leído',
     partial: 'parcial',
@@ -166,6 +167,7 @@ const LABELS = {
     blocked: 'blocked',
     open: 'open',
     usage: 'usage',
+    piRetired: 'the retired Pi launcher left no session to read',
     briefUnread: 'brief names, run did not read',
     briefRead: 'brief names: all read',
     partial: 'partial',
@@ -646,8 +648,10 @@ const sum = (values: any[]) =>
 // One entry may cite several runs; any unresolved run makes the sum unknown.
 function usageLines(entry: any, t: Labels) {
   const found = entry.runs.map((run: any) => usage.get(runKey(run)));
-  if (!found.length || found.some((u: any) => !u?.found))
-    return { model: undefined, lines: [`${t.usage}: ${t.unknown}`] };
+  if (!found.length || found.some((u: any) => !u?.found)) {
+    const why = found.some((u: any) => u?.reason === 'pi-launcher-retired') ? ` (${t.piRetired})` : '';
+    return { model: undefined, lines: [`${t.usage}: ${t.unknown}${why}`] };
+  }
   const tokens = sum(found.map((u: any) => (typeof u.tokens === 'object' ? sum(Object.values(u.tokens)) : u.tokens)));
   const duration = sum(found.map((u: any) => u.durationMs));
   const cost = sum(found.map((u: any) => u.costUsd));

@@ -9,9 +9,7 @@ import { canonicalPath, guidePages, isWithin, nativePiResources } from './factor
 import { compileBunRelease, bunTargets } from './bun-release.mjs';
 import { readBlobs } from './git-blobs.mjs';
 
-const legacyMethodologySha = '37a56ebc902e94f21fc10666f33fceac44946af7';
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const blobOid = (bytes) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 const shaPattern = /^[a-f0-9]{40}$/u;
 const plainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 function fail(message) {
@@ -41,22 +39,6 @@ function resolveCommit(source, sha) {
     );
   }
 }
-const historicalMethodProfiles = [
-  '.agents/roles/worker.md',
-  '.agents/roles/planner.md',
-  '.agents/roles/reviewer.md',
-  '.agents/roles/diagnostician.md',
-  '.agents/roles/references/bug-diagnosis.md',
-  '.agents/roles/references/tdd.md',
-  '.agents/roles/references/design-principles.md',
-  '.agents/roles/references/execution-principles.md',
-  '.agents/roles/references/verification-principles.md',
-  '.agents/roles/references/code-quality.md',
-  '.agents/roles/references/comments.md',
-  '.agents/roles/references/planning.md',
-  '.agents/roles/references/review.md',
-  'docs/durable-work.md',
-];
 const fixedInventoryPaths = [
   'package.json',
   '.claude-plugin/plugin.json',
@@ -261,12 +243,6 @@ function treeEntries(source, revision) {
   }
   return entries;
 }
-function committedEntry(entries, revision, path) {
-  const entry = entries.get(path);
-  if (!entry || entry.type !== 'blob' || !['100644', '100755'].includes(entry.mode))
-    fail(`Required path is missing or is not a regular committed file: ${path} @ ${revision}`);
-  return entry;
-}
 function validateManifest(bytes) {
   let manifest;
   try {
@@ -378,29 +354,11 @@ async function build({
   if (plugin.version !== manifest.version) fail('Pi package, core and plugin must share one release version');
   for (const path of [...fixedInventoryPaths, ...nativePiResources])
     if (!inventory.has(path)) fail(`Required release path is missing: ${path}`);
-  resolveCommit(sourceRoot, legacyMethodologySha);
-  const historicalEntries = treeEntries(sourceRoot, legacyMethodologySha);
-  const historical = new Map();
-  const historicalBlobs = readBlobs(
-    sourceRoot,
-    historicalMethodProfiles.map((path) => committedEntry(historicalEntries, legacyMethodologySha, path).object),
-  );
-  for (const path of historicalMethodProfiles) {
-    const bytes = historicalBlobs.get(historicalEntries.get(path).object);
-    historical.set(path, { bytes, oid: blobOid(bytes) });
-  }
   const methodologySha = revision;
-  const sources = { [revision]: {}, [legacyMethodologySha]: {} };
+  const sources = { [revision]: {} };
   for (const [path, entry] of inventory) {
     if (!isSourcePath(path)) continue;
     sources[revision][path] = { file: path, sha256: sha256(entry.bytes), oid: entry.oid };
-  }
-  for (const [path, entry] of historical) {
-    sources[legacyMethodologySha][path] = {
-      file: `.isswf-sources/${legacyMethodologySha}/${path}`,
-      sha256: sha256(entry.bytes),
-      oid: entry.oid,
-    };
   }
   let receipt, binaryRuntime;
   await mkdir(dirname(outputRoot), { recursive: true });
@@ -411,11 +369,6 @@ async function build({
       const target = join(staging, path);
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, entry.bytes, { flag: 'wx', mode: entry.mode === '100755' ? 0o755 : 0o644 });
-    }
-    for (const [path, entry] of historical) {
-      const target = join(staging, `.isswf-sources/${legacyMethodologySha}`, path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, entry.bytes, { flag: 'wx', mode: 0o444 });
     }
     if (runtime === 'bun') {
       const compiled = await compileBunRelease({ inventory, staging, target, compiler });
@@ -470,7 +423,7 @@ async function build({
       runtime,
       ...(runtime === 'bun' ? { target } : {}),
       files: inventory.size,
-      embeddedSources: historical.size + (runtime === 'bun' ? 1 : 0),
+      embeddedSources: runtime === 'bun' ? 1 : 0,
     }),
   );
 }

@@ -29,7 +29,6 @@ For an initiative that opts in with `Integration: initiative-branch`, a job merg
 ## Skip unless the change targets them
 
 - `.factory/initiatives/**` historical records and retained evidence (check only that new records follow the templates)
-- `isswf/` and `examples/` historical prototypes
 - `tooling/quality/node_modules/`, `tooling/.local/`
 
 ## Findings

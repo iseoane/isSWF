@@ -91,7 +91,7 @@ try {
     'Get-ChildItem "$env:TEMP\\"; git push origin main; Write-Host "ok"',
   ])
     assert.match((await check(command)).deny ?? '', /records push guard/u, command);
-  assert.match(mixed.deny, /pull request/u);
+  assert.match(mixed.deny, /open a pull request for this change/u);
   assert.ok((await check('git push origin main --tags')).deny, 'a named branch is checked with --tags');
   assert.ok((await check('git push')).deny, 'a bare push from main is a push to main');
   assert.ok((await check('git push origin HEAD:refs/heads/main')).deny);
@@ -162,6 +162,8 @@ try {
   commit(ungranted, 'records');
   const noGrant = await checker(ungranted)('git push origin main');
   assert.match(noGrant.deny ?? '', /Records-only direct push: granted/u);
+  assert.match(noGrant.deny, /ask the operator to grant records-only direct pushes/u);
+  assert.doesNotMatch(noGrant.deny, /pull request/u, 'no tool opens a pull request for records');
   const noSetup = makeRepo('nosetup');
   write(noSetup, record, 'b\n');
   commit(noSetup, 'records');

@@ -14,11 +14,8 @@ import {
 } from './token-native-transcript-core.mjs';
 
 const UNKNOWN = 'unknown';
-// The session ID Pi reports, so it never carries a path; a historical launch trace copy is named after it.
+// The session ID Pi reports, so it never carries a path.
 export const PI_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-// The launcher copies a trace only when Pi's stream is at most this size, so a larger file under `pi-runs` is not one:
-// the pane stats it before reading instead of reading it whole.
-export const LAUNCH_TRACE_BYTES = 8 * 1024 * 1024;
 // A `.git` or `commondir` pointer is one short line; a larger file is not read at all.
 const POINTER_BYTES = 4096;
 const ID = {
@@ -148,14 +145,6 @@ export async function gitCommonDir(fs, project) {
   const dir = pointerPath(project, gitdir);
   const common = (await readPointer(fs, `${dir}/commondir`))?.trim();
   return common ? pointerPath(dir, common) : dir;
-}
-
-// A launch's trace copy, keyed by the session ID the record's `Run:` line and the launcher's result name.
-async function locatePiRun(fs, project, id) {
-  const common = await gitCommonDir(fs, project);
-  if (!common) return null;
-  const path = `${common}/isswf/pi-runs/${id}.jsonl`;
-  return (await fs.exists(path)) ? { path } : null;
 }
 
 // pi-acp records the sessionFile Pi actually opened in its session map, which covers session directories configured
@@ -538,7 +527,7 @@ function piTranscriptUsage(text, finished, invalid, project) {
   return finish(collected, counters, single(collected.state.models), finished, invalid);
 }
 
-// One Pi message as both the child's transcript record and the `--mode json` stream's `message_end` carry it: a
+// One Pi message as both the child's transcript record and the session file's `message` record carry it: a
 // user prompt or a system profile assigns the methodology, a tool result answers a read, an assistant message is counted.
 function piMessage(collected, counters, { role, content, usage, model, sections, toolCallId }, when, invalid) {
   collected.time(when);
@@ -569,9 +558,7 @@ function piMessage(collected, counters, { role, content, usage, model, sections,
   return invalid;
 }
 
-// Pi's JSON mode writes a session header, a `message_end` per message and `agent_settled` when the run stops; the
-// launcher copies that stream under the Git common directory. Pi's own session file, written by pi-acp, has
-// the same session header and `message` records instead of `message_end`. `message_update` carries deltas only and adds nothing.
+// Pi's own session file, written by pi-acp: a session header and `message` records.
 function piEventUsage(text, invalid, project) {
   const collected = collector(project);
   const counters = Object.fromEntries(COUNTERS.map((key) => [key, 0]));
@@ -600,19 +587,12 @@ function piEventUsage(text, invalid, project) {
       collected.time(event.timestamp);
       continue;
     }
-    if (event.type === 'agent_settled') finished = event.aborted === false;
-    if (event.type === 'message') {
-      const message = event.message;
-      if (!message || typeof message !== 'object' || Array.isArray(message)) continue;
-      invalid = piMessage(collected, counters, message, message.timestamp ?? event.timestamp, invalid);
-      if (message.role === 'assistant') finished = message.stopReason === 'stop' || message.stopReason === 'end_turn';
-      else if (message.role === 'user') finished = false;
-      continue;
-    }
-    if (event.type !== 'message_end') continue;
+    if (event.type !== 'message') continue;
     const message = event.message;
     if (!message || typeof message !== 'object' || Array.isArray(message)) continue;
-    invalid = piMessage(collected, counters, message, message.timestamp, invalid);
+    invalid = piMessage(collected, counters, message, message.timestamp ?? event.timestamp, invalid);
+    if (message.role === 'assistant') finished = message.stopReason === 'stop' || message.stopReason === 'end_turn';
+    else if (message.role === 'user') finished = false;
   }
   return finish(collected, counters, single(collected.state.models), finished, invalid);
 }
@@ -624,12 +604,6 @@ async function readFile(fs, path) {
   // Oversized transcripts sum only their complete lines within the first LIMITS.file UTF-16 code units.
   const kept = text.slice(0, LIMITS.file);
   return { size, text: kept.slice(0, kept.lastIndexOf('\n') + 1), full: text, invalid: 'file-size-limit' };
-}
-
-// A launch trace above the launcher's own stream limit never exists, so the size gate runs before `fs.read`.
-async function readLaunchTrace(fs, path) {
-  const { size } = await fs.stat(path);
-  return size > LAUNCH_TRACE_BYTES ? null : { size, text: (await fs.read(path)).replace(/\r\n/g, '\n') };
 }
 
 async function piFinished(fs, meta) {
@@ -746,7 +720,8 @@ export async function resolveRunUsage(run, options) {
   const key = `${host} ${kind}`;
   if (!ID[key]?.test(id)) return unknownUsage('invalid-id');
   if (key === 'dispatch id') return resolveDispatchUsage(run, options);
-  const launchTrace = key === 'pi session';
+  // Only the retired Pi launcher wrote these records, and it ran Pi with --no-session, so there is no session to read.
+  if (key === 'pi session') return unknownUsage('pi-launcher-retired');
   const cached = cache?.get(`${key} ${id}`);
   if (cached) {
     try {
@@ -756,24 +731,16 @@ export async function resolveRunUsage(run, options) {
     }
   }
   const located =
-    host === 'claude'
-      ? await locateClaude(fs, claudeDir, kind, id)
-      : launchTrace
-        ? await locatePiRun(fs, project, id)
-        : await locatePi(fs, piDir, project, id);
-  // A launch started Pi with --no-session: an absent trace copy is the only evidence there is.
-  if (!located) return unknownUsage(launchTrace ? 'no-transcript' : 'transcript-not-found');
+    host === 'claude' ? await locateClaude(fs, claudeDir, kind, id) : await locatePi(fs, piDir, project, id);
+  if (!located) return unknownUsage('transcript-not-found');
   if (located.ambiguous) return unknownUsage('ambiguous-transcript');
   let read, usage;
   try {
-    read = launchTrace ? await readLaunchTrace(fs, located.path) : await readFile(fs, located.path);
-    if (!read) return { ...unknownUsage('file-size-limit'), found: true };
+    read = await readFile(fs, located.path);
     usage =
       host === 'claude'
         ? claudeUsage(read.text, kind, read.invalid, read.full, project)
-        : launchTrace
-          ? piEventUsage(read.text, read.invalid, project)
-          : piTranscriptUsage(read.text, await piFinished(fs, located.meta), read.invalid, project);
+        : piTranscriptUsage(read.text, await piFinished(fs, located.meta), read.invalid, project);
   } catch {
     return { ...unknownUsage('unreadable-transcript'), found: true };
   }
