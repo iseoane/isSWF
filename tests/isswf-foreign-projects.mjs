@@ -118,7 +118,13 @@ async function build(kind, { isswf = true, name = kind.name } = {}) {
   initRepository(dir, ['-b', 'main']);
   git(dir, 'config', 'user.email', 't@example.invalid');
   git(dir, 'config', 'user.name', 'T');
-  await write(dir, { ...kind.files, ...standIn(kind.program), '.gitignore': 'install.log\n' });
+  // Git keeps the bytes of the files: with `core.autocrlf` a new worktree would hold the shell stand-in with CRLF, which cannot run.
+  await write(dir, {
+    ...kind.files,
+    ...standIn(kind.program),
+    '.gitignore': 'install.log\n',
+    '.gitattributes': '* -text\n',
+  });
   if (isswf) await write(dir, stateFiles(kind));
   await chmod(join(dir, kind.program), 0o755);
   git(dir, 'add', '-A');
@@ -149,7 +155,8 @@ async function build(kind, { isswf = true, name = kind.name } = {}) {
 const ONLY_HERE =
   /(?<![\w.<-])(?:tools|tooling|hooks|skills|delegation|docs|references|\.factory|\.agents|\.claude-plugin|\.github)[\\/]|\btests\/\S*\.mjs|\b(?:npm|oxlint|knip|check-quality|quality\.yml)\b/u;
 function foreignText(project, guard, text) {
-  const rest = [source, source.replaceAll('\\', '/')]
+  // Inside JSON text a Windows path has its separators doubled.
+  const rest = [source.replaceAll('\\', '\\\\'), source, source.replaceAll('\\', '/')]
     .reduce((message, path) => message.replaceAll(path, '<factory-root>'), text)
     .replaceAll(project.install, '')
     .replace(/<factory-root>[\\/][^\s`'"()]*/gu, '<factory-root>')

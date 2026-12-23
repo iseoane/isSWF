@@ -444,7 +444,9 @@ try {
   await writeFile(join(common, 'worktrees/wt/commondir'), '../..\n');
   await mkdir(worktree, { recursive: true });
   await writeFile(join(worktree, '.git'), `gitdir: ${join(common, 'worktrees/wt')}\n`);
-  assert.equal(await gitCommonDir(nodeFs, worktree), common.replaceAll('\\', '/'));
+  // On Windows the drive letter comes back in lower case.
+  const sharedDir = common.replaceAll('\\', '/').replace(/^[A-Z]:/u, (drive) => drive.toLowerCase());
+  assert.equal(await gitCommonDir(nodeFs, worktree), sharedDir);
 
   // A host guide is listed apart from the references a run used.
   const guide = await resolveRunUsage(
