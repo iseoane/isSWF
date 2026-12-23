@@ -56,13 +56,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, two lockfiles with their pins and the tests that name them; coordinator inline because a worker may not install packages
 - Objective: The delegation and host-test dependencies have no known vulnerability that a published version fixes
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J002.
+- Next step: Update the two lockfiles inline, then the review.
 
 ### Acceptance
 
