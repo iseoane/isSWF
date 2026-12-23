@@ -17,6 +17,8 @@ import {
   countSpawns,
   evaluateScripts,
   poolConcurrency,
+  removeRunFolder,
+  runInTemporaryFolder,
   runPool,
 } from '../tooling/quality/test-budgets.mjs';
 
@@ -73,19 +75,23 @@ function reportFailures(failures) {
 }
 // Time and process starts (over the script's whole process tree) of each script, keyed by script path.
 const measurements = {};
+// Holds the spawn logs and each script's temporary folder; their names are numbers to keep the paths short.
+let runFolder;
+let temporaryFolders = 0;
 function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = false) {
   return {
     key,
     label: script,
     run: async () => {
-      const logFile = join(spawnLogs, `${key}.log`);
+      const logFile = join(runFolder, `${key}.log`);
+      const folder = join(runFolder, String(++temporaryFolders));
       const started = performance.now();
       try {
-        return await run(
-          process.execPath,
-          [join(source, script), ...args],
-          win32Timeout,
-          countingEnvironment(source, logFile, process.env),
+        return await runInTemporaryFolder(folder, script, (temporary) =>
+          run(process.execPath, [join(source, script), ...args], win32Timeout, {
+            ...countingEnvironment(source, logFile, process.env),
+            ...temporary,
+          }),
         );
       } finally {
         measurements[script] = {
@@ -322,7 +328,7 @@ const testTable = [
   ['auditDependenciesResult', 'tests/audit-dependencies.mjs'],
   ['gitBlobsResult', 'tests/git-blobs.mjs'],
 ];
-const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
+runFolder = await mkdtemp(join(tmpdir(), 'isswf-quality-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
   ...testTable.map(([key, script]) => nodeTask(key, script, source)),
@@ -352,7 +358,7 @@ const tasks = [
       ]),
 ];
 const { results, failures } = await runPool(tasks, concurrency, summarize);
-await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
+await removeRunFolder(runFolder).catch((error) => failures.push(`FAILED removal of ${runFolder}\n${error.message}`));
 const budgets = JSON.parse(await readFile(join(source, BUDGET_FILE), 'utf8'));
 const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudgets });
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
