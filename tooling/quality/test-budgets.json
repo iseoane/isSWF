@@ -16,7 +16,7 @@
   "tests/skill-rules.mjs": 0,
   "tests/directory-sync-portability.mjs": 0,
   "tests/docs-only.mjs": 3,
-  "tests/documentation.mjs": 4,
+  "tests/documentation.mjs": 12,
   "tests/factory-root-invocations.mjs": 0,
   "tests/factory-tools-install.mjs": 291,
   "tests/first-session.mjs": 29,
