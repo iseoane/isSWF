@@ -158,6 +158,34 @@ try {
   ])
     await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
   const revisionA = commit('Fixture installable release A');
+  // A shallow clone lacks commits the builder reads, so the refusal has to say how to get them.
+  const shallow = join(temp, 'shallow');
+  run('git', ['clone', '-q', '--depth', '1', pathToFileURL(fixture).href, shallow]);
+  const refusedBuild = (repository, revision) =>
+    run(
+      process.execPath,
+      [
+        join(source, 'tools/build-release.mjs'),
+        '--source',
+        repository,
+        '--revision',
+        revision,
+        '--output',
+        join(temp, 'release-refused'),
+        '--runtime',
+        'node',
+      ],
+      false,
+    ).stderr;
+  for (const [revision, missing] of [
+    [revisionA, '37a56ebc902e94f21fc10666f33fceac44946af7'],
+    [git('rev-parse', 'HEAD~1'), git('rev-parse', 'HEAD~1')],
+  ]) {
+    const refusal = refusedBuild(shallow, revision);
+    assert.match(refusal, /git fetch --unshallow/u, 'A shallow clone is told how to get its history');
+    assert.ok(refusal.includes(missing), `The refusal names the missing commit ${missing}: ${refusal}`);
+  }
+  assert.doesNotMatch(refusedBuild(fixture, '0'.repeat(40)), /unshallow/u, 'A complete clone lacks no history');
   const releaseA = join(temp, 'release-a'),
     markdownStore = join(temp, 'markdown-packages');
   // Builds and materialization read one committed revision and write their own output, so they overlap; the legacy build also owns its clone.
