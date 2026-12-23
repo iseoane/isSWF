@@ -527,7 +527,7 @@ function piTranscriptUsage(text, finished, invalid, project) {
   return finish(collected, counters, single(collected.state.models), finished, invalid);
 }
 
-// One Pi message as both the child's transcript record and the `--mode json` stream's `message_end` carry it: a
+// One Pi message as both the child's transcript record and the session file's `message` record carry it: a
 // user prompt or a system profile assigns the methodology, a tool result answers a read, an assistant message is counted.
 function piMessage(collected, counters, { role, content, usage, model, sections, toolCallId }, when, invalid) {
   collected.time(when);
