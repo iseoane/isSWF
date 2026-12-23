@@ -41,8 +41,7 @@ try {
   await mkdir(join(root, 'tooling/quality'), { recursive: true });
   await cp(join(source, 'tooling/quality/stale-statements.json'), join(root, 'tooling/quality/stale-statements.json'));
   await mkdir(join(root, '.factory'));
-  for (const path of ['models.json', 'templates'])
-    await cp(join(source, '.factory', path), join(root, '.factory', path), { recursive: true });
+  await cp(join(source, '.factory', 'templates'), join(root, '.factory', 'templates'), { recursive: true });
   check();
   const mirror = join(root, 'docs/es/future-actions.md');
   const mirrorBytes = await readFile(mirror);
