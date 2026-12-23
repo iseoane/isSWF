@@ -46,7 +46,8 @@ function guardsAt({ git, stateDir, at, fix }) {
   }
 }
 
-const BASE_FIX = 'correct it on the base branch, outside the job, then merge that branch into the job branch';
+const BASE_FIX =
+  'correct it on the base branch, outside the job, then merge the correction into the job branch, through the initiative branch when there is one';
 const CANDIDATE_FIX = 'correct it in the job';
 
 /**

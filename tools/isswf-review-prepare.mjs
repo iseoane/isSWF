@@ -682,7 +682,7 @@ function reviewTask({
     `- \`Base commit SHA:\` holds the bare 40-hex SHA ${base}, and \`Candidate commit SHA, or reproducible snapshot identity:\` holds the bare 40-hex SHA ${candidate}; neither line has backticks or a note.`,
     '- Each verdict line, the Standards and Spec verdicts and the aggregate verdict, holds only `pass`, `fail` or `inconclusive`.',
     '- Report every real defect you find in this one report, not one at a time.',
-    `- The coordinator computed these mechanical floors from the candidate's paths and recorded checks, and the record keeps them: grade the dimensions they name, and state an \`Overall level:\`, at or above them. The record check refuses a lower grade. Do not write the line yourself.`,
+    `- The coordinator computed these mechanical floors from the candidate's changed paths, test changes and recorded checks, and the record keeps them: grade the dimensions they name, and state an \`Overall level:\`, at or above them. The record check refuses a lower grade. Do not write the line yourself.`,
     `  ${floorLine}`,
     '',
   ].join('\n');
