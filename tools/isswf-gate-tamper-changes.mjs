@@ -15,11 +15,10 @@ export const integrationTarget = (planText, initiative, remote) =>
   planIntegration(planText) === 'initiative-branch' ? initiativeTarget(initiative, remote) : undefined;
 
 /**
- * `[{ path, deleted, added, removed }]` of the diff from the merge base of `head` and `into` to `head`; only a test's content is read, one
- * file at a time. `git(args)` returns the command's stdout.
+ * `[{ path, deleted, added, removed }]` of the diff from commit `from` to `head`; only a test's content is read, one file at a time.
+ * `git(args)` returns the command's stdout.
  */
-function jobChanges({ git, head, into }) {
-  const from = git(['merge-base', head, into]).trim();
+function jobChanges({ git, head, from }) {
   return parseRawDiff(git(['diff', '--raw', '-z', '--no-renames', '--ignore-submodules=none', from, head])).map(
     ({ path, dstMode }) => {
       const deleted = dstMode === '000000';
@@ -62,10 +61,10 @@ function projectGuards({ git, stateDir, base, candidate, changes = [] }) {
   return guards;
 }
 
-/** `jobChanges` with the declaration read at the same merge base: `{ changes, guards }`; `checkCandidate` also parses the file at `head`. */
+/** The changes from the merge base of `head` and `into` to `head`, and the declaration read at that base: `{ changes, guards }`; `checkCandidate` also parses the file at `head`. */
 export function judgedChanges({ git, head, into, stateDir, checkCandidate = false }) {
   const base = git(['merge-base', head, into]).trim();
-  const changes = jobChanges({ git, head, into: base });
+  const changes = jobChanges({ git, head, from: base });
   const candidate = checkCandidate ? head : undefined;
   return { changes, guards: projectGuards({ git, stateDir, base, candidate, changes }) };
 }
