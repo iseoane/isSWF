@@ -224,13 +224,13 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: pending
+- Status: in-progress
 - Size: M, one read-only audit in three areas and the reproduction of its findings
 - Objective: The operator has an independent assessment of the whole of isSWF at the closing head
 - Depends on: J008
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief.
+- Next step: Dispatch the three researchers.
 
 ### Acceptance
 
