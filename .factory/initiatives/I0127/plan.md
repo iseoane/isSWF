@@ -13,13 +13,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, one core whose patterns cover six languages, with a positive and a negative case for each
 - Objective: The gate-tamper check recognizes both state directories, the usual test frameworks of JavaScript, Python, Go, Java, Kotlin, Ruby and C#, and the usual CI systems
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief and dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -29,7 +29,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Reviews V001 (fail), V002 and V003 (pass) at 4beb16c9; job tier stamped, 55 checks passed
+- merge risk: medium (V003)
 
 ## J002
 
