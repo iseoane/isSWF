@@ -37,6 +37,18 @@ const env = {
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+// The limit of a wait ends with the wait, so its timer does not keep the script running after the last one.
+async function within(ms, promise, message) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error(message)), ms);
+  });
+  try {
+    return await Promise.race([promise, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const readJSON = async (path) => JSON.parse(await readFile(path, 'utf8'));
 // Asynchronous so independent scenarios overlap: each one is dominated by process start-up, which is several times slower on Windows.
 async function run(binary, args, expectedStatus = 0) {
@@ -306,12 +318,7 @@ async function interrupt(boundary, launcher) {
   const live = { ...ctx, boundary, expectation, child, owner: owner.owner, exited, output: () => output, ready };
   live.kill = async () => {
     child.kill('SIGKILL');
-    const result = await Promise.race([
-      exited,
-      sleep(15000).then(() => {
-        throw Error('Terminated owner did not exit');
-      }),
-    ]);
+    const result = await within(15000, exited, 'Terminated owner did not exit');
     children.delete(child);
     assert.ok(
       result.signal === 'SIGKILL' || (result.code !== 0 && result.code !== 86),

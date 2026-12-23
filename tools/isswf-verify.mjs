@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { firstFailure } from './first-failure.mjs';
@@ -196,6 +196,7 @@ function parseVerification(bytes, source) {
     throw invalid('derivedFrom needs {path, sha256} entries');
   if (!Array.isArray(file.checks)) throw invalid('checks must be an array');
   const seen = new Set();
+  let counting;
   for (const entry of file.checks) {
     const id = entry?.id;
     if (typeof id !== 'string' || !ID.test(id) || seen.has(id))
@@ -213,14 +214,31 @@ function parseVerification(bytes, source) {
       throw invalid(`${id}: timeoutSeconds must be an integer from 1 to 3600`);
     if (entry.exclusive !== undefined && typeof entry.exclusive !== 'boolean')
       throw invalid(`${id}: exclusive must be a boolean`);
+    if (entry.counts !== undefined) {
+      if (typeof entry.counts !== 'string' || !isCanonicalPath(entry.counts))
+        throw invalid(`${id}: counts must be a project-relative path to a module, written with \`/\``);
+      if (counting !== undefined)
+        throw invalid(`${id}: counts is taken from one check, and ${counting} already has it`);
+      counting = id;
+    }
   }
   return file;
 }
 
-// Refuses the first `platforms` or `covers` value that would never select its check.
+// A module that is not a file cannot be preloaded.
+const countsFault = (path, { project, commit }) =>
+  path === undefined || gitText(project, ['cat-file', '-t', `${commit}:${path}`]) === 'blob'
+    ? undefined
+    : `counts ${JSON.stringify(path)} is not a file of the commit`;
+
+// Refuses the first `platforms`, `covers` or `counts` value that would never do its work.
 function refuseUnusable(checks, tree, source) {
-  for (const { id, platforms, covers } of checks)
-    for (const fault of [...platforms.map(platformFault), ...covers.map((entry) => coversFault(entry, tree))])
+  for (const { id, platforms, covers, counts } of checks)
+    for (const fault of [
+      ...platforms.map(platformFault),
+      ...covers.map((entry) => coversFault(entry, tree)),
+      countsFault(counts, tree),
+    ])
       if (fault) throw invalidFile(source, `${id}: ${fault}`);
 }
 
@@ -333,7 +351,79 @@ function checkEnvironment() {
   };
 }
 
-function execute(check, project) {
+// Variables of the runner's own hand-over, under which a run nested in a counted check finds the preload that started it.
+const COUNT_LOG = 'ISSWF_SPAWN_LOG';
+const COUNT_LIST = 'ISSWF_VERIFY_COUNTS';
+const COUNT_PRELOAD = 'ISSWF_VERIFY_PRELOAD';
+
+// A copy of `env` with `changes`, where undefined removes a variable. Windows reads names in any case, so every spelling goes.
+function withVariables(env, changes) {
+  const spelled = (name) => (process.platform === 'win32' ? name.toUpperCase() : name);
+  const replaced = new Set(Object.keys(changes).map(spelled));
+  return Object.fromEntries(
+    [...Object.entries(env).filter(([name]) => !replaced.has(spelled(name))), ...Object.entries(changes)].filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
+}
+
+/**
+ * The hand-over of process counts for one run, or undefined when no check of the run asks for it: the check with `counts`, the
+ * `node` checks before it that the run starts, and what each of them finished with. A module missing from the working tree counts
+ * nothing, so the asking check measures for itself instead of every earlier check failing to load it.
+ */
+function planCounts(selected, project, willRun) {
+  const index = selected.findIndex((check) => check.counts !== undefined && willRun(check));
+  if (index === -1) return undefined;
+  const asking = selected[index];
+  const module = resolve(project, asking.counts);
+  const counted = new Set(selected.slice(0, index).filter((check) => check.argv[0] === 'node' && willRun(check)));
+  if (counted.size === 0 || !existsSync(module)) return undefined;
+  const folder = mkdtempSync(join(tmpdir(), 'isswf-verify-counts-'));
+  const preload = `--import=${pathToFileURL(module).href}`;
+  // Settles with what each counted check finished with.
+  const finished = new Map(
+    [...counted].map((check) => {
+      let settle;
+      const outcome = new Promise((done) => {
+        settle = done;
+      });
+      return [check, { outcome, settle }];
+    }),
+  );
+  let listed = [];
+  return {
+    // The list holds finished checks, so the asking one waits for those still running; every one of them started before it.
+    async ready(check) {
+      if (check === asking) listed = await Promise.all([...finished.values()].map(({ outcome }) => outcome));
+    },
+    environment(check, env) {
+      if (check === asking) {
+        const list = join(folder, 'list.json');
+        writeFileSync(list, JSON.stringify({ project, checks: listed }));
+        return withVariables(env, { [COUNT_LIST]: list });
+      }
+      if (!counted.has(check)) return withVariables(env, { [COUNT_LIST]: undefined });
+      // Two counters in one process would record each start twice, so the preload of a run around this one is taken out.
+      const parent = process.env[COUNT_PRELOAD];
+      const options = (env.NODE_OPTIONS ?? '').replace(parent ?? preload, '').trim();
+      return withVariables(env, {
+        NODE_OPTIONS: [options, preload].filter(Boolean).join(' '),
+        [COUNT_LOG]: join(folder, `${check.id}.log`),
+        [COUNT_PRELOAD]: preload,
+        [COUNT_LIST]: undefined,
+      });
+    },
+    finish(check, { status, durationMs }) {
+      if (!counted.has(check)) return;
+      const { id, argv, timeoutSeconds } = check;
+      finished.get(check).settle({ id, argv, status, durationMs, timeoutSeconds, log: join(folder, `${id}.log`) });
+    },
+    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }),
+  };
+}
+
+function execute(check, project, counts) {
   const usesRoot = check.argv.some((element) => element.includes(PRIMARY_ROOT));
   const primary = usesRoot ? primaryRoot(project) : undefined;
   if (primary?.message !== undefined)
@@ -374,7 +464,7 @@ function execute(check, project) {
       args,
       {
         cwd: project,
-        env: checkEnvironment(),
+        env: counts === undefined ? checkEnvironment() : counts.environment(check, checkEnvironment()),
         shell: false,
         windowsHide: true,
         encoding: 'buffer',
@@ -704,6 +794,7 @@ async function verify(options, warn) {
   }
   const unselected = new Set(notRun.keys());
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
+  const counts = planCounts(selected, project, willRun);
   const results = await mapLimit(
     selected,
     jobs,
@@ -729,11 +820,14 @@ async function verify(options, warn) {
           stderrFirstFailure: null,
           message: failed.get(check.id),
         };
-      const applies = willRun(check);
-      return { ...stamp, ...(applies ? await execute(check, project) : { status: 'not run', exitCode: null }) };
+      if (!willRun(check)) return { ...stamp, status: 'not run', exitCode: null };
+      await counts?.ready(check);
+      const outcome = await execute(check, project, counts);
+      counts?.finish(check, outcome);
+      return { ...stamp, ...outcome };
     },
     (check) => check.exclusive === true && willRun(check),
-  );
+  ).finally(() => counts?.remove());
   const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
   const moved =
     head === candidate

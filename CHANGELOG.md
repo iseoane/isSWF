@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A check of `<state>/verification.json` may have the field `counts`, a module of your project: every `node` check before it then runs with that module preloaded, and the check receives the list of what they finished with, so it does not have to run them again. Without the field nothing changes. Checks start in the order of the file, so put the long ones first.
 - A release no longer carries the copy of the old methodology or the unused `tools/pi-jsonl-projection.mjs`, and building one no longer needs the old commit. The usage of a `pi session` record now reads as not found with the reason `pi-launcher-retired`, instead of being read from the retired launcher's trace copy. The records push guard, without the grant, asks you to get it from the operator and no longer offers a pull request for records.
 - A job branch with no commits of its own, or a merged job without its records, is no longer closed as merged: `integrate`, `close`, `state` and `isswf-flow` refuse it and say what is missing.
 - `integrate` and `close` refuse a job whose last review failed, and both count the reviews of the job branch and of the base.
