@@ -1,0 +1,170 @@
+# I0127: Findings of the external audit of 1.13.0
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-23: Origin. The operator sent an external audit of 1.13.0 at the commit that is now `a27a265b`, with eleven findings, and asked for a reproduction before any change and for a plan that starts with findings 1 and 3. The coordinator reproduced the eleven. The audit asks to respect this repository's rules: "Respeta AGENTS.md y REVIEW.md: los cambios en guardias necesitan mi aprobación, y las guías van en inglés y español."
+- 2026-12-23: Start of I0127. The operator wrote "Si haz todos los cambios" and "hazlo, mete todo en una iniciativa y adelante con ella, todo pre aprobado". This starts every job. It approves the changes to guard and authority code and to `.github/workflows/` that the audit's findings need, the integration of each job, `--gate-tamper-approved` for their flags after the review assesses each one, and the merge of the initiative's pull request on green CI. It names no release, no change to `REVIEW.md` and no change to the release procedure, so those stay reserved. The coordinator reads "todo" as including findings 7 and 8; of finding 8, only new records change, because old ones are historical evidence.
+- 2026-12-23: Rewrite of `main`. Three commits had a wrong author address. After the coordinator listed the cost (2,091 commits with new SHAs, the cited SHAs and the published tag), the operator wrote "Hazlo", "Aunque el. Coste sea alto" and "La idea es que no queden referencias a ese email". `main` was rewritten from the first of those commits and `v1.13.0` was moved to the commit with the same files. Records cite the new SHAs, pinned briefs stay as written, and [rewritten-commits.txt](rewritten-commits.txt) maps the SHAs they cite.
+- 2026-12-23: Design. One file, `<state>/project-guards.json`, holds what a project declares to the guards: its CI and quality paths (J002) and its locked installs as exact commands (J005). It is read at the base, so a job cannot change the rules that judge it. Exact commands serve any package manager without a parser for each.
+
+## J001
+
+- Status: in-progress
+- Size: M, one core whose patterns cover six languages, with a positive and a negative case for each
+- Objective: The gate-tamper check recognizes both state directories, the usual test frameworks of JavaScript, Python, Go, Java, Kotlin, Ruby and C#, and the usual CI systems
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief and dispatch the worker.
+
+### Acceptance
+
+- `verification.json` is flagged `quality` under `.isswf/` and under `.factory/`. `.gitlab-ci.yml`, `Jenkinsfile`, `.circleci/`, `azure-pipelines.yml` and the other CI files the brief names are flagged `workflow`.
+- A test file named by the convention of each language is a test wherever it lives: its deletion, an added skip and removed assertions are flagged. `Latest.java`, `contest.py` and other near names are not flagged.
+- The English and Spanish guides state the languages, the patterns and the limits. Audit finding 1.
+
+### Evidence
+
+- None.
+
+## J002
+
+- Status: pending
+- Size: M, the risk floor, its caller and a project declaration read at the base by three commands
+- Objective: The merge-risk floor reads the content of the change, and a project can declare its own CI and quality paths
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J001.
+
+### Acceptance
+
+- The floors see a weakened or deleted test as `isswf-integrate` does, instead of paths alone.
+- `<state>/project-guards.json` declares more CI and quality paths. It is read at the base, only adds to the built-in ones, and a change to it is itself flagged. A malformed file refuses with a named code. A project without the file behaves as before.
+- The English and Spanish guides describe the file. Audit finding 1.
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: pending
+- Size: S, two lockfiles with their pins and the tests that name them; coordinator inline because a worker may not install packages
+- Objective: The delegation and host-test dependencies have no known vulnerability that a published version fixes
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J002.
+
+### Acceptance
+
+- `cross-spawn` is 7.1.1 or later in `delegation/package-lock.json`. The `zod` alert inside `pi-acp` is removed with an override that a real start of the adapter supports, or stays as a dated exception with its reason.
+- `tooling/host-tests` keeps only alerts without a published fix, each with a dated exception. The dispatch and host tests pass on the new pins. Audit finding 3.
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: pending
+- Size: S, one checked script and two workflow triggers; coordinator inline because it measures the registry
+- Objective: CI audits the three lockfiles, and the identity guard runs on every push to `main`
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J003.
+
+### Acceptance
+
+- CI runs `npm audit` on `delegation`, `tooling/host-tests` and `tooling/quality`. A high or critical alert fails unless an exception names it with a reason and an expiry date that has not passed. A registry failure is reported as such, not as a pass.
+- A push that changes records only runs the identity guard. The checks a pull request requires keep their names. Audit finding 3 and the identity finding.
+
+### Evidence
+
+- None.
+
+## J005
+
+- Status: pending
+- Size: M, the command guard on every host and the worktree preparation; three correction cycles
+- Objective: A project declares its own locked installs, and the refusal of a package install names what that project allows
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J004.
+
+### Acceptance
+
+- `lockedInstalls` of `<state>/project-guards.json`, read at the base, holds exact commands. The guard allows exactly those at the root of the checkout, on every host that calls it, and `isswf-worktree prepare` runs them. A malformed list allows nothing and says so.
+- The refusal names the installs of the project where it runs, and no tool of this repository. isSWF's own installs keep working.
+- The guard also refuses `npm update`, `npm create`, `npm init <package>`, `cargo install`, `go install`, `go get`, `pipx`, `poetry add` and `install`, `uv add` and `sync`, `bundle install`, `gem install`, `composer install` and `dotnet add package`, and the guides state what it cannot see. Repositories without isSWF are not affected. Audit findings 2 and 6.
+
+### Evidence
+
+- None.
+
+## J006
+
+- Status: pending
+- Size: M, public pages in two languages and one build message
+- Objective: A new reader can download, try, report and contribute from the public pages
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J005.
+
+### Acceptance
+
+- README and the installation guides link the published release and explain its download and checksum. The README has a short quick start, and says that starting an initiative authorizes merging its jobs. `docs/installation.md` no longer names 1.4.0 as the version to install.
+- `SECURITY.md`, `CONTRIBUTING.md`, `CHANGELOG.md` and issue templates exist, with Spanish mirrors where the documentation rule asks for them.
+- `build-release` in a shallow clone names the missing history and `git fetch --unshallow`. `.git-blame-ignore-revs` names the rewritten commits. Audit findings 4, 5, 9, 10 and 11.
+
+### Evidence
+
+- None.
+
+## J007
+
+- Status: pending
+- Size: S, one check on new records with its test
+- Objective: New records hold no personal home path
+- Depends on: J006
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J006.
+
+### Acceptance
+
+- The record check refuses an absolute home path in a record that is new against the base, and names a portable form. Existing records are not changed or refused. The tools that write records produce the portable form. Audit finding 8, for new records only.
+
+### Evidence
+
+- None.
+
+## J008
+
+- Status: pending
+- Size: M, one page of 43,000 words divided in two languages without a change of meaning
+- Objective: The operations guide holds daily use, and a reference per tool holds the detail
+- Depends on: J007
+- Brief: [brief-r1.md](jobs/J008/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J007.
+
+### Acceptance
+
+- `docs/en/operations.md` covers the daily use, and the detail of each tool is in its own reference pages. Every link and quoted section name in the repository resolves. No rule is lost: each paragraph of the old page is in one of the new ones. The Spanish mirror matches. Audit finding 7.
+
+### Evidence
+
+- None.
+
+## Proposals
+
+- None.
