@@ -59,8 +59,11 @@ export async function countSpawns(logFile) {
     if (error.code === 'ENOENT') return '';
     throw error;
   });
-  return text.split('\n').length - 1;
+  return startsIn(text);
 }
+
+/** The process starts a counting log records, leaving out the `start` line of each watched Node process. */
+export const startsIn = (text) => text.split('\n').filter((line) => line === '.').length;
 
 const LEFTOVERS_NAMED = 5;
 

@@ -2464,7 +2464,8 @@
         "tests/check-test-budgets.mjs"
       ],
       "timeoutSeconds": 1800,
-      "exclusive": true
+      "exclusive": true,
+      "counts": "tooling/quality/spawn-counter.mjs"
     },
     {
       "id": "check-quality",

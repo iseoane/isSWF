@@ -10,6 +10,7 @@ import {
   git,
   makeRepo,
   node,
+  runner,
   sha256,
   statusOf,
   temp,
