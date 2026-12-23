@@ -33,7 +33,13 @@
         "CONTRIBUTING.md",
         "CONTRIBUTING.es.md",
         "CHANGELOG.md",
-        "tooling/quality/check-docs.mjs"
+        "tooling/quality/check-docs.mjs",
+        ".agents/",
+        "tools/",
+        "hooks/",
+        ".factory/templates/",
+        "package.json",
+        "tooling/quality/guide-references.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1711,7 +1717,8 @@
         "tooling/quality/check-docs.mjs",
         "tools/",
         "tools/isswf-locked-installs-core.mjs",
-        "tools/isswf-command-core.mjs"
+        "tools/isswf-command-core.mjs",
+        "tooling/quality/guide-references.mjs"
       ],
       "timeoutSeconds": 120
     },

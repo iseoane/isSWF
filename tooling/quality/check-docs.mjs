@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { guideProblems } from './guide-references.mjs';
 import { findStale, loadStatements } from './stale-statements.mjs';
 
 const root = resolve(process.argv[2] || fileURLToPath(new URL('../../', import.meta.url)));
@@ -82,6 +83,7 @@ for (const name of technical) {
     links++;
   }
 }
+assert.deepEqual(await guideProblems(root, anchors), [], 'Guide pages and sections that files name');
 console.log(
   JSON.stringify({
     status: 'PASS',
@@ -89,6 +91,6 @@ console.log(
     localLinks: links,
     technicalGuides: technical.length,
     limits:
-      'Checks current guide structure, local links, command parity. Does not prove translation quality, remote URLs or historical assertions. Executes no examples.',
+      'Checks current guide structure, local links, command parity, and the guide pages and sections that files name (guide-references.mjs lists the forms it reads). Does not prove translation quality, remote URLs or historical assertions. Executes no examples.',
   }),
 );

@@ -65,7 +65,12 @@ try {
     await writeFile(file, text);
   };
   await mutate('.agents/roles/worker.md', '"Record creation"', '"Record making"', /names no section "Record making"/u);
-  await mutate('tools/factory-package.mjs', "  'docs/en/records.md',\n", '', /docs\/en\/records\.md.*not in the release package/u);
+  await mutate(
+    'tools/factory-package.mjs',
+    "  'docs/en/records.md',\n",
+    '',
+    /docs\/en\/records\.md.*not in the release package/u,
+  );
   check();
   console.log(
     'PASS documentation: current links and mirrors, historical-procedure refusal; disposable mutations only, no examples executed',

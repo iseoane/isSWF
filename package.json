@@ -57,7 +57,8 @@
     "docs/en/records.md",
     "docs/en/status-and-usage.md",
     "docs/en/projects.md",
-    "docs/en/session-reminders.md"
+    "docs/en/session-reminders.md",
+    "docs/en/installation.md"
   ],
   "pi": {
     "extensions": [

@@ -78,6 +78,7 @@ export const guidePages = [
   'docs/en/status-and-usage.md',
   'docs/en/projects.md',
   'docs/en/session-reminders.md',
+  'docs/en/installation.md',
 ];
 const payloadPaths = [
   '.agents/skills/isswf-coordinator/SKILL.md',

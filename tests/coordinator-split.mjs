@@ -132,11 +132,13 @@ const REWORDED = new Map([
   ],
   // I0127 J008: the operations guide is divided, so each pointer names the page that holds its section.
   [
-    'Before a launch, run `node <factory-root>/tools/isswf-record-new.mjs next --project ... --initiative ... --job ... --kind ...` for the job\'s next record ID; after it, run `create` with the launch data, and when the candidate is known, `complete` (`docs/en/operations.md`, Record creation).',
+    'Before a launch, run `node <factory-root>/tools' +
+      "/isswf-record-new.mjs next --project ... --initiative ... --job ... --kind ...` for the job's next record ID; after it, run `create` with the launch data, and when the candidate is known, `complete` (`docs/en/operations.md`, Record creation).",
     '(`docs/en/records.md`, "Record creation").',
   ],
   [
-    'Prefer the plan edit command `tools/isswf-plan-edit.mjs` (`docs/en/operations.md`, Plan edit) for these field changes; hand edits remain valid.',
+    'Prefer the plan edit command `tools' +
+      '/isswf-plan-edit.mjs` (`docs/en/operations.md`, Plan edit) for these field changes; hand edits remain valid.',
     '(`docs/en/records.md`, "Plan edit")',
   ],
   [
@@ -144,13 +146,11 @@ const REWORDED = new Map([
     '(`docs/en/records.md`, "Automatic check after a write")',
   ],
   [
-    'When the project has a verification file, run `node <factory-root>/tools/isswf-verify.mjs --project <project> --stale` first and refresh the file before the brief if it reports stale (`docs/en/operations.md`, Verification runner).',
+    'When the project has a verification file, run `node <factory-root>/tools' +
+      '/isswf-verify.mjs --project <project> --stale` first and refresh the file before the brief if it reports stale (`docs/en/operations.md`, Verification runner).',
     '(`docs/en/verification.md`, "Verification runner")',
   ],
-  [
-    'See the operations guide, Parallel work.',
-    'See `docs/en/dispatch.md`, "Parallel work".',
-  ],
+  ['See the operations guide, Parallel work.', 'See `docs/en/dispatch.md`, "Parallel work".'],
   [
     'The sequence is in `docs/en/operations.md` under "Job integration".',
     'The sequence is in `docs/en/integration.md` under "Job integration".',

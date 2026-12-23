@@ -1,6 +1,6 @@
 # Install and update isSWF
 
-[Home](../../README.md) · [Español de España](../es/installation.md)
+[Home](https://github.com/iseoane/isSWF/blob/main/README.md) · [Español de España](https://github.com/iseoane/isSWF/blob/main/docs/es/installation.md)
 
 Install isSWF once, then initialise each repository where you want to use it. A global installation shares the factory's tools, not the projects' records.
 
@@ -60,7 +60,7 @@ The archive unpacks into a `package` folder. That is the release folder: keep it
 
 ### Build from source instead
 
-[Build a local release](development.md#build-a-local-release) from a full clone, and use the folder you built as the release folder. Cloning the repository alone does not prepare the complete installed package.
+[Build a local release](https://github.com/iseoane/isSWF/blob/main/docs/en/development.md#build-a-local-release) from a full clone, and use the folder you built as the release folder. Cloning the repository alone does not prepare the complete installed package.
 
 ## Install the delegation packages
 
@@ -147,7 +147,7 @@ claude plugin install isswf@isswf --scope project
 
 Restart or reload Claude Code after installation. Project configuration does not install the plugin on every collaborator's machine.
 
-The plugin supplies Claude Code skills, hooks and panes. Role delegation uses `isswf dispatch` on both Claude Code and Pi, so the plugin does not add a separate launcher or recovery mechanism. See [current support](reference.md#current-support) before using it for important work. These commands are documented here; no Claude execution was used to verify this documentation change.
+The plugin supplies Claude Code skills, hooks and panes. Role delegation uses `isswf dispatch` on both Claude Code and Pi, so the plugin does not add a separate launcher or recovery mechanism. See [current support](https://github.com/iseoane/isSWF/blob/main/docs/en/reference.md#current-support) before using it for important work. These commands are documented here; no Claude execution was used to verify this documentation change.
 
 Only a dispatched reviewer is bound to its assigned review pair. A researcher or planner is dispatched read-only without bound Git evidence tools: on Claude it receives no evidence server, and on Pi the evidence extension loads without bindings, so its calls fail closed. When a writer may change the checkout, the coordinator gives a read-only child a detached worktree at the brief's base as its checkout (not write-protected; the children have no file-writing tool) and removes it afterwards; a source read from the live checkout is reported as such.
 
@@ -272,4 +272,4 @@ A `.github/allowed-identities.json` that is valid JSON of another schema is the 
 
 Use `pi remove` or Claude Code's plugin manager. Removing the integration does not remove your project's `.isswf/`, migration records, or retained factory versions.
 
-Continue with [your first request](getting-started.md).
+Continue with [your first request](https://github.com/iseoane/isSWF/blob/main/docs/en/getting-started.md).
