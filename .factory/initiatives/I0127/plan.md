@@ -308,13 +308,13 @@ Integration: initiative-branch
 
 ## J015
 
-- Status: in-progress
+- Status: completed
 - Size: M, corrections of text in the first-use path and the guides, in two languages
 - Objective: A new user of any project learns what isSWF needs and decides before the first initiative, and no guide contradicts another
 - Depends on: J013, J014
 - Brief: [brief-r1.md](jobs/J015/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -324,7 +324,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Review V002 pass at 45fe4597, job tier passed at e9c2ee3d (75 passed, 17 not run), no open findings; risk high by rule (.agents/hosts/**), covered by the initiative start
+- merge risk: high (V002)
 
 ## J016
 
