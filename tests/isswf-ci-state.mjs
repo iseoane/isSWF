@@ -78,6 +78,33 @@ const at = (entry, startedAt, workflowName = 'Quality') => ({ ...entry, startedA
   assert.equal(apart.state, 'failure', 'the same name in another workflow is another check');
   assert.equal(apart.checks.length, 2);
 }
+// Two runs of one workflow on one head are two checks, told apart by the run in `detailsUrl`: neither hides the other's result.
+{
+  const inRun = (entry, id, startedAt) => ({
+    ...at(entry, startedAt),
+    detailsUrl: `https://github.com/o/n/actions/runs/${id}/job/${id}0`,
+  });
+  const failed = inRun(run('test', 'FAILURE'), 100, '2026-11-21T10:00:00Z');
+  const passed = inRun(run('test', 'SUCCESS'), 200, '2026-11-21T10:30:00Z');
+  for (const order of [
+    [failed, passed],
+    [passed, failed],
+  ]) {
+    assert.equal((await summarize(view(...order))).state, 'failure', 'a failed run counts beside a later one that passed');
+  }
+  assert.equal(
+    (await summarize(view(failed, inRun(run('test', 'SUCCESS'), 100, '2026-11-21T11:00:00Z')))).state,
+    'success',
+    'a re-run of the failed run replaces it',
+  );
+  const cancelled = inRun(run('test', 'CANCELLED'), 100, '2026-11-21T10:00:00Z');
+  assert.equal((await summarize(view(cancelled, passed))).state, 'success', 'a later run replaced the cancelled one');
+  assert.equal(
+    (await summarize(view(passed, inRun(run('test', 'CANCELLED'), 300, '2026-11-21T11:00:00Z')))).state,
+    'failure',
+    'a cancelled run that no later run replaced counts',
+  );
+}
 // STALE is pending, as gh reads it.
 assert.equal((await summarize(view(run('a', 'STALE')))).state, 'pending');
 // No registered check yet is not a pass.
