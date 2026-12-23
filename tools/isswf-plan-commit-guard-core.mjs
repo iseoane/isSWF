@@ -1,6 +1,6 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { tokenize } from './isswf-command-core.mjs';
+import { commitsOf } from './isswf-command-core.mjs';
 import {
   parsePlan,
   planErrorDetail,
@@ -8,7 +8,7 @@ import {
   retrospectiveMissing,
   retrospectiveNearMisses,
 } from './isswf-plan-core.mjs';
-import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import {
   briefMethodologyProblems,
@@ -16,7 +16,7 @@ import {
   skillPathOf,
   triggerResources,
 } from './isswf-brief-methodology-core.mjs';
-import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, homePathViolations, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { openProposals } from './isswf-proposals-core.mjs';
@@ -245,7 +245,7 @@ const describe = (path, { code, job, field, line }) =>
 const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
 
 /**
- * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field.
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field, and for any new brief, a path inside a user's home directory.
  * It also refuses an `isswf-interview` decline of "acceptance is written" that cites no entry of the initiative's `## Decisions`; the plan is read as the commit would record it, and a plan that cannot be read leaves that rule unjudged.
  * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
  */
@@ -253,7 +253,7 @@ async function briefViolations({ path, text, root, git, read, all }) {
   try {
     if (text.length > MAX_RECORD_CHARS || (await carriedByMerge({ path, text, root, git }))) return [];
     const resources = triggerResources(await read(skillPathOf(import.meta.url)));
-    // The impact map and quality inventory are required of a new brief only; one already committed keeps its older form.
+    // The impact map, the quality inventory and the home path rule hold a new brief only; one already committed keeps its older form.
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
     const planPath = `${path.slice(0, path.indexOf('/jobs/'))}/plan.md`;
     const staged = all ? undefined : await git(['show', `:${planPath}`], root);
@@ -264,7 +264,9 @@ async function briefViolations({ path, text, root, git, read, all }) {
         : undefined;
     const problems = [
       ...briefMethodologyProblems(text, resources, plan),
-      ...(tracked.exitCode === 0 && !tracked.stdout.trim() ? briefSectionProblems(text) : []),
+      ...(tracked.exitCode === 0 && !tracked.stdout.trim()
+        ? [...briefSectionProblems(text), ...homePathViolations(text).map(({ code, message }) => `${code}: ${message}`)]
+        : []),
     ];
     return problems.map((problem) => `${path}: ${problem}`);
   } catch {
@@ -381,9 +383,7 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
     let chainsFrom;
     if (name[0] === 'V' && isNew) {
       chainsFrom = await (async () => {
-        const baseRef = baseBranchRef(
-          configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root)),
-        );
+        const baseRef = baseBranchRef(await resolveBaseBranch((argv) => git(argv, root)));
         return correctionChains({ git: (argv) => git(argv, root), text, jobRecords: siblings, baseRef });
       })().catch(() => []);
     }
@@ -442,14 +442,12 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       unresolved = [],
       retrospectives = [],
       nearMisses = [];
-    const segments = tokenize(command);
-    for (const [position, segment] of segments.entries()) {
-      if (segment.git?.subcommand !== 'commit') continue;
+    for (const { segment, earlier } of commitsOf(command)) {
       const target = targetDir(cwd, segment);
       // A directory the command does not spell out leaves the session's checkout as the one to look at, for staged initiative records only.
       const dir = target ?? cwd;
       // Before the command runs, an earlier segment (a `git add`, an edit) has not changed the index yet, so read the working tree then too.
-      const all = position > 0 || readsWorkingTree(segment.git.args);
+      const all = earlier.length > 0 || readsWorkingTree(segment.git.args);
       const top = await git(['rev-parse', '--show-toplevel'], dir);
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();
@@ -461,9 +459,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       if (listed.exitCode !== 0) continue;
       if (target === undefined) {
         // The records this commit would record: the working tree when it reads it (`-a`, a pathspec, an earlier `git add`), else the staged ones, even after a `cd`.
-        const reads =
-          readsWorkingTree(segment.git.args) ||
-          segments.slice(0, position).some((earlier) => earlier.git?.subcommand === 'add');
+        const reads = readsWorkingTree(segment.git.args) || earlier.some((other) => other.git?.subcommand === 'add');
         const staged =
           reads || !all
             ? listed
@@ -474,7 +470,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         continue;
       }
       // An earlier command in the same call (`git add -A`) can add a new, still untracked plan that the commit then records.
-      const added = segments.slice(0, position).some((earlier) => earlier.git?.subcommand === 'add')
+      const added = earlier.some((other) => other.git?.subcommand === 'add')
         ? await git(['ls-files', '--others', '--exclude-standard', '-z'], root)
         : { exitCode: 0, stdout: '' };
       if (added.exitCode !== 0) continue;
@@ -491,7 +487,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
             if (
               !all ||
               listed.stdout.split('\0').includes(path) ||
-              addCovers(segments.slice(0, position), path) ||
+              addCovers(earlier, path) ||
               paths.some((other) => other && other !== path && other.startsWith(`${jobDir}/`))
             )
               return true;
@@ -602,7 +598,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
     )
       return {};
     const unreadable = problems.length
-      ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map((item) => `- ${item}`).join('\n')}\nFix the plan with tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.`
+      ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map((item) => `- ${item}`).join('\n')}\nFix the plan with <factory-root>/tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.`
       : '';
     // A local record often cannot pass on Windows, where checks limited to other platforms do not run, so the CI record leads there.
     const route = (initiative) =>
@@ -610,7 +606,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         ? `Record a passing CI run with \`source: "ci"\` and its run URL (or run \`isswf-verify --tier initiative --record ${initiative}\` if every check runs on Windows)`
         : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`;
     const malformed = violations.length
-      ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map((item) => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node tools/isswf-record-check.mjs\` reports the same violations.`
+      ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map((item) => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node <factory-root>/tools/isswf-record-check.mjs\` reports the same violations.`
       : '';
     const open = closes.map(
       ({ initiative, found }) =>
@@ -626,7 +622,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
     );
     const unrecorded = retrospectives.map(
       ({ initiative, missing }) =>
-        `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (references/closing.md, step 7): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`,
+        `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (<factory-root>/.agents/skills/isswf-coordinator/references/closing.md, step 7): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`,
     );
     const unreadRetrospective = nearMisses.map(
       ({ initiative, lines }) =>

@@ -24,6 +24,7 @@ import { locateOpenCode, prepareOpenCodeLaunch } from './isswf-opencode-launch-c
 import { briefIdentity } from './isswf-runs-core.mjs';
 import { indexEntry, runIndexDir, userDataDir } from './isswf-runs-view-core.mjs';
 import { assignmentOf, resolveDir, samePath } from './isswf-branch-guard-core.mjs';
+import { portablePath } from './isswf-home-path-core.mjs';
 import { ACPX_PINS } from './isswf-acpx-pins.mjs';
 import { resolveHost } from './isswf-director.mjs';
 import { findExecutable } from './isswf-host-command.mjs';
@@ -1150,6 +1151,39 @@ async function resolvePinnedInstall(acpx, agent) {
   return { adapterBin };
 }
 
+const lockedPackages = async (file) => {
+  const packages = await readFile(file, 'utf8').then(
+    (text) => JSON.parse(text)?.packages,
+    () => undefined,
+  );
+  return isPlainObject(packages) ? packages : undefined;
+};
+
+/**
+ * Says how to reinstall a pinned prefix whose installed packages are not the ones this release locks, or undefined. Only acpx
+ * and the adapters are pinned by version, so an older prefix still runs, with older transitive packages. npm's own record of the
+ * installation is read, not the prefix's package-lock.json, which can be replaced without installing. Never refuses a dispatch.
+ */
+async function outdatedPrefixNote(acpx, factoryRoot) {
+  try {
+    const nodeModules = nodeModulesOf(acpx);
+    if (nodeModules === undefined) return undefined;
+    const prefix = dirname(nodeModules);
+    if (!/[\\/]isswf[\\/]acpx$/iu.test(prefix)) return undefined;
+    const installed = await lockedPackages(join(nodeModules, '.package-lock.json'));
+    const locked = await lockedPackages(join(factoryRoot, 'delegation', 'package-lock.json'));
+    if (installed === undefined || locked === undefined) return undefined;
+    const stale = Object.entries(installed).filter(
+      ([path, entry]) => !Object.hasOwn(locked, path) || locked[path]?.version !== entry?.version,
+    );
+    if (stale.length === 0) return undefined;
+    const [path, entry] = stale[0];
+    return `the pinned prefix ${prefix} was installed from another release: ${stale.length} package(s) differ from this release's delegation/package-lock.json, for example ${path.replace(/^node_modules\//u, '')} ${entry?.version}; the dispatch ran with it. To update it, copy the release's delegation/package.json and delegation/package-lock.json into it and run \`npm ci --prefix <pinned prefix> --ignore-scripts\` (docs/en/installation.md)`;
+  } catch {
+    return undefined;
+  }
+}
+
 const quoteCommandArg = (value) =>
   /[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value;
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -1455,6 +1489,7 @@ async function runDispatch(
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const prefixNote = await outdatedPrefixNote(acpxCli, factoryRoot);
   const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpxCli, agent) : undefined;
   const executable =
     row.executable === undefined
@@ -1559,9 +1594,12 @@ async function runDispatch(
     profileDelivery === 'append-system-prompt' ? ['--append-system-prompt', profile.instructions] : [];
   // The session ID exists only once acpx starts, so a worker's hand-off line carries the dispatch ID, which result.json links to that session.
   const dispatchId = randomUUID();
+  // The worker copies the line into a published record, so a directory inside the home directory is written as `~/...`.
+  // On Windows `inheritedEnv` names the temporary home made for acpx, so the user's own comes from the caller's environment.
+  const home = (platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir();
   const runLine =
     role === 'isswf-worker'
-      ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${recordDir}\n`
+      ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${portablePath(recordDir, { home })}\n`
       : '';
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n${readOnly.promptNotice === undefined ? '' : `\n${readOnly.promptNotice}`}${runLine}`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
@@ -1745,6 +1783,7 @@ async function runDispatch(
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,
+    prefixNote,
     unboundReason === undefined
       ? boundHandoffReads
         ? `the review pair is within the bound-evidence limits; the reviewer keeps its bound evidence tools and also ${handoffReadNote}`

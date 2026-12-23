@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { availableParallelism } from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { firstFailure } from './first-failure.mjs';
@@ -13,6 +13,7 @@ const COSTS = ['job', 'initiative', 'ci'];
 // A tier runs the checks of its own cost and every cheaper one; `ci` checks run only in CI.
 const TIER_COSTS = { job: ['job'], initiative: ['job', 'initiative'] };
 const FILE_LIMIT = 1024 * 1024;
+const TREE_LIMIT = 256 * 1024 * 1024;
 const TAIL_BYTES = 4096;
 const OUTPUT_LIMIT = 16 * 1024 * 1024;
 const ID = /^[a-z0-9][a-z0-9-]*$/u;
@@ -24,11 +25,11 @@ const isLauncher = (command) => LAUNCHER.test(command.split(/[\\/]/u).pop());
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
-const git = (cwd, args) =>
+const git = (cwd, args, limit = FILE_LIMIT) =>
   spawnSync('git', args, {
     cwd,
     encoding: 'buffer',
-    maxBuffer: FILE_LIMIT,
+    maxBuffer: limit,
     windowsHide: true,
     timeout: 30000,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
@@ -106,9 +107,79 @@ const isPrimaryRootUse = (element) =>
 
 const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
-/** Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault. */
-function parseVerification(bytes) {
-  const invalid = (reason) => fail('verification-invalid', `verification file is invalid: ${reason}`);
+// Every value `process.platform` can take.
+const PLATFORMS = [
+  'aix',
+  'android',
+  'cygwin',
+  'darwin',
+  'freebsd',
+  'haiku',
+  'linux',
+  'netbsd',
+  'openbsd',
+  'sunos',
+  'win32',
+];
+// Brackets alone are left out: framework route files such as `app/[id]/page.js` have them in their names.
+const GLOB = /[*?]|\{[^{}]*,[^{}]*\}/u;
+
+/**
+ * Why the `covers` entry would never select its check at `commit`, naming the right form, or undefined. Git's tree says what a path is: a submodule or a
+ * link is listed by its exact path, whatever the checkout shows. An entry with a glob character is usable only as the literal name of a path there.
+ */
+function coversFault(entry, { project, commit, kinds }) {
+  const path = entry.replace(/\/$/u, '');
+  if (!isCanonicalPath(path))
+    return `covers ${JSON.stringify(entry)} is not project-relative; write a path from the project root with \`/\`, without \`.\` or \`..\``;
+  const exists = () => git(project, ['cat-file', '-e', `${commit}:${path}`]).status === 0;
+  if (GLOB.test(path) && !exists()) {
+    const directory = path.slice(0, path.search(GLOB)).replace(/[^/]*$/u, '');
+    return `covers ${JSON.stringify(entry)} is a glob, which covers no file; write a directory such as \`${directory || 'src/'}\` or one file`;
+  }
+  const kind = kinds().get(path);
+  if (!entry.endsWith('/'))
+    return kind === 'tree' ? `covers ${JSON.stringify(entry)} names a directory; write \`${entry}/\`` : undefined;
+  if (kind === 'commit' || (kind === undefined && exists()))
+    return `covers ${JSON.stringify(entry)} names a file, a link or a submodule; write \`${path}\``;
+  return undefined;
+}
+
+const platformFault = (name) =>
+  PLATFORMS.includes(name)
+    ? undefined
+    : `platform ${JSON.stringify(name)} is not a process.platform name; write one of ${PLATFORMS.join(', ')} (Ubuntu is linux, macOS is darwin, Windows is win32)`;
+
+// What `coversFault` reads paths against: `commit`, and the kinds of its directories (`tree`) and submodules (`commit`) by path, listed once and only when an entry needs them.
+function treeAt(project, commit) {
+  let found;
+  const kinds = () => {
+    if (found) return found;
+    const listed = git(project, ['ls-tree', '-r', '-d', '-z', commit], TREE_LIMIT);
+    // A list that failed or was cut would accept an entry that never selects its check.
+    if (listed.status !== 0)
+      throw fail(
+        'tree-unreadable',
+        `the directories of ${commit} cannot be listed: ${listed.error?.code ?? listed.stderr.toString('utf8').trim()}`,
+      );
+    found = new Map(
+      listed.stdout
+        .toString('utf8')
+        .split('\0')
+        .filter(Boolean)
+        .map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[1]]),
+    );
+    return found;
+  };
+  return { project, commit, kinds };
+}
+
+const invalidFile = (source, reason) =>
+  fail('verification-invalid', `verification file is invalid${source}: ${reason}`);
+
+/** Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault. `source` says where to correct the file. */
+function parseVerification(bytes, source) {
+  const invalid = (reason) => invalidFile(source, reason);
   let file;
   try {
     file = JSON.parse(bytes.toString('utf8'));
@@ -125,6 +196,7 @@ function parseVerification(bytes) {
     throw invalid('derivedFrom needs {path, sha256} entries');
   if (!Array.isArray(file.checks)) throw invalid('checks must be an array');
   const seen = new Set();
+  let counting;
   for (const entry of file.checks) {
     const id = entry?.id;
     if (typeof id !== 'string' || !ID.test(id) || seen.has(id))
@@ -142,8 +214,63 @@ function parseVerification(bytes) {
       throw invalid(`${id}: timeoutSeconds must be an integer from 1 to 3600`);
     if (entry.exclusive !== undefined && typeof entry.exclusive !== 'boolean')
       throw invalid(`${id}: exclusive must be a boolean`);
+    if (entry.counts !== undefined) {
+      if (typeof entry.counts !== 'string' || !isCanonicalPath(entry.counts))
+        throw invalid(`${id}: counts must be a project-relative path to a module, written with \`/\``);
+      if (counting !== undefined)
+        throw invalid(`${id}: counts is taken from one check, and ${counting} already has it`);
+      counting = id;
+    }
   }
   return file;
+}
+
+// A module that is not a file cannot be preloaded.
+const countsFault = (path, { project, commit }) =>
+  path === undefined || gitText(project, ['cat-file', '-t', `${commit}:${path}`]) === 'blob'
+    ? undefined
+    : `counts ${JSON.stringify(path)} is not a file of the commit`;
+
+// Refuses the first `platforms`, `covers` or `counts` value that would never do its work.
+function refuseUnusable(checks, tree, source) {
+  for (const { id, platforms, covers, counts } of checks)
+    for (const fault of [
+      ...platforms.map(platformFault),
+      ...covers.map((entry) => coversFault(entry, tree)),
+      countsFault(counts, tree),
+    ])
+      if (fault) throw invalidFile(source, `${id}: ${fault}`);
+}
+
+/**
+ * The approved checks, read at the base, and the candidate's own file (undefined when it has none). A value that would never select its check is refused in the
+ * candidate's file, where the branch can correct it. At the base it is not refused, or the correcting branch could not be verified: a row with an unusable
+ * `covers` entry always runs, and one with an unusable platform also takes the platforms of the candidate's row.
+ */
+function readFiles({ project, candidate, base, path, blob }) {
+  const approved = parseVerification(blob.stdout, AT_BASE);
+  let bytes;
+  try {
+    bytes = readFileSync(resolve(project, path));
+  } catch (error) {
+    if (error.code !== 'ENOENT')
+      throw fail('verification-invalid', `${path} cannot be read: ${error.code ?? error.message}`);
+  }
+  if (bytes === undefined) {
+    refuseUnusable(approved.checks, treeAt(project, base), AT_BASE);
+    return { approved };
+  }
+  const own = parseVerification(bytes, ON_BRANCH);
+  refuseUnusable(own.checks, treeAt(project, candidate), ON_BRANCH);
+  const tree = treeAt(project, base);
+  const checks = approved.checks.map((check) => ({
+    ...check,
+    covers: check.covers.some((entry) => coversFault(entry, tree)) ? [] : check.covers,
+    platforms: check.platforms.some(platformFault)
+      ? [...check.platforms, ...(own.checks.find(({ id }) => id === check.id)?.platforms ?? [])]
+      : check.platforms,
+  }));
+  return { approved: { ...approved, checks }, own };
 }
 
 /** Hashes each `derivedFrom` path in the working tree; a changed or missing file is stale (`current: null` when missing). */
@@ -224,7 +351,79 @@ function checkEnvironment() {
   };
 }
 
-function execute(check, project) {
+// Variables of the runner's own hand-over, under which a run nested in a counted check finds the preload that started it.
+const COUNT_LOG = 'ISSWF_SPAWN_LOG';
+const COUNT_LIST = 'ISSWF_VERIFY_COUNTS';
+const COUNT_PRELOAD = 'ISSWF_VERIFY_PRELOAD';
+
+// A copy of `env` with `changes`, where undefined removes a variable. Windows reads names in any case, so every spelling goes.
+function withVariables(env, changes) {
+  const spelled = (name) => (process.platform === 'win32' ? name.toUpperCase() : name);
+  const replaced = new Set(Object.keys(changes).map(spelled));
+  return Object.fromEntries(
+    [...Object.entries(env).filter(([name]) => !replaced.has(spelled(name))), ...Object.entries(changes)].filter(
+      ([, value]) => value !== undefined,
+    ),
+  );
+}
+
+/**
+ * The hand-over of process counts for one run, or undefined when no check of the run asks for it: the check with `counts`, the
+ * `node` checks before it that the run starts, and what each of them finished with. A module missing from the working tree counts
+ * nothing, so the asking check measures for itself instead of every earlier check failing to load it.
+ */
+function planCounts(selected, project, willRun) {
+  const index = selected.findIndex((check) => check.counts !== undefined && willRun(check));
+  if (index === -1) return undefined;
+  const asking = selected[index];
+  const module = resolve(project, asking.counts);
+  const counted = new Set(selected.slice(0, index).filter((check) => check.argv[0] === 'node' && willRun(check)));
+  if (counted.size === 0 || !existsSync(module)) return undefined;
+  const folder = mkdtempSync(join(tmpdir(), 'isswf-verify-counts-'));
+  const preload = `--import=${pathToFileURL(module).href}`;
+  // Settles with what each counted check finished with.
+  const finished = new Map(
+    [...counted].map((check) => {
+      let settle;
+      const outcome = new Promise((done) => {
+        settle = done;
+      });
+      return [check, { outcome, settle }];
+    }),
+  );
+  let listed = [];
+  return {
+    // The list holds finished checks, so the asking one waits for those still running; every one of them started before it.
+    async ready(check) {
+      if (check === asking) listed = await Promise.all([...finished.values()].map(({ outcome }) => outcome));
+    },
+    environment(check, env) {
+      if (check === asking) {
+        const list = join(folder, 'list.json');
+        writeFileSync(list, JSON.stringify({ project, checks: listed }));
+        return withVariables(env, { [COUNT_LIST]: list });
+      }
+      if (!counted.has(check)) return withVariables(env, { [COUNT_LIST]: undefined });
+      // Two counters in one process would record each start twice, so the preload of a run around this one is taken out.
+      const parent = process.env[COUNT_PRELOAD];
+      const options = (env.NODE_OPTIONS ?? '').replace(parent ?? preload, '').trim();
+      return withVariables(env, {
+        NODE_OPTIONS: [options, preload].filter(Boolean).join(' '),
+        [COUNT_LOG]: join(folder, `${check.id}.log`),
+        [COUNT_PRELOAD]: preload,
+        [COUNT_LIST]: undefined,
+      });
+    },
+    finish(check, { status, durationMs }) {
+      if (!counted.has(check)) return;
+      const { id, argv, timeoutSeconds } = check;
+      finished.get(check).settle({ id, argv, status, durationMs, timeoutSeconds, log: join(folder, `${id}.log`) });
+    },
+    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }),
+  };
+}
+
+function execute(check, project, counts) {
   const usesRoot = check.argv.some((element) => element.includes(PRIMARY_ROOT));
   const primary = usesRoot ? primaryRoot(project) : undefined;
   if (primary?.message !== undefined)
@@ -265,7 +464,7 @@ function execute(check, project) {
       args,
       {
         cwd: project,
-        env: checkEnvironment(),
+        env: counts === undefined ? checkEnvironment() : counts.environment(check, checkEnvironment()),
         shell: false,
         windowsHide: true,
         encoding: 'buffer',
@@ -341,6 +540,12 @@ function coversDefaultBase(project, base, baseRef) {
   );
 }
 
+const BASE_SETTING = 'git config isswf.baseBranch <branch>';
+
+// How a refusal of the verification file says which one it is and where to correct it.
+const AT_BASE = ' at the base (correct it on the base branch)';
+const ON_BRANCH = ' in this checkout (correct it on this branch)';
+
 /** Resolves the candidate and base commits and reads the approved verification file at the base; refuses an explicit base that cannot give the job stamp the run is asked for. */
 function readApproved(options) {
   const { project } = options;
@@ -352,7 +557,10 @@ function readApproved(options) {
       ? gitText(project, ['merge-base', 'HEAD', baseRef])
       : gitText(project, ['rev-parse', '--verify', `${options.base}^{commit}`]);
   if (base === undefined || base === '')
-    throw fail('base-not-found', 'the base ref does not resolve; pass --base <ref>');
+    throw fail(
+      'base-not-found',
+      `the base ref does not resolve; pass --base <ref>, or name the base branch with \`${BASE_SETTING}\``,
+    );
   // The checks are read at the base, so the candidate cannot rewrite the checks that judge it.
   let state;
   try {
@@ -367,7 +575,7 @@ function readApproved(options) {
   if (options.base !== undefined && wantsJobStamp(options) && !coversDefaultBase(project, base, baseRef)) {
     throw fail(
       'base-gives-no-stamp',
-      `--base ${options.base} gives no verification stamp: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it. To get the stamp, run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing; to run these checks without one, pass --no-stamp`,
+      `--base ${options.base} gives no verification stamp: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it. To get the stamp, run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing; to run these checks without one, pass --no-stamp. A project whose base branch is another one names it with \`${BASE_SETTING}\``,
     );
   }
   return { project, candidate, base, path, blob, state };
@@ -503,18 +711,12 @@ export function platformNotice({ selected, costs, platform }) {
 
 /** Runs the checks the base ref approved for this platform and returns one stamp-ready result per check. With `record`, runs every cost and writes the initiative's close record. */
 async function verify(options, warn) {
-  const { project, candidate, base, path, blob, state } = readApproved(options);
-  const { checks } = parseVerification(blob.stdout);
+  const read = readApproved(options);
+  const { project, candidate, base, blob, state } = read;
+  const { approved, own: candidateManifest } = readFiles(read);
+  const { checks } = approved;
   // Staleness compares the candidate's own derivedFrom, so a branch that refreshes the file is fresh; the base file falls back when the candidate has none.
-  let candidateFile;
-  try {
-    candidateFile = readFileSync(resolve(project, path));
-  } catch (error) {
-    if (error.code !== 'ENOENT')
-      throw fail('verification-invalid', `${path} cannot be read: ${error.code ?? error.message}`);
-  }
-  const candidateManifest = candidateFile === undefined ? undefined : parseVerification(candidateFile);
-  const { derivedFrom } = candidateManifest ?? parseVerification(blob.stdout);
+  const { derivedFrom } = candidateManifest ?? approved;
   const stale = staleEntries(derivedFrom, project);
   if (options.stale)
     return { ok: stale.length === 0, ...(stale.length ? { code: 'stale' } : {}), base, stale, results: [] };
@@ -592,6 +794,7 @@ async function verify(options, warn) {
   }
   const unselected = new Set(notRun.keys());
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
+  const counts = planCounts(selected, project, willRun);
   const results = await mapLimit(
     selected,
     jobs,
@@ -617,12 +820,21 @@ async function verify(options, warn) {
           stderrFirstFailure: null,
           message: failed.get(check.id),
         };
-      const applies = willRun(check);
-      return { ...stamp, ...(applies ? await execute(check, project) : { status: 'not run', exitCode: null }) };
+      if (!willRun(check)) return { ...stamp, status: 'not run', exitCode: null };
+      await counts?.ready(check);
+      const outcome = await execute(check, project, counts);
+      counts?.finish(check, outcome);
+      return { ...stamp, ...outcome };
     },
     (check) => check.exclusive === true && willRun(check),
-  );
-  if (recordPath !== undefined && !refused) {
+  ).finally(() => counts?.remove());
+  const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  const moved =
+    head === candidate
+      ? undefined
+      : `HEAD moved during the run, from ${candidate} to ${head ?? 'an unreadable commit'}; run the tier again at the commit to verify`;
+  const recorded = recordPath !== undefined && !refused && moved === undefined;
+  if (recorded) {
     const record = {
       schema: RECORD_SCHEMA,
       schemaVersion: 1,
@@ -637,8 +849,9 @@ async function verify(options, warn) {
   // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
   let stamp;
   if (wantsStamp) {
+    const reason = moved ?? withheld;
     stamp =
-      withheld === undefined
+      reason === undefined
         ? writeStamp({
             project,
             candidate,
@@ -650,11 +863,12 @@ async function verify(options, warn) {
             results,
             verificationSha256,
           })
-        : { written: false, reason: withheld };
+        : { written: false, reason };
     if (!stamp.written) warn(`no verification stamp written: ${stamp.reason}`);
   }
   // Checks that passed without a stamp are not a pass: the integration gate refuses the head, so the run says so in its code and exit status. A failed check keeps its own exit 1.
-  const lost = stamp?.written === false && !results.some((result) => FAILURES.has(result.status));
+  const unwritten = stamp?.written === false ? stamp.reason : recordPath !== undefined && !refused ? moved : undefined;
+  const lost = unwritten !== undefined && !results.some((result) => FAILURES.has(result.status));
   return {
     ok: !refused && !lost,
     ...(refused
@@ -665,14 +879,14 @@ async function verify(options, warn) {
       : lost
         ? {
             code: 'stamp-withheld',
-            message: `the checks passed but no verification stamp was written: ${stamp.reason}`,
+            message: `the checks passed but no verification stamp${recordPath !== undefined && !recorded ? ' and no close record' : ''} was written: ${unwritten}`,
           }
         : {}),
     base,
     tier: options.tier ?? null,
     ...(stamp === undefined ? {} : { stamp }),
     ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}),
-    ...(recordPath !== undefined && !refused ? { record: recordPath } : {}),
+    ...(recorded ? { record: recordPath } : {}),
     stale,
     results,
   };
@@ -698,7 +912,9 @@ export async function cliResult(argv, { warn: emit } = {}) {
   const outcome = (exitCode, stdout) => ({ exitCode, stdout, stderr: held() });
   try {
     const options = parseArguments(argv);
-    if (options.table) return outcome(0, renderTable(parseVerification(readApproved(options).blob.stdout).checks));
+    if (options.table) {
+      return outcome(0, renderTable(readFiles(readApproved(options)).approved.checks));
+    }
     const report = await verify(options, warn);
     // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone, 3 for passing checks whose stamp was withheld.
     const unrun = report.record === undefined ? [] : report.results.filter((result) => result.status === 'not run');

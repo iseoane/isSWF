@@ -3,7 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import { stampCoverage } from './isswf-integration-gate-core.mjs';
 import { launchesFor, siblingRecordsOf, siblingsOf } from './isswf-launch-notes.mjs';
@@ -74,7 +74,7 @@ async function notesFor(project, path, text) {
     const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
     const piDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
     const piAcpMap = join(homedir(), '.pi', 'pi-acp', 'session-map.json');
-    const usages = await attemptUsages(text, { fs: nodeFs, claudeDir, piDir, piAcpMap, project });
+    const usages = await attemptUsages(text, { fs: nodeFs, claudeDir, piDir, piAcpMap, project, home: homedir() });
     const briefText = round
       ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined)
       : undefined;
@@ -89,7 +89,7 @@ async function notesFor(project, path, text) {
   }
 }
 
-// The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of the configured base branch; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
+// The correction candidates that reach a new review's candidate through initiative-record commits and clean merges of the base branch; a lookup git cannot answer leaves none, so the review is judged by its candidate alone.
 export async function chainsFor(project, text, jobRecords) {
   const git = async (argv) => {
     const result = spawnSync('git', ['-C', project, ...argv], {
@@ -101,7 +101,7 @@ export async function chainsFor(project, text, jobRecords) {
     return { exitCode: result.status ?? 1, stdout: result.stdout ?? '' };
   };
   try {
-    const baseRef = baseBranchRef(configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG])));
+    const baseRef = baseBranchRef(await resolveBaseBranch(git));
     return await correctionChains({ git, text, jobRecords, baseRef });
   } catch {
     return [];

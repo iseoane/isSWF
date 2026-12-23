@@ -5,6 +5,7 @@
     "tools/*gate*",
     "tools/*grant*",
     "tools/isswf-command-core.mjs",
+    "tools/isswf-locked-installs-core.mjs",
     "tools/isswf-dispatch*.mjs",
     "tools/isswf-integrat*.mjs",
     "tools/isswf-flow*.mjs",

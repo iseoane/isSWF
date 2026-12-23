@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -59,7 +59,45 @@ export async function countSpawns(logFile) {
     if (error.code === 'ENOENT') return '';
     throw error;
   });
-  return text.split('\n').length - 1;
+  return startsIn(text);
+}
+
+/** The process starts a counting log records, leaving out the `start` line of each watched Node process. */
+export const startsIn = (text) => text.split('\n').filter((line) => line === '.').length;
+
+const LEFTOVERS_NAMED = 5;
+
+// Every variable read for the temporary folder: `TMPDIR` on Linux and macOS, `TEMP` and `TMP` on Windows.
+export const temporaryEnvironment = (folder) => ({ TMPDIR: folder, TEMP: folder, TMP: folder });
+
+// Runs `run` with a new temporary folder `folder` and rejects, naming `label`, when something is left in it. A failure of `run` stays first.
+export async function runInTemporaryFolder(folder, label, run) {
+  await mkdir(folder);
+  const [outcome] = await Promise.allSettled([run(temporaryEnvironment(folder))]);
+  const left = (await readdir(folder)).sort();
+  if (left.length > 0) {
+    const named = left.slice(0, LEFTOVERS_NAMED).join(', ');
+    const more = left.length > LEFTOVERS_NAMED ? ` and ${left.length - LEFTOVERS_NAMED} more` : '';
+    const message = `${label} left ${left.length} ${left.length === 1 ? 'entry' : 'entries'} in its temporary folder: ${named}${more}`;
+    throw outcome.status === 'rejected'
+      ? new Error(`${outcome.reason.message}\n${message}`, { cause: outcome.reason })
+      : new Error(message);
+  }
+  if (outcome.status === 'rejected') throw outcome.reason;
+  return outcome.value;
+}
+
+// A test can leave a folder without write permission, whose entries cannot be removed. A link is not a directory entry here, so
+// nothing it points to changes.
+async function makeWritable(folder) {
+  await chmod(folder, 0o700);
+  for (const entry of await readdir(folder, { withFileTypes: true }))
+    if (entry.isDirectory()) await makeWritable(join(folder, entry.name));
+}
+
+export async function removeRunFolder(folder) {
+  await makeWritable(folder);
+  await rm(folder, { recursive: true, force: true, maxRetries: 5 });
 }
 
 // A budget is a number, or { win32, linux } when the count differs by platform (for example, Bun-only paths); other platforms use the linux value.

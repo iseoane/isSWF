@@ -51,7 +51,7 @@ Grade each dimension `low`, `medium` or `high` by the risk that merging the whol
 
 The grades are the reviewer's judgment; the numbers only combine them. Count `low` as 1, `medium` as 2 and `high` as 3, and take the weighted mean over the graded dimensions: the sum of weight times grade, divided by the sum of their weights. A mean below 1.5 is `low`, below 2.25 is `medium`, and from 2.25 it is `high`. For example, Impact `medium`, Verification `low`, Rollback cost `low`, Alignment `low` and Error detection `N/A` give (2 × 2 + 2 × 1 + 1.5 × 1 + 1 × 1) / 6.5 ≈ 1.31, which is `low`.
 
-The computed level is a floor. State it as `Overall level:`; raise it with a stated reason when one dimension carries a material risk that the mean dilutes, and never lower it. `isswf-review-prepare` also states mechanical floors, computed from the candidate's paths and recorded checks, in the handoff and the record; the level and the dimensions they name are never graded below them. The level has no `undetermined` value: grade missing evidence as `high` Verification and name it.
+The computed level is a floor. State it as `Overall level:`; raise it with a stated reason when one dimension carries a material risk that the mean dilutes, and never lower it. `isswf-review-prepare` also states mechanical floors, computed from the candidate's changed paths, test changes and recorded checks, in the handoff and the record; the level and the dimensions they name are never graded below them. The level has no `undetermined` value: grade missing evidence as `high` Verification and name it.
 
 ## Evidence and integration boundaries
 

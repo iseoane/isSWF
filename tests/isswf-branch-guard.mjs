@@ -76,6 +76,7 @@ assert.deepEqual(cdOf('git commit'), [[]]);
 assert.deepEqual(cdOf('cd sub && git commit'), [['sub']]);
 assert.deepEqual(cdOf('cd a && cd b && git commit'), [['a', 'b']]);
 assert.deepEqual(cdOf('pushd x; git commit'), [['x']]);
+assert.deepEqual(cdOf('Push-Location -Path x; git commit'), [['x']]);
 assert.deepEqual(cdOf('cd /d C:/r && git commit'), [['C:/r']]);
 assert.deepEqual(cdOf('Set-Location -Path r; git commit'), [['r']]);
 assert.deepEqual(cdOf('(cd sub; git commit); git status'), [['sub'], []]);
@@ -810,7 +811,7 @@ for (const [mode, observe] of Object.entries(observers)) {
   const imported = /import \{([^}]*)\} from '\.\.\/tools\/isswf-branch-guard-core\.mjs'/u.exec(hooks)?.[1] ?? '';
   for (const name of ['checkBranch', 'observeBranch', 'refreshBranches'])
     assert.ok(new RegExp(`\\b${name}\\b`, 'u').test(imported), `the hook imports ${name} from the core`);
-  const commandAt = hook.indexOf('guardCommand(');
+  const commandAt = hook.indexOf('guardShellCommand(');
   const checkAt = hook.indexOf('await checkBranch(');
   const nextAt = hook.indexOf('await next(e)');
   const refreshAt = hook.indexOf('await refreshBranches(');

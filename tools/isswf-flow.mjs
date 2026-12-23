@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prints which flow applies to a job and its next step as one JSON object (docs/en/operations.md, "Job flow"). It reads the plan, the brief,
+// Prints which flow applies to a job and its next step as one JSON object (docs/en/integration.md, "Job flow"). It reads the plan, the brief,
 // the records and Git, writes nothing and calls no model; the rules are in tools/isswf-flow-core.mjs. `isswf dispatch` calls `flowOf` too.
 import { spawnSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { decideFlow, flowBlockOf, nextStep, parseRawDiff, sensitiveGlobs } from './isswf-flow-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
-import { unstampedCommit } from './isswf-integration-gate-core.mjs';
+import { mergeStateOf, unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 import { budgetOf, parsePlan, planIntegration } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
@@ -29,7 +29,7 @@ function parseArgs(argv) {
   if (!isAbsolute(project ?? '') || !/^I\d+$/u.test(initiative ?? '') || !/^[A-Z][A-Z0-9-]{0,63}$/u.test(job ?? ''))
     throw refuse(
       'usage',
-      'node tools/isswf-flow.mjs --project <absolute path> --initiative I0001 --job J001 [--branch <name>] [--remote <name>]',
+      'node <factory-root>/tools/isswf-flow.mjs --project <absolute path> --initiative I0001 --job J001 [--branch <name>] [--remote <name>]',
     );
   if (args['--branch'] !== undefined && !/^[\w][\w./-]*$/u.test(args['--branch'])) throw refuse('usage');
   if (args['--remote'] !== undefined && !/^[\w][\w.-]*$/u.test(args['--remote'])) throw refuse('usage');
@@ -81,7 +81,7 @@ export async function flowFacts({
   } catch {
     throw refuse(
       'plan-unreadable',
-      `${root}/plan.md is missing or does not parse; run node tools/isswf-status.mjs --project ${slash(project)} --initiative ${initiative}`,
+      `${root}/plan.md is missing or does not parse; run node <factory-root>/tools/isswf-status.mjs --project ${slash(project)} --initiative ${initiative}`,
     );
   }
   const entry = jobs.find((item) => item.id === job);
@@ -308,6 +308,13 @@ export async function flowFacts({
     .filter(([, roles]) => roles?.['isswf-reviewer'] ?? roles?.['isswf:isswf-reviewer'])
     .map(([host]) => host);
 
+  const merged =
+    head !== undefined && targetRef !== undefined
+      ? await mergeStateOf(project, head, targetRef, async (argv, cwd) => {
+          const run = git(cwd, argv);
+          return { exitCode: run.status, stdout: run.stdout.trim() };
+        })
+      : 'unmerged';
   const facts = {
     initiative,
     job,
@@ -341,10 +348,9 @@ export async function flowFacts({
     recordsMissing,
     stamped,
     targetExists: targetRef !== undefined,
-    merged:
-      head !== undefined &&
-      targetRef !== undefined &&
-      git(project, ['merge-base', '--is-ancestor', head, targetRef]).status === 0,
+    merged: merged === 'merged',
+    noOwnCommits: merged === 'no-own-commits',
+    baseRecords: [...onBase.keys()],
   };
   return { verdict, facts };
 }

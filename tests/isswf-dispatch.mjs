@@ -694,15 +694,17 @@ try {
   {
     const name = 'run-line';
     const sessionId = '5d3c9f0e-1b2a-4c7d-8e6f-0a1b2c3d4e5f';
+    // The record directory is inside the dispatch's home directory, so the line holds no home path.
+    const homeEnv = { HOME: root, USERPROFILE: root };
     const result = await run(name, 'ok', {
       agent: 'claude',
-      env: { ...envFor(name, 'ok'), STANDIN_SESSION_ID: sessionId },
+      env: { ...envFor(name, 'ok'), STANDIN_SESSION_ID: sessionId, ...homeEnv },
     });
     assert.equal(result.sessionId, sessionId);
     const prompt = await readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
     const line = RUN_LINE_SUFFIX.exec(prompt);
     assert.ok(line, `the prompt carries the Run line: ${prompt}`);
-    const runLine = `- Run: dispatch id=${result.dispatchId} dir=${result.recordDir}`;
+    const runLine = `- Run: dispatch id=${result.dispatchId} dir=~/${name}.records`;
     assert.equal(line[0].trim(), `Run line for your attempt record (copy it as is): ${runLine}`);
 
     const claudeDir = join(root, 'run-line-claude');
@@ -738,7 +740,12 @@ try {
         encoding: 'utf8',
         windowsHide: true,
         timeout: 30000,
-        env: { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: join(root, 'run-line-pi') },
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: claudeDir,
+          PI_CODING_AGENT_DIR: join(root, 'run-line-pi'),
+          ...homeEnv,
+        },
       },
     );
     assert.deepEqual(JSON.parse(checked.stdout).files[0].notes, [
@@ -1008,6 +1015,32 @@ try {
       result.argv[1],
       join(dataHome, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'),
       'the standard pinned prefix ran',
+    );
+
+    // A prefix that npm installed from another release runs, and the result says how to reinstall it.
+    const releaseLock = JSON.parse(await readFile(join(source, 'delegation/package-lock.json'), 'utf8')).packages;
+    const crossSpawn = 'node_modules/cross-spawn';
+    const noteWith = async (caseName, installed) => {
+      await put(join(standardModules, '.package-lock.json'), installed);
+      const { status, note } = await run(caseName, 'ok', {
+        acpx: undefined,
+        env: { ...envFor(caseName, 'ok'), XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome },
+      });
+      assert.equal(status, 'finished', `${caseName}: the note refuses nothing`);
+      return note ?? '';
+    };
+    const record = (packages) => JSON.stringify({ lockfileVersion: 3, packages });
+    assert.doesNotMatch(result.note ?? '', /npm ci/u, 'no npm record, no note');
+    assert.doesNotMatch(
+      await noteWith('prefix-current', record({ [crossSpawn]: { version: releaseLock[crossSpawn].version } })),
+      /npm ci/u,
+    );
+    assert.doesNotMatch(await noteWith('prefix-unreadable', '{'), /npm ci/u);
+    const outdated = await noteWith('prefix-outdated', record({ [crossSpawn]: { version: '7.0.6' } }));
+    assert.match(outdated, /cross-spawn 7\.0\.6.*npm ci --prefix/u);
+    assert.match(
+      await noteWith('prefix-extra', record({ 'node_modules/pi-acp/node_modules/zod': { version: '3.25.76' } })),
+      /pi-acp\/node_modules\/zod 3\.25\.76.*npm ci --prefix/u,
     );
   }
   // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
@@ -1811,11 +1844,15 @@ try {
     // On Windows the launch passes the acpx agent positionally and acpx's own configuration carries the `opencode acp` argv (checked here on a stand-in with the Windows flag).
     {
       const name = 'opencode-windows';
-      const result = await opencodeLaunch(name, { platform: 'win32' });
+      const homeEnv = { HOME: root, USERPROFILE: root };
+      const result = await opencodeLaunch(name, { platform: 'win32', env: { ...envFor(name, 'ok'), ...homeEnv } });
       assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
       assert.equal(result.argv.includes('--agent'), false, 'acpx 0.26.0 refuses a raw --agent string on Windows');
       assert.equal(result.argv[result.argv.indexOf('opencode') + 1], 'exec');
       assert.deepEqual(result.argv.slice(-3), ['exec', '--config-option', 'effort=high']);
+      // The child gets a temporary home there; the Run line still names the directory from the user's own.
+      const prompt = await savedPrompt(name);
+      assert.equal(/- Run: .*/u.exec(prompt)?.[0], `- Run: dispatch id=${result.dispatchId} dir=~/${name}.records`);
       const recorded = await opencodeRecord(name);
       assert.deepEqual(recorded.argv, ['acp']);
       assert.equal(recorded.script, opencodeStandinPath);

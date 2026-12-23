@@ -1,0 +1,26 @@
+name: Proposal
+description: A new feature or an improvement
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out private data: code, paths, names, credentials and unreviewed logs of your own projects.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or impossible today, and for whom.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would change. A proposal is assessed before anyone works on it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered

@@ -1,8 +1,7 @@
 // No Node imports and no `process` access, like the other guard cores: the Claude hooks module and the Pi extensions share it.
 
-// Heredoc bodies and quoted text with spaces, such as commit messages or scripts, only mention paths;
-// a quoted single path is still an operand.
-// The rest of a heredoc's opening line, such as its output redirection, is kept.
+// The initiatives pane reads touched paths with these two patterns: heredoc bodies and quoted text with spaces only mention paths,
+// a quoted single path is still an operand, and the rest of a heredoc's opening line, such as its output redirection, is kept.
 export const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?(?:\n\s*\2\s*(?:\n|$)|$)/g;
 export const QUOTED = /(["'])(?:(?!\1)[\s\S])*\1/g;
 
@@ -38,33 +37,130 @@ const maskQuoted = (quoted) => {
   return OPAQUE;
 };
 
-const wordsOnly = (command) =>
-  command
-    .replace(/\\\r?\n/gu, ' ')
-    .replace(HEREDOC, '$3\n')
-    .replace(QUOTED, maskQuoted);
+// `\"` inside double quotes is an escaped quote in Bash; PowerShell ends the string there, which a Windows path before a word break shows.
+const WINDOWS_PATH_START = /^(?:[A-Za-z]:\\|\\\\|\.{1,2}\\)/u;
+const WORD_BREAK = /^[\s;|&)},\]]?$/u;
+// A backslash before a newline continues a Bash line; after a Windows path it is the path's last character.
+const WINDOWS_WORD = /^[A-Za-z]:|\\/u;
+const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]*))/uy;
+// Nesting past this depth reads the quote as a literal character, which keeps the scan finite.
+const MAX_NESTING = 50;
 
-// Splits masked text into words and the operators that end a segment.
-function lex(text) {
+// The index of the quote that closes the one at `start`, or -1. A `$( )` inside double quotes is read as a command of its own.
+function quoteEnd(text, start, ansi, memo, depth, literal) {
+  const known = memo.get(start);
+  if (known !== undefined) return known;
+  const quote = text[start];
+  let end = -1;
+  for (let i = start + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === quote) {
+      end = i;
+      break;
+    }
+    if (c === '\\' && !literal && (quote === '"' || ansi)) {
+      const closes =
+        text[i + 1] === quote &&
+        !ansi &&
+        WINDOWS_PATH_START.test(text.slice(start + 1, start + 4)) &&
+        WORD_BREAK.test(text[i + 2] ?? '');
+      i++;
+      if (closes) {
+        end = i;
+        break;
+      }
+    } else if (quote === '"' && c === '$' && text[i + 1] === '(') {
+      const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1, literal).end : -1;
+      if (close < 0) break;
+      i = close;
+    }
+  }
+  memo.set(start, end);
+  return end;
+}
+
+// The index of the newline that ends the last of the heredoc bodies that start after the newline at `at`.
+function skipBodies(text, at, delimiters) {
+  let end = at;
+  for (const delimiter of delimiters) {
+    while (end < text.length) {
+      const from = end + 1;
+      const newline = text.indexOf('\n', from);
+      end = newline < 0 ? text.length : newline;
+      if (text.slice(from, end).trim() === delimiter) break;
+    }
+  }
+  return end;
+}
+
+/**
+ * Reads quotes, escapes, comments, heredocs, here-strings and arithmetic in one pass, in the shell's order, and splits the text into
+ * words and the operators that end a segment. From the `(` at `from`, `depth > 0`, it stops at the matching `)` and returns its index
+ * as `end`, or -1 when there is none. A quote that nothing closes is a literal character, so what follows it is still read.
+ */
+function scan(text, from, memo, depth, literal) {
   const tokens = [];
   let word = '';
+  // An empty quoted string leaves `word` empty but starts a word, so a `#` after it is no comment.
+  let inWord = false;
   let blocks = 0;
   let inline = 0;
+  let parens = 0;
+  // The open parentheses since `((`, inside which `<<` shifts and `#` is no comment.
+  let arithmetic = 0;
+  const heredocs = [];
   const flush = () => {
     if (word) tokens.push({ word: unescapeQuoted(word) });
     word = '';
+    inWord = false;
   };
   const operator = (op) => {
     flush();
     tokens.push({ op });
   };
-  for (let i = 0; i < text.length; i++) {
+  const add = (chars) => {
+    word += chars;
+    inWord = true;
+  };
+  for (let i = from; i < text.length; i++) {
     const c = text[i];
     const next = text[i + 1];
-    if (c === '#' && word === '') {
+    if (c === '\\' && literal && (inWord || !/[\r\n]/u.test(next ?? ''))) add(c);
+    else if (c === '\\') {
+      const newline = next === '\n' ? 1 : next === '\r' && text[i + 2] === '\n' ? 2 : 0;
+      if (newline && !WINDOWS_WORD.test(word)) {
+        flush();
+        i += newline;
+      } else if (next === '\\' || next === '"' || next === "'") {
+        add(c + next);
+        i++;
+      } else add(c);
+    } else if (c === '"' || c === "'") {
+      const end = quoteEnd(text, i, !literal && c === "'" && word.endsWith('$'), memo, depth, literal);
+      if (end < 0) add(c);
+      else {
+        add(maskQuoted(text.slice(i, end + 1)));
+        i = end;
+      }
+    } else if (c === '#' && !inWord && !arithmetic) {
       while (i + 1 < text.length && text[i + 1] !== '\n') i++;
-    } else if (/\s/u.test(c) && c !== '\n') flush();
-    else if (c === '\n' || c === ';') operator(';');
+    } else if (c === '<' && next === '<' && !arithmetic) {
+      HEREDOC_OPEN.lastIndex = i;
+      const opened = text[i + 2] === '<' ? null : HEREDOC_OPEN.exec(text);
+      if (opened) {
+        flush();
+        heredocs.push(opened[1] ?? opened[2] ?? opened[3]);
+        i += opened[0].length - 1;
+      } else {
+        const operand = text[i + 2] === '<' ? '<<<' : '<<';
+        add(operand);
+        i += operand.length - 1;
+      }
+    } else if (c === '\n') {
+      operator(';');
+      if (heredocs.length) i = skipBodies(text, i, heredocs.splice(0)) - 1;
+    } else if (/\s/u.test(c)) flush();
+    else if (c === ';') operator(';');
     else if (c === '&' && next === '&') {
       operator('&&');
       i++;
@@ -75,24 +171,32 @@ function lex(text) {
     } else if (c === '(') {
       if (word === '$' || word === '@') word = '';
       operator('(');
-    } else if (c === ')') operator(')');
-    else if (c === '{' && word === '') {
+      parens++;
+      if (arithmetic || next === '(') arithmetic++;
+    } else if (c === ')') {
+      operator(')');
+      if (arithmetic) arithmetic--;
+      parens--;
+      if (depth && parens === 0) return { tokens, end: i };
+    } else if (c === '{' && !word) {
       operator('{');
       blocks++;
     } else if (c === '{') {
-      word += c;
+      add(c);
       inline++;
     } else if (c === '}' && inline > 0) {
-      word += c;
+      add(c);
       inline--;
     } else if (c === '}' && blocks > 0) {
       operator('}');
       blocks--;
-    } else word += c;
+    } else add(c);
   }
   flush();
-  return tokens;
+  return { tokens, end: -1 };
 }
+
+const lex = (command, literal) => scan(command, 0, new Map(), 0, literal).tokens;
 
 export const basename = (word) =>
   word
@@ -141,7 +245,7 @@ function timeoutOperands(words) {
   return words.slice(i);
 }
 
-const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
+const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'push-location', 'set-location', 'sl']);
 const VARIABLE = /^\$(?:(\w+)|\{(\w+)\})$/u;
 // A directory the command spells out, or null when it is a substitution, `~`, quoted text with spaces, `-`, or a variable that no
 // earlier literal assignment in the same command (`vars`) gave a value.
@@ -194,15 +298,7 @@ function parseGit(args, vars) {
   return git;
 }
 
-/**
- * Splits a command into segments on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text.
- * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
- * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`).
- * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
- * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
- * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
- */
-export function tokenize(command) {
+function segmentsOf(command, literal) {
   const segments = [];
   const loops = [];
   let nextId = 0;
@@ -225,8 +321,11 @@ export function tokenize(command) {
     for (let i = loops.length - 1; i >= 0; i--) if (loops[i].awaiting) loops.splice(i, 1);
   };
 
-  const endSegment = () => {
+  // The operator before the segment being read.
+  let before;
+  const endSegment = (after) => {
     let rest = current;
+    const raw = current;
     current = [];
     if (!rest.length) return;
     let valueHeader = false;
@@ -255,6 +354,9 @@ export function tokenize(command) {
     if (BRACE_LOOP_COMMANDS.has(name)) openLoop().awaiting = true;
     const segment = {
       words: rest,
+      raw,
+      before,
+      after,
       command: name,
       args: words.slice(1),
       depth,
@@ -278,14 +380,15 @@ export function tokenize(command) {
     segments.push(segment);
   };
 
-  for (const token of lex(wordsOnly(command))) {
+  for (const token of lex(command, literal)) {
     if (token.word !== undefined) {
       if ((current[0] ?? token.word) !== 'do') dropAwaiting();
       current.push(token.word);
       continue;
     }
     header = undefined;
-    endSegment();
+    endSegment(token.op);
+    before = token.op;
     if (token.op === '(') {
       if (header) header.paren = depth;
       else dropAwaiting();
@@ -322,6 +425,49 @@ export function tokenize(command) {
   return segments;
 }
 
+// Bash escapes with a backslash and PowerShell keeps it. The text does not tell which shell runs it, so a command where that moves a quote or joins two lines is read both ways.
+const AMBIGUOUS = /\\(?:"|\r?\n)/u;
+const readings = (command) =>
+  AMBIGUOUS.test(command) ? [segmentsOf(command), segmentsOf(command, true)] : [segmentsOf(command)];
+
+/**
+ * Splits a command into segments, those of the Bash reading first and then the ones only the PowerShell reading has (`readings`), on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text in the order the shell reads them.
+ * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
+ * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`). `raw` holds its words before keywords, redirections
+ * and prefixes are dropped, and `before` and `after` the operators around it (undefined at either end of the command).
+ * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
+ * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
+ * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
+ */
+export function tokenize(command) {
+  const [segments, other = []] = readings(command);
+  const key = ({ raw, cd }) => JSON.stringify([raw, cd]);
+  const known = new Set(segments.map(key));
+  return [...segments, ...other.filter((segment) => !known.has(key(segment)))];
+}
+
+/**
+ * The `git commit` segments of `command` as `{ segment, earlier }`, with the segments before each one in the same reading, so a caller that gives meaning to their order never mixes the two readings.
+ * A commit of the PowerShell reading in the same place as a Bash one, after the same commands and in the same directory, is that commit with its quoted text split differently, so only the Bash one is returned.
+ */
+export function commitsOf(command) {
+  const [bash, powershell = []] = readings(command).map((segments) =>
+    segments.flatMap((segment, position) =>
+      segment.git?.subcommand === 'commit' ? [{ segment, earlier: segments.slice(0, position) }] : [],
+    ),
+  );
+  const key = ({ segment: { cd, git }, earlier }) =>
+    JSON.stringify([
+      cd,
+      git.dirs,
+      git.gitDir,
+      git.workTree,
+      earlier.map((other) => [other.command, other.git?.subcommand]),
+    ]);
+  const known = new Set(bash.map(key));
+  return [...bash, ...powershell.filter((commit) => !known.has(key(commit)))];
+}
+
 const MAX_SLEEP_SECONDS = 900;
 const SUFFIX_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
 const DURATION = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/u;
@@ -347,8 +493,12 @@ function sleepSeconds({ command, args }) {
 
 const SHARED_NOTE =
   'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
-const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see .agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
-const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\`, \`npm ci --prefix tooling/host-tests --ignore-scripts\`, and the pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`;
+const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node <factory-root>/tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see <factory-root>/.agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
+/** The package refusal; `note` says what installs the project where the command runs allows. */
+export const packageRefusal = (note = '') => ({
+  rule: 'package-acquisition',
+  reason: `Package acquisition is refused. Use the tools already installed. ${note}${note ? ' ' : ''}isSWF's pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` is allowed (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`,
+});
 
 // `node <path>/isswf-ci-state.mjs` reads a PR's CI state once, so it is a bounded check like `gh`.
 const CI_STATE_TOOL = /(?:^|[\\/])isswf-ci-state\.mjs$/u;
@@ -430,13 +580,15 @@ function dropRedirections(words) {
   }
   return kept;
 }
+// `npm ci` and its aliases, which all keep the locked exception.
+const NPM_CI = new Set(['ci', 'clean-install', 'ic', 'install-clean', 'isntall-clean']);
 // `npm ci --prefix <locked directory> --ignore-scripts`, with no package arguments and no other flag, in any order.
 function lockedInstall(args) {
   let prefix;
   let ignoreScripts = false;
   let ci = 0;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'ci') ci++;
+    if (NPM_CI.has(args[i])) ci++;
     else if (args[i] === '--ignore-scripts') ignoreScripts = true;
     else if (args[i] === '--prefix') prefix = args[++i];
     else if (args[i].startsWith('--prefix=')) prefix = args[i].slice('--prefix='.length);
@@ -452,7 +604,6 @@ const VALUE_FLAGS = new Set([
   '--prefix',
   '-c',
   '--workspace',
-  '-w',
   '--registry',
   '--cache',
   '--userconfig',
@@ -461,41 +612,111 @@ const VALUE_FLAGS = new Set([
   '--dir',
   '-C',
   '--filter',
+  '--directory',
+  '--project',
 ]);
+// Flags that take a value only for the command that names them.
+const COMMAND_VALUE_FLAGS = {
+  npm: ['-w'],
+  composer: ['--working-dir', '-d'],
+  uv: ['--python', '-p'],
+  bundle: ['--gemfile'],
+  cargo: ['--config'],
+};
 // The first word that is neither a flag nor the value of a flag that takes one.
-function subcommand(args, from = 0) {
+function subcommand(args, from = 0, valueFlags = []) {
   for (let i = from; i < args.length; i++) {
     if (!args[i].startsWith('-')) return { name: args[i], next: i + 1 };
-    if (VALUE_FLAGS.has(args[i])) i++;
+    if (VALUE_FLAGS.has(args[i]) || valueFlags.includes(args[i])) i++;
   }
   return { name: undefined, next: args.length };
 }
 
+// The subcommands that download packages, or run one they download, per package manager. Build, test and run commands are not here.
 const INSTALLERS = {
-  npm: ['install', 'i', 'add', 'exec', 'x'],
+  npm: [
+    ...['install', 'i', 'add', 'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall'],
+    ...['install-test', 'it', 'install-ci-test', 'cit', 'clean-install-test', 'sit'],
+    ...['exec', 'x', 'update', 'up', 'upgrade', 'udpate', 'create', 'dedupe', 'ddp'],
+  ],
   // `pnpm exec` runs a binary the project already installed; it never fetches one, unlike `npm exec` and `pnpm dlx`.
-  pnpm: ['dlx', 'add', 'install', 'i'],
-  yarn: ['dlx', 'add', 'install'],
-  bun: ['add', 'install', 'i', 'x'],
+  pnpm: ['dlx', 'add', 'install', 'i', 'update', 'up', 'upgrade', 'create', 'install-test', 'it', 'dedupe'],
+  yarn: ['dlx', 'add', 'install', 'up', 'upgrade', 'upgrade-interactive', 'create', 'dedupe'],
+  bun: ['add', 'a', 'install', 'i', 'x', 'ci', 'update', 'create', 'c', 'upgrade'],
+  go: ['install', 'get'],
+  poetry: ['add', 'install', 'update', 'sync'],
+  uv: ['add', 'sync'],
+  gem: ['install', 'i', 'update', 'fetch', 'exec'],
+  composer: ['install', 'i', 'require', 'r', 'update', 'u', 'upgrade', 'reinstall', 'create-project'],
+  bundle: ['install', 'add', 'update'],
+  cargo: ['install', 'add', 'update', 'fetch', 'binstall'],
+  pip: ['install', 'download', 'wheel'],
 };
-const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'corepack']);
+// Subcommands whose second word decides: `<manager> <group> <action>`.
+const GROUPS = {
+  uv: { pip: ['install', 'sync'], tool: ['install', 'run', 'upgrade', 'update'], python: ['install', 'upgrade'] },
+  poetry: { self: ['add', 'install', 'update', 'sync'] },
+  go: { mod: ['download'] },
+  npm: { audit: ['fix'] },
+  dotnet: {
+    tool: ['install', 'update', 'restore'],
+    new: ['install'],
+    workload: ['install', 'update'],
+    package: ['add'],
+  },
+};
+// Flags of `go run` that take the next word as their value.
+const GO_RUN_VALUE_FLAGS = [
+  '-tags',
+  '-ldflags',
+  '-gcflags',
+  '-asmflags',
+  '-exec',
+  '-mod',
+  '-modfile',
+  '-overlay',
+  '-p',
+];
+const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'pipx', 'corepack']);
+// A bare call of these installs; with only a version or help flag it prints and exits.
+const BARE_INSTALLERS = new Set(['yarn', 'bundle']);
+// Package managers that `python -m <name>` runs.
+const PYTHON_MODULES = /^(?:pip[\d.]*|poetry|uv|pipx)$/u;
+const INFORMATION_FLAG = /^(?:-v|--version|-h|--help)$/u;
 
-function acquires({ command, args }) {
+export function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
-  const { name, next } = subcommand(args);
-  if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
-  if (command === 'yarn' && name === undefined) return !args.some((arg) => /^(?:-v|--version|-h|--help)$/u.test(arg));
-  if (command === 'pip' || command === 'pip3') return name === 'install';
-  if (command === 'uv') return (name === 'pip' || name === 'tool') && subcommand(args, next).name === 'install';
-  if (/^(?:python[\d.]*|py)$/u.test(command)) {
-    const at = args.indexOf('-m');
-    return at >= 0 && /^pip[\d.]*$/u.test(args[at + 1] ?? '') && subcommand(args, at + 2).name === 'install';
+  // `pip3`, `pip3.12` and other versions are `pip`.
+  const manager = /^pip[\d.]*$/u.test(command) ? 'pip' : command;
+  const { name, next } = subcommand(args, 0, COMMAND_VALUE_FLAGS[manager]);
+  if (manager === 'npm' && NPM_CI.has(name)) return lockedInstall(args) === undefined;
+  // `npm init <package>` downloads and runs a `create-<package>`; without one it only writes a manifest.
+  if (manager === 'npm' && (name === 'init' || name === 'innit')) return subcommand(args, next).name !== undefined;
+  if (BARE_INSTALLERS.has(manager) && name === undefined) return !args.some((arg) => INFORMATION_FLAG.test(arg));
+  // `yarn global <command>` and `yarn workspace <name> <command>` run that command.
+  if (manager === 'yarn' && (name === 'global' || name === 'workspace')) {
+    const rest = args.slice(name === 'global' ? next : subcommand(args, next).next);
+    return rest.length > 0 && acquires({ command: manager, args: rest });
   }
-  return INSTALLERS[command]?.includes(name) ?? false;
+  if (manager === 'yarn' && name === 'workspaces') return subcommand(args, next).name === 'focus';
+  if (manager === 'composer' && name === 'global') return acquires({ command: manager, args: args.slice(next) });
+  // `cargo +<toolchain> install` names the toolchain first.
+  if (manager === 'cargo' && name?.startsWith('+')) return acquires({ command: manager, args: args.slice(next) });
+  // `go run <package>@<version>` downloads the package; the words after the package are the program's own.
+  if (manager === 'go' && name === 'run')
+    return subcommand(args, next, GO_RUN_VALUE_FLAGS).name?.includes('@') === true;
+  if (manager === 'dotnet' && name === 'add') return args.slice(next, next + 2).includes('package');
+  const actions = GROUPS[manager]?.[name];
+  if (actions) return actions.includes(subcommand(args, next).name);
+  if (/^(?:python[\d.]*|py)$/u.test(manager)) {
+    const at = args.indexOf('-m');
+    const module = at < 0 ? undefined : args[at + 1];
+    return PYTHON_MODULES.test(module ?? '') && acquires({ command: module, args: args.slice(at + 2) });
+  }
+  return INSTALLERS[manager]?.includes(name) ?? false;
 }
 
-const packageAcquisition = (segments) =>
-  segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined;
+const packageAcquisition = (segments) => (segments.some(acquires) ? packageRefusal() : undefined);
 
 const PINNED_FILES = ['package.json', 'package-lock.json'];
 const LOCK_OVERRIDE = 'npm-shrinkwrap.json';
@@ -509,7 +730,7 @@ export function pinnedInstallPrefixes(command) {
   if (typeof command !== 'string') return [];
   const prefixes = [];
   for (const segment of tokenize(command)) {
-    if (segment.command !== 'npm' || subcommand(segment.args).name !== 'ci') continue;
+    if (segment.command !== 'npm' || !NPM_CI.has(subcommand(segment.args).name)) continue;
     const install = lockedInstall(segment.args);
     if (install?.kind === 'pinned') prefixes.push(install.prefix);
   }
@@ -527,7 +748,7 @@ export async function checkPinnedInstallInputs(command, { readRelease, readPrefi
   const releaseOverride = await readRelease(LOCK_OVERRIDE).catch(() => undefined);
   if (typeof releaseOverride === 'string')
     return refusePinned(
-      `The release delegation directory must not ship ${LOCK_OVERRIDE}; npm would use it instead of delegation/package-lock.json.`,
+      `The delegation directory of the isSWF release must not ship ${LOCK_OVERRIDE}; npm would use it instead of <factory-root>/delegation/package-lock.json.`,
     );
   for (const prefix of prefixes) {
     const prefixOverride = await readPrefix(prefix, LOCK_OVERRIDE).catch(() => undefined);
@@ -540,7 +761,7 @@ export async function checkPinnedInstallInputs(command, { readRelease, readPrefi
       const actual = await readPrefix(prefix, file).catch(() => undefined);
       if (typeof shipped !== 'string' || actual !== shipped)
         return refusePinned(
-          `The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`,
+          `The pinned delegation prefix ${prefix} must hold the release's <factory-root>/delegation/package.json and <factory-root>/delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`,
         );
     }
   }
@@ -600,13 +821,15 @@ const RULES = [ciWaiting, processWaiting, delegationRoute, packageAcquisition];
 /** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {
   if (typeof command !== 'string') return undefined;
-  const segments = tokenize(command);
-  for (const rule of rules) {
-    const refusal = rule(segments);
-    if (refusal) return refusal;
-  }
+  for (const segments of readings(command))
+    for (const rule of rules) {
+      const refusal = rule(segments);
+      if (refusal) return refusal;
+    }
   return undefined;
 }
+
+export const denyText = ({ rule, reason }) => `isSWF command guard (${rule}): ${reason}`;
 
 /**
  * The verdict a host applies before a shell command runs: `{ deny }` with the refusal text, or `{}`.
@@ -615,7 +838,7 @@ export function checkCommand(command, rules = RULES) {
 export function guardCommand(command, rules) {
   try {
     const refusal = checkCommand(command, rules);
-    return refusal ? { deny: `isSWF command guard (${refusal.rule}): ${refusal.reason}` } : {};
+    return refusal ? { deny: denyText(refusal) } : {};
   } catch {
     return {};
   }

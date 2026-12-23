@@ -4,6 +4,7 @@ import { JOB_SIZES, parsePlan, planErrorDetail, SIZE_LINE, sizeToken } from './i
 import { isInitiativePath, parseRole, parseRunLine, RECORD_NAME, roleOfAgent } from './isswf-snapshot-core.mjs';
 import { pairLines, replayRequests } from './isswf-review-checks-core.mjs';
 import { FLOOR_LABEL, levelRank, parseFloorLine } from './isswf-risk-floor-core.mjs';
+import { findHomePaths } from './isswf-home-path-core.mjs';
 
 export { JOB_SIZES } from './isswf-plan-core.mjs';
 
@@ -88,7 +89,7 @@ function planViolations(text, jobFiles, basePlan, newRecord) {
 // A line that reads as a launch identity but that the pane's parser rejects is silently dropped from the pane.
 const RUN_CANDIDATE = /^\s*-\s*Run:/;
 const RUN_MESSAGE =
-  'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session|opencode session>=<id>" or "- Run: dispatch id=<uuid> dir=<absolute record directory>" alone on the line';
+  'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session|opencode session>=<id>" or "- Run: dispatch id=<uuid> dir=<record directory, as ~/... inside a home directory>" alone on the line';
 
 function runViolations(text) {
   const violations = [];
@@ -1107,6 +1108,20 @@ export function correctionChainRequest({ text, jobRecords }) {
   return candidate && commits.length ? { candidate, commits } : undefined;
 }
 
+const BRIEF_NAME = /^brief-r\d+\.md$/u;
+
+/** Each path inside a user's home directory that `text` holds, as the violation a new record is refused for; a line `baseText` also holds is not judged. */
+export function homePathViolations(text, baseText) {
+  const held = new Set(baseText?.split('\n').map((line) => line.trimEnd()));
+  return text.split('\n').flatMap((line, index) =>
+    (held.has(line.trimEnd()) ? [] : findHomePaths(line)).map(({ portable, anonymous }) => ({
+      code: 'home-path',
+      line: index + 1,
+      message: `line ${index + 1} holds a path inside a user's home directory, which is published with the record: write it as "${portable}" when it is yours, relative to the project when it is inside it, or as "${anonymous}" when it is another person's or no home directory at all, such as a web route`,
+    })),
+  );
+}
+
 // The record templates state each rule below on one line that starts with its name; a refusal points the writer to that line.
 // A refusal code maps to the template rule that states it: the checker's `missing-field` is `template-field-missing`, and the round refusals that follow a review are stated by `review-round-without-correction`.
 const TEMPLATE_RULES = new Map([
@@ -1128,6 +1143,7 @@ const TEMPLATE_RULES = new Map([
     'merge-risk-below-computed',
     'visual-captures-missing',
     'tdd-pairs-missing',
+    'home-path',
   ].map((rule) => [rule, rule]),
   ['missing-field', 'template-field-missing'],
   ['review-round-unchained', 'review-round-without-correction'],
@@ -1144,12 +1160,12 @@ export const withRuleHints = (violations, kind) =>
   );
 
 /**
- * Checks one plan or record file and only reports: it never edits, grants or starts anything.
+ * Checks one plan, brief or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
  * only read when `path` is a plan. `basePlan` is the plan's text at the base; a plan check holds every job's size to
  * JOB_SIZES when `newRecord` is true and, when it is false, keeps only the exact size that job had there, so a size added to or changed in
  * an existing plan is refused. Without a base (`newRecord` undefined) no plan size is checked.
- * `newRecord` is true for a record absent at the base; only a new
+ * `newRecord` is true for a record absent at the base; only a new brief, attempt or review is refused for a path inside a user's home directory, only a new
  * review is held to a filled verdict line, a merge-risk level and the finding resolution vocabulary, and only a new attempt to naming the commit of each check it reports as run.
  * `brief` is the text of the brief the record cites; a new record must carry a "Memory and index:" line when it says a tool was available, and an attempt or review states each selected method and listed reference (see `applicationViolations`).
  * `jobRecords` are the job's other records as `{ name, text }`; only a new review's round sequence reads them. `chainsFrom` are the correction candidates that reach the review's candidate through initiative-record commits and clean merges of the configured base branch.
@@ -1178,7 +1194,12 @@ export function checkRecord({
 }) {
   const name = baseName(path);
   let violations = [];
-  if (name === 'plan.md') violations = planViolations(text, jobFiles, basePlan, newRecord);
+  if (name === 'plan.md')
+    violations = [
+      ...planViolations(text, jobFiles, basePlan, newRecord),
+      // Only a named base tells the lines a plan already held.
+      ...(newRecord === undefined ? [] : homePathViolations(text, basePlan)),
+    ];
   else if (RECORD_NAME.test(name))
     violations = [
       ...runViolations(text),
@@ -1196,7 +1217,7 @@ export function checkRecord({
             ...roundViolations({ text, name, jobRecords, chainsFrom }),
           ]
         : []),
-      ...(newRecord === true ? trailingWhitespaceViolations(text) : []),
+      ...(newRecord === true ? [...trailingWhitespaceViolations(text), ...homePathViolations(text)] : []),
       ...(newRecord === true && name[0] === 'A'
         ? [
             ...checkViolations(text),
@@ -1219,6 +1240,7 @@ export function checkRecord({
           ]
         : []),
     ];
+  else if (BRIEF_NAME.test(name) && newRecord === true) violations = homePathViolations(text);
   if (RECORD_NAME.test(name)) violations = withRuleHints(violations, name[0]);
   return { ok: violations.length === 0, violations };
 }

@@ -143,7 +143,10 @@ try {
   assert.match(refused.deny ?? '', /I0104/u);
   assert.match(refused.deny, /retrospective/u);
   assert.doesNotMatch(refused.deny, /I0102/u);
-  assert.match(refused.deny, /references\/closing\.md, step 7/u);
+  assert.match(
+    refused.deny,
+    /\(<factory-root>\/\.agents\/skills\/isswf-coordinator\/references\/closing\.md, step 7\)/u,
+  );
   // An edit that starts nothing passes.
   run(repo, 'reset', '-q');
   writeFileSync(join(dir('I0105'), 'plan.md'), plan('I0105', 'pending', '- 2026-12-18: Edited.\n'));

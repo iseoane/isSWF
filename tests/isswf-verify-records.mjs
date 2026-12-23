@@ -27,7 +27,7 @@ try {
       check('job-one', node('-e', '')),
       check('init-one', node('-e', ''), { cost: 'initiative' }),
       check('ci-one', node('-e', ''), { cost: 'ci' }),
-      check('elsewhere', node('-e', ''), { platforms: ['plan9'] }),
+      check('elsewhere', node('-e', ''), { platforms: ['aix'] }),
     ],
     [],
     { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' },
@@ -162,6 +162,26 @@ try {
     '.factory/initiatives/I0001/close-verification.json',
     'a changed record file does not block',
   );
+  // A run that ends on another commit records neither: no close record, with or without a stamp to withhold.
+  const commit = ['git', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=none', 'commit', '-q', '--allow-empty'];
+  const moving = makeRepo('closing-moved', [check('moves', [...commit, '-m', 'moved'])], [], {
+    '.factory/initiatives/I0001/plan.md': '# I0001: x\n',
+  });
+  for (const extra of [[], ['--no-stamp']]) {
+    const moved = await verify(
+      moving.repo,
+      '--base',
+      moving.head,
+      '--tier',
+      'initiative',
+      '--record',
+      'I0001',
+      ...extra,
+    );
+    assert.deepEqual([moved.status, moved.out.code, moved.out.record], [3, 'stamp-withheld', undefined]);
+    assert.match(moved.out.message, /no close record.*HEAD moved/u);
+    assert.equal(existsSync(join(moving.repo, '.factory/initiatives/I0001/close-verification.json')), false);
+  }
   // A stale manifest is refused before any check runs, so a stale record run costs nothing.
   const staleRecord = makeRepo(
     'closing-stale',
@@ -190,7 +210,7 @@ try {
   };
   const stamped = makeRepo('stamp', [
     check('ok', node('-e', '')),
-    check('elsewhere', node('-e', 'process.exit(1)'), { platforms: ['plan9'] }),
+    check('elsewhere', node('-e', 'process.exit(1)'), { platforms: ['aix'] }),
     check('ci-only', node('-e', 'process.exit(1)'), { cost: 'ci' }),
   ]);
   git(stamped.repo, 'update-ref', 'refs/remotes/origin/main', stamped.head);
@@ -416,7 +436,7 @@ try {
 
   // Through the CLI: a platform-limited initiative check puts the notice on stderr on win32 only, and stdout stays one JSON document.
   const limited = makeRepo('platform-limited', [
-    check('only-elsewhere', node('-e', '0'), { platforms: ['plan9'], cost: 'initiative' }),
+    check('only-elsewhere', node('-e', '0'), { platforms: ['aix'], cost: 'initiative' }),
   ]);
   const cli = verifyProcess(limited.repo, '--base', limited.head, '--tier', 'initiative');
   if (process.platform === 'win32') {
@@ -430,7 +450,7 @@ try {
   // The notice is written while the checks still run, not held until the end: with a check that takes a while, it arrives well before the process exits.
   if (process.platform === 'win32') {
     const slow = makeRepo('platform-limited-slow', [
-      check('only-elsewhere', node('-e', '0'), { platforms: ['plan9'], cost: 'initiative' }),
+      check('only-elsewhere', node('-e', '0'), { platforms: ['aix'], cost: 'initiative' }),
       check('slow', node('-e', 'setTimeout(() => {}, 2000)'), { cost: 'initiative' }),
     ]);
     const child = spawn(

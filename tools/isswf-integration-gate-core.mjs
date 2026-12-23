@@ -1,6 +1,6 @@
 // No Node imports, like isswf-records-push-guard-core.mjs: the caller passes a `git` runner and a `read` function.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { basename, stripPrefixes, tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
@@ -9,6 +9,23 @@ import { parsePush } from './isswf-records-push-guard-core.mjs';
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 const STAMP_TIERS = new Set(['job', 'initiative']);
+
+/**
+ * Whether the job head `head` is merged into the ref `into`: `merged`, `unmerged`, or `no-own-commits` for a head on the first-parent chain of
+ * `into`. The integration commands merge with a merge commit, so such a head is in that history only because its branch holds no commit of its
+ * own, or because it was merged by fast-forward. `git(argv, cwd)` answers `{ exitCode, stdout }`; a Git fault throws `merge-state-unreadable`.
+ */
+export async function mergeStateOf(root, head, into, git) {
+  const unreadable = () =>
+    Object.assign(Error(`git cannot say whether ${head} is merged into ${into}`), { code: 'merge-state-unreadable' });
+  const ancestor = await git(['merge-base', '--is-ancestor', head, into], root);
+  if (ancestor.exitCode === 1) return 'unmerged';
+  if (ancestor.exitCode !== 0) throw unreadable();
+  const chain = await git(['rev-list', '--first-parent', into, '--not', `${head}^@`], root);
+  if (chain.exitCode !== 0) throw unreadable();
+  return chain.stdout.split(/\r?\n/u).includes(head) ? 'no-own-commits' : 'merged';
+}
+
 // The store `isswf-verify` writes its stamps to, under the common git directory that every worktree of the repository shares.
 const STAMP_DIRECTORY = 'isswf/verification-stamps';
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;
@@ -364,7 +381,7 @@ async function integrationsIn(command, cwd, git) {
     const top = await git(['rev-parse', '--show-toplevel'], dir);
     if (top.exitCode !== 0) continue;
     const root = top.stdout.trim();
-    const base = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+    const base = await resolveBaseBranch((argv) => git(argv, root), remote);
     const current = await git(['symbolic-ref', '--short', '-q', 'HEAD'], root);
     const branch = current.exitCode === 0 ? current.stdout.trim() : undefined;
     let refs = operands;
@@ -503,7 +520,7 @@ async function storedStamp(store, sha, read) {
 // The commit `isswf-verify --tier job` without `--base` selects checks against at `sha`: the merge base with the configured base branch's ref, which is also what a stamp records as its `base`. Undefined when it does not resolve or a fault answers; a stamp cannot be checked for admission without it.
 async function admitBaseOf(root, sha, git) {
   try {
-    const branch = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+    const branch = await resolveBaseBranch((argv) => git(argv, root));
     const merged = await git(['merge-base', sha, baseBranchRef(branch)], root);
     const base = merged.stdout.trim();
     return merged.exitCode === 0 && COMMIT_SHA.test(base) ? base : undefined;
@@ -685,11 +702,11 @@ export async function checkIntegrationGate({ command, cwd, git, read, list, cove
       );
     if (problems.length)
       reasons.push(
-        `No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`,
+        `No verification stamp for ${problems.map(({ kind, sha }) => `${kind}: ${sha.slice(0, 7)}`).join('; ')}. Run \`node <factory-root>/tools/isswf-verify.mjs --project <project> --tier job\` without \`--base\` on a clean tree at that commit, which writes the stamp when the checks selected by the diff pass, then repeat the command.`,
       );
     if (unreviewed.length)
       reasons.push(
-        `Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`,
+        `Unreviewed commits: ${unreviewed.map(({ sha }) => sha.slice(0, 7)).join(', ')}. Run \`node <factory-root>/tools/isswf-handoff.mjs coverage --project <project>\`, obtain a delta review of them and record it, then repeat the command.`,
       );
     const all = [...problems, ...unreviewed, ...outside];
     if (all.some((problem) => problem.mode === 'enforce'))

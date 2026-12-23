@@ -1,0 +1,39 @@
+# Changelog
+
+What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
+
+## Unreleased
+
+- The Claude Code end-of-turn memory reminder and the usage of a run read a long session line by line instead of whole. On a transcript of 108 MB that takes about 40 % less time and 75 MiB of memory instead of about 515. The results are the same.
+- A check of `<state>/verification.json` may have the field `counts`, a module of your project: every `node` check before it then runs with that module preloaded, and the check receives the list of what they finished with, so it does not have to run them again. Without the field nothing changes. Checks start in the order of the file, so put the long ones first.
+- A release no longer carries the copy of the old methodology or the unused `tools/pi-jsonl-projection.mjs`, and building one no longer needs the old commit. The usage of a `pi session` record now reads as not found with the reason `pi-launcher-retired`, instead of being read from the retired launcher's trace copy. The records push guard, without the grant, asks you to get it from the operator and no longer offers a pull request for records.
+- A job branch with no commits of its own, or a merged job without its records, is no longer closed as merged: `integrate`, `close`, `state` and `isswf-flow` refuse it and say what is missing.
+- `integrate` and `close` refuse a job whose last review failed, and both count the reviews of the job branch and of the base.
+- The CI state counts every run of a head, so a passing run no longer hides a failed one of the same workflow.
+- `isswf-verify` refuses `covers` and `platforms` values that would never select their check (the branch that corrects them verifies itself), writes no stamp or close record when `HEAD` moved during the run, and names `git config isswf.baseBranch` when the base does not resolve.
+- The guards read quotes, comments, here-strings and shifts as the shell does, so a command after one of them is checked.
+- The package refusal covers the usual install and update commands of each package manager it names, such as `composer require`, `cargo add`, `yarn global add` and `gem update`.
+- `git push <remote> <branch> --tags` is checked like a push of that branch.
+- In a project whose remote has no `main`, the guards protect the branch of the remote's `HEAD`, such as `master`, without `isswf.baseBranch`.
+- Weakened tests are flagged also with an external diff tool, colored diffs, a text conversion or a `-diff` attribute, `**/` matches files in the root, and a home path is found after a CI runner's path. A plan is refused for a home path on a line it adds.
+- The check for weakened tests and changed CI covers both state directories, the usual test frameworks of JavaScript, Python, Go, Java, Kotlin, Ruby and C#, and the usual CI systems.
+- The merge-risk floor reads the content of a change to tests. A project can declare more CI and quality paths in `<state>/project-guards.json`.
+- The delegation packages are updated for published security fixes. `isswf dispatch` notes a prefix installed from another release, so repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages).
+- A project can declare its own locked installs as exact commands in `<state>/project-guards.json`. The refusal of a package install names what the project where it runs allows, and more package managers are covered.
+- New briefs, attempts and reviews that hold a home directory path are refused. The tools write `~/` instead.
+- Refusals name the commands and paths of the project where they run, and no longer point to files that exist only in the isSWF repository.
+- The operations guide is a short page for daily use, with one reference page per subject. The release now includes the guide pages that its own files name.
+- `build-release` in a shallow clone names the missing commit and `git fetch --unshallow`.
+- The README and the installation guides explain how to download, check and install a release.
+- New security policy, contribution guide and issue templates.
+- The guides say what the default flow needs before the first initiative (remote, CI, records-only grant, base branch), setup sets `isswf.baseBranch` when the remote's default branch is not `main`, and no guide offers a pull request path for closing records or says an initiative's merge waits for you.
+
+## 1.13.0 (2026-12-22)
+
+Changes since 1.12.1:
+
+- All delegation goes through `isswf dispatch` and the pinned acpx installation. Codex and OpenCode join Claude Code and Pi as agents.
+- A dispatched worker is refused push and pull request commands. A review beyond the rounds of the job's brief does not start.
+- The dispatch, Codegraph and assigned-branch guards act only in repositories that use isSWF.
+- Reviews grade merge risk, and integration refuses a level below the computed one. The review task lists the flags for weakened checks.
+- The Pi side panel matches the Claude Code pane, and `isswf-verify` warns when a dirty tree will withhold its stamp.

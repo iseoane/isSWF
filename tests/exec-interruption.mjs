@@ -27,6 +27,18 @@ const env = {
   npm_config_cache: join(temp, 'npm-cache'),
 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+// The limit of a wait ends with the wait, so its timer does not keep the script running after the last one.
+async function within(ms, promise, message) {
+  let timer;
+  const limit = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Error(message)), ms);
+  });
+  try {
+    return await Promise.race([promise, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const readJSON = async (path) => JSON.parse(await readFile(path, 'utf8'));
 function run(binary, args, ok = true) {
   const result = spawnSync(binary, args, {
@@ -224,12 +236,7 @@ try {
     assert.equal(ctx.settled(), null, `${signal}: the launcher keeps waiting for its child\n${ctx.output()}`);
     assert.equal(existsSync(ctx.lease), true, `${signal}: the lease stays while the child runs`);
     await stopTool(ctx);
-    await Promise.race([
-      ctx.exited,
-      sleep(30000).then(() => {
-        throw Error(`${signal}: launcher did not exit after its child`);
-      }),
-    ]);
+    await within(30000, ctx.exited, `${signal}: launcher did not exit after its child`);
     assert.equal(
       existsSync(ctx.lease),
       false,
@@ -249,12 +256,7 @@ try {
     const lease = await readJSON(ctx.lease);
     assert.equal(lease.child, ctx.toolPid, 'Lease names the tool child PID');
     ctx.launcher.kill('SIGKILL');
-    await Promise.race([
-      ctx.exited,
-      sleep(15000).then(() => {
-        throw Error('Launcher did not end');
-      }),
-    ]);
+    await within(15000, ctx.exited, 'Launcher did not end');
     await stopTool(ctx);
     await writeFile(join(ctx.leaseDir, 'damaged.json'), '{"owner":');
     await writeFile(join(ctx.leaseDir, 'null.json'), 'null');
@@ -299,12 +301,7 @@ try {
   // 3. A tool that cannot start fails the launcher cleanly: the error is reported, the claim is released and no lease remains.
   const spawnError = (async () => {
     const ctx = await scenario({ failSpawn: true });
-    const end = await Promise.race([
-      ctx.exited,
-      sleep(30000).then(() => {
-        throw Error('Launcher did not exit after a spawn error');
-      }),
-    ]);
+    const end = await within(30000, ctx.exited, 'Launcher did not exit after a spawn error');
     assert.equal(
       end.code,
       1,

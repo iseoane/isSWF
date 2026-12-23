@@ -1,17 +1,17 @@
 // No Node imports, like isswf-plan-commit-guard-core.mjs: the caller passes a `git` runner (the Claude hooks module builds it from `$.process`, Pi from `execFile`).
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { resolveBaseBranch } from './isswf-base-branch.mjs';
 import { tokenize } from './isswf-command-core.mjs';
 
 // Only a trailing ISO grant date is allowed, so a note such as "(revoked)" can never read as a grant (#466).
 export const GRANT_LINE = /^- Records-only direct push: granted(?:[ \t]+\(\d{4}-\d{2}-\d{2}\))?[^\S\n]*$/mu;
 const VALUE_OPTIONS = new Set(['--repo', '-o', '--push-option', '--receive-pack', '--exec']);
-// These push no branch to the base: a delete, tags, or every branch (which the guard leaves alone).
-const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--tags', '--mirror', '--all', '--branches']);
+// These push no branch to the base: a delete, or every branch (which the guard leaves alone).
+const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--mirror', '--all', '--branches']);
 // The name of a retrospective (`.agents/roles/references/retrospective.md`, "Return"): ASCII letters, digits, `.`, `_` and `-`, so no separator, space or other letter case of the extension.
 const RETROSPECTIVE_NAME = /^[A-Za-z0-9._-]+\.md$/u;
-const PR_PATH =
-  "open a pull request for this change, or ask the operator to grant records-only direct pushes in the selected state's project-setup.md";
+const ASK_GRANT = "ask the operator to grant records-only direct pushes in the selected state's project-setup.md";
+const PR_PATH = `open a pull request for this change, or ${ASK_GRANT}`;
 
 // Whether a path has the shape of a retrospective of `state`: a direct Markdown child of its `retrospectives/` directory.
 const isRetrospectivePath = (state, path) =>
@@ -38,9 +38,10 @@ async function regularRecords(root, state, range, git) {
   return regular;
 }
 
-/** The remote and the refspecs of a `git push`, or undefined when it is a delete, tags or a mass push. */
+/** The remote and the refspecs of a `git push`, or undefined when it is a delete, only tags or a mass push. */
 export function parsePush(args) {
   const operands = [];
+  let tags = false;
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
     if (arg === '--') {
@@ -48,12 +49,17 @@ export function parsePush(args) {
       break;
     }
     if (SKIPPED_OPTIONS.has(arg)) return undefined;
+    if (arg === '--tags') {
+      tags = true;
+      continue;
+    }
     if (VALUE_OPTIONS.has(arg)) {
       index += 1;
       continue;
     }
     if (!arg.startsWith('-')) operands.push(arg);
   }
+  if (tags && operands.length < 2) return undefined;
   return { remote: operands[0] ?? 'origin', refspecs: operands.slice(1) };
 }
 
@@ -89,7 +95,7 @@ export async function checkRecordsPush({ command, cwd, git }) {
       const top = await git(['rev-parse', '--show-toplevel'], dir);
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();
-      const base = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+      const base = await resolveBaseBranch((argv) => git(argv, root), push.remote);
       const head = await git(['symbolic-ref', '--short', '-q', 'HEAD'], root);
       const sources = sourcesFor(push.refspecs, base, head.exitCode === 0 ? head.stdout.trim() : undefined);
       for (const from of sources) {
@@ -112,11 +118,11 @@ export async function checkRecordsPush({ command, cwd, git }) {
         const offending = others.find((path) => !isTypedRecordPath(setup.state, path) || !regular.has(path));
         if (offending !== undefined)
           return {
-            deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, a regular Markdown file directly under ${setup.state}/retrospectives/ or docs/en|es/future-actions.md, so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+            deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, a regular Markdown file directly under ${setup.state}/retrospectives/ or isSWF's proposals pages (\`docs/en/future-actions.md\`, \`docs/es/future-actions.md\`), so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
           };
         if (!setup.granted)
           return {
-            deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+            deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change cannot be pushed directly: ${ASK_GRANT}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
           };
       }
     }

@@ -20,7 +20,7 @@ import {
   temp,
 } from './support/integrate-fixture.mjs';
 
-// The initiative-branch flow (docs/en/operations.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
+// The initiative-branch flow (docs/en/integration.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
 const tools = (name) => import(pathToFileURL(join(source, 'tools', name)).href);
 const { integrateInitiative, close, wslCloseCommand } = await tools('isswf-integrate.mjs');
 const { coverage } = await tools('isswf-handoff.mjs');
@@ -654,6 +654,16 @@ try {
     assert.equal(result.state, 'closed');
     assert.equal(git(f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(f)} ${before} ${f.head}`);
     assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Status: completed$/mu);
+  }
+  // A light job merged with its evidence published and its close interrupted still resumes.
+  {
+    const f = await lightJob();
+    git(f.forge, 'fetch', '-q', 'origin');
+    git(f.forge, 'checkout', '-q', '-B', 'initiative', `origin/${BRANCH}`);
+    git(f.forge, 'merge', '-q', '--no-ff', '-m', 'merge the light job', `origin/${f.branch}`);
+    git(f.forge, 'push', '-q', 'origin', `HEAD:refs/heads/${BRANCH}`);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.state, 'closed', JSON.stringify(result));
   }
   // Negative controls for the light path: evidence without a negative control, a missing stamp, and a job the flow computes as full each refuse and change nothing.
   for (const [options, code] of [

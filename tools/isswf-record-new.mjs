@@ -1,7 +1,9 @@
 import { lstat, mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runGit } from './git-evidence.mjs';
+import { portablePath, portableRun, portableText } from './isswf-home-path-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { createExclusive, editFile } from './isswf-plan-edit.mjs';
 import { isIdentifier } from './isswf-plan-edit-core.mjs';
@@ -101,6 +103,13 @@ export function checkSha(value, flag, { optional = false } = {}) {
 export function knownRun(run) {
   const parsed = parseRunLine(`- Run: ${run}`);
   return parsed !== null && parsed.id !== 'unknown';
+}
+
+// The Run value a record holds, from `--run` or a launch result: a record directory inside the home directory is written as `~/...`.
+function recordedRun(run) {
+  if (run === undefined) return undefined;
+  if (!knownRun(run)) throw recordError('invalid-run');
+  return portableRun(run, { home: homedir() });
 }
 
 export function assertCommit(git, sha, flag) {
@@ -209,7 +218,7 @@ export async function createRecord(input) {
   checkSha(candidate, 'candidate', { optional: true });
   if (typeof model !== 'string' || !/^[\w./:@+-]{1,100}$/u.test(model)) throw recordError('invalid-model');
   if (typeof effort !== 'string' || !/^[A-Za-z][\w-]{0,30}$/u.test(effort)) throw recordError('invalid-effort');
-  if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
+  const runValue = recordedRun(run);
   if (round !== undefined && !/^[1-9]\d{0,2}$/u.test(round)) throw recordError('invalid-round');
   if (checkout !== undefined && !isAbsolute(checkout)) throw recordError('invalid-checkout');
   if (branch !== undefined && !/^[^\s\p{Cc}~^:?*[\\]{1,200}$/u.test(branch)) throw recordError('invalid-branch');
@@ -244,7 +253,7 @@ export async function createRecord(input) {
     job,
     id,
     kind,
-    run,
+    run: runValue,
     brief: brief.path,
     revision: brief.revision,
     checkpoint,
@@ -256,7 +265,7 @@ export async function createRecord(input) {
     plan: `${target.state}/initiatives/${initiative}/plan.md`,
     profile: { path: profilePath, blob: blobAt(git, checkpoint, profilePath) },
     selection: { path: selectionPath, blob: blobAt(git, checkpoint, selectionPath) },
-    checkout: workDir,
+    checkout: portablePath(workDir, { home: homedir() }),
     branch: currentBranch,
     reviewGuide: candidate === undefined ? undefined : blobAt(git, base, 'REVIEW.md'),
     priorReviews: reviewIds(names),
@@ -285,7 +294,7 @@ export async function completeRecord(input) {
   const target = await jobTarget(input);
   if (!/^[AV]\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
   checkSha(candidate, 'candidate');
-  if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
+  const runValue = recordedRun(run);
   const git = await gitIn(target.root);
   assertCommit(git, candidate, 'candidate');
   const kind = record.startsWith('A') ? 'attempt' : 'review';
@@ -310,7 +319,7 @@ export async function completeRecord(input) {
               .split('\n')
               .filter(Boolean)
           : undefined;
-      const completed = completeText({ text, kind, candidate, paths, commits, run });
+      const completed = completeText({ text, kind, candidate, paths, commits, run: runValue });
       ({ filled } = completed);
       const missing = launchViolations({
         path,
@@ -353,7 +362,7 @@ export async function writeReviewFromReport(input) {
   const { initiative, job, record, report, reportText, timestamp, run, beforeLink, beforeRename } = input;
   const target = await jobTarget(input);
   if (!/^V\d{3}$/u.test(record ?? '')) throw recordError('invalid-record');
-  if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
+  const runValue = recordedRun(run);
   if (reportText === undefined && (typeof report !== 'string' || report === '')) throw recordError('invalid-report');
   const reportSource = reportText ?? (await readReportFile(report));
   const template = (await readFile(join(FACTORY_ROOT, '.factory/templates/review.md'), 'utf8')).replaceAll(
@@ -361,9 +370,10 @@ export async function writeReviewFromReport(input) {
     '\n',
   );
   const text = reviewRecordText({
-    report: extractReport(reportSource),
+    // The reviewer quotes what it read, which may name somebody's home directory.
+    report: portableText(extractReport(reportSource), { home: homedir(), project: target.root }),
     template,
-    run,
+    run: runValue,
     now: new Date().toISOString(),
     timestamp,
   });

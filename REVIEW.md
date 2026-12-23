@@ -10,6 +10,7 @@ Code owners maintain this file. Reviewers apply it under Standards as defined in
 - **It breaks a persisted contract.** Renaming persisted keys, state roots (`.isswf/`, `.factory/`) or historical checkpoint paths, or silently changing an installed project's pin or model choices.
 - **It ships private material.** Anything from `tooling/.local/`, credentials or transcript content reaching a package allowlist, a record or a report.
 - **The mirrors drift.** A current guide changes without its `docs/es/` or `README.es.md` counterpart, or the meaning differs.
+- **It assumes this repository.** A tool, guard or message that assumes this repository's language, CI, paths or commands is a blocking finding.
 
 ## Always needs a person
 
@@ -28,7 +29,6 @@ For an initiative that opts in with `Integration: initiative-branch`, a job merg
 ## Skip unless the change targets them
 
 - `.factory/initiatives/**` historical records and retained evidence (check only that new records follow the templates)
-- `isswf/` and `examples/` historical prototypes
 - `tooling/quality/node_modules/`, `tooling/.local/`
 
 ## Findings

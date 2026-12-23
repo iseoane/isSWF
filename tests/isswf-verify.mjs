@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
 import {
   check,
@@ -9,6 +10,7 @@ import {
   git,
   makeRepo,
   node,
+  runner,
   sha256,
   statusOf,
   temp,
@@ -17,6 +19,7 @@ import {
   verifyProcessWith,
   write,
 } from './support/verify-fixture.mjs';
+import { cliResult } from '../tools/isswf-verify.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -37,7 +40,7 @@ try {
     check('exe-npm', ['C:/x/npm.exe']),
     check('batch', ['tool.cmd']),
     check('missing', ['isswf-no-such-executable-xyz']),
-    check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['plan9'] }),
+    check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['aix'] }),
   ]);
   const ran = verifyProcess(all.repo, '--base', all.head, '--tier', 'job', '--no-stamp');
   assert.equal(ran.out.ok, true);
@@ -511,7 +514,7 @@ try {
   const skippedRun = makeRepo('exclusive-skipped', [
     check('first', rendezvous(skippedA, skippedB), { timeoutSeconds: 30 }),
     check('other-tier', node('-e', ''), { timeoutSeconds: 30, exclusive: true, cost: 'initiative' }),
-    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['plan9'] }),
+    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['aix'] }),
     check('unselected', node('-e', ''), { timeoutSeconds: 30, exclusive: true, covers: ['docs/not-changed.md'] }),
     check('later', rendezvous(skippedB, skippedA), { timeoutSeconds: 30 }),
   ]);
@@ -662,6 +665,277 @@ try {
   // "$&", "$$", "$`" and "$'" in the root would be expanded by String.replace.
   const dollars = makeRepo("dollar-$&-$$-$`-$'", printRoot);
   assert.equal(await rootOf(dollars.repo), dollars.repo, 'a root path with replacement patterns');
+
+  // A `covers` or `platforms` value that would never select the check is refused, naming the row and the right form.
+  const unusable = [
+    ['glob', { covers: ['src/**'] }, /src\/\*\*.*`src\/`/u],
+    ['directory', { covers: ['src'] }, /`src\/`/u],
+    ['absolute', { covers: ['/src/a.js'] }, /project-relative/u],
+    ['outside', { covers: ['../a.js'] }, /project-relative/u],
+    ['platform', { platforms: ['ubuntu'] }, /ubuntu.*linux/u],
+    ['file-as-directory', { covers: ['src/a.js/'] }, /write `src\/a\.js`/u],
+  ];
+  for (const [name, extra, form] of unusable) {
+    const bad = makeRepo(`unusable-${name}`, [check('row-id', node('-e', ''), extra)], [], { 'src/a.js': 'a\n' });
+    const { out } = await verify(bad.repo, '--base', bad.head, '--tier', 'job', '--no-stamp');
+    assert.equal(out.code, 'verification-invalid', name);
+    assert.match(out.message, /row-id/u, name);
+    assert.match(out.message, form, name);
+  }
+  const usable = makeRepo(
+    'usable',
+    [check('row-id', node('-e', ''), { covers: ['src/', 'src/a.js', 'not-there.md', 'app/[id]/page.js'] })],
+    [],
+    { 'src/a.js': 'a\n', 'app/[id]/page.js': 'p\n' },
+  );
+  assert.equal((await verify(usable.repo, '--base', usable.head, '--tier', 'job', '--no-stamp')).status, 0);
+  // Git, not the checkout, says what a path is: a submodule and a tracked link to a directory are listed by their exact path, and an untracked directory is no path.
+  const typed = makeRepo('git-kinds', [check('row-id', node('-e', ''), { covers: ['vendor/lib', 'later'] })], [], {
+    'src/a.js': 'a\n',
+  });
+  git(typed.repo, 'update-index', '--add', '--cacheinfo', `160000,${typed.head},vendor/lib`);
+  git(typed.repo, 'commit', '-qm', 'submodule');
+  mkdirSync(join(typed.repo, 'vendor/lib'), { recursive: true });
+  mkdirSync(join(typed.repo, 'later'), { recursive: true });
+  writeFileSync(join(typed.repo, 'later/x'), 'x\n');
+  const kinds = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
+  assert.equal(kinds.status, 0, kinds.out.message);
+  assert.equal(kinds.out.results[0].status, 'passed', 'the submodule path selects its check');
+  // The same submodule with a trailing `/` would never select its check.
+  const kindsManifest = join(typed.repo, '.factory/verification.json');
+  writeFileSync(kindsManifest, readFileSync(kindsManifest, 'utf8').replace('"vendor/lib"', '"vendor/lib/"'));
+  const slashed = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
+  assert.match(slashed.out.message ?? '', /write `vendor\/lib`/u, 'a submodule named as a directory');
+  // A tree whose directory list is longer than a small output limit is still read whole.
+  const large = makeRepo('large', [check('row-id', node('-e', ''), { covers: ['src'] })], [], { 'src/a.js': 'a\n' });
+  const sub = git(large.repo, 'rev-parse', 'HEAD:src');
+  const entries = Array.from({ length: 5000 }, (_, i) => `040000 tree ${sub}\ta${String(i).padStart(240, '0')}\n`);
+  const tree = execFileSync('git', ['mktree'], {
+    cwd: large.repo,
+    encoding: 'utf8',
+    input: `${git(large.repo, 'ls-tree', 'HEAD')}\n${entries.join('')}`,
+  }).trim();
+  git(large.repo, 'update-ref', 'HEAD', git(large.repo, 'commit-tree', '-m', 'large', tree));
+  const listed = await verify(large.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp');
+  assert.match(listed.out.message ?? '', /write `src\/`/u, 'a directory in a large tree');
+  // A route file's row stays valid after the file is removed.
+  git(usable.repo, 'rm', '-q', 'app/[id]/page.js');
+  git(usable.repo, 'commit', '-qm', 'remove the route');
+  assert.equal((await verify(usable.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp')).status, 0);
+
+  // The branch that corrects such a value verifies itself and gets its stamp. Until the base has the correction, a row the base cannot select runs.
+  const correcting = makeRepo(
+    'correcting',
+    [
+      check('bad-covers', node('-e', ''), { covers: ['src'] }),
+      check('bad-platform', node('-e', ''), { platforms: ['ubuntu'] }),
+      check('narrowed', node('-e', ''), { covers: ['src/'] }),
+    ],
+    [],
+    { 'src/a.js': 'a\n' },
+  );
+  git(correcting.repo, 'update-ref', 'refs/remotes/origin/main', correcting.head);
+  const manifest = join(correcting.repo, '.factory/verification.json');
+  const corrected = JSON.parse(readFileSync(manifest, 'utf8'));
+  corrected.checks[0].covers = ['src/'];
+  corrected.checks[1].platforms = [process.platform];
+  writeFileSync(manifest, JSON.stringify(corrected));
+  git(correcting.repo, 'commit', '-qam', 'correct the rows');
+  const fixed = await verify(correcting.repo, '--tier', 'job');
+  assert.equal(fixed.status, 0, fixed.out.message);
+  assert.deepEqual(
+    fixed.out.results.map(({ checkId, status }) => [checkId, status]),
+    [
+      ['bad-covers', 'passed'],
+      ['bad-platform', 'passed'],
+      ['narrowed', 'not run'],
+    ],
+  );
+  assert.equal(fixed.out.stamp.written, true);
+  const table = await cliResult(['--project', correcting.repo, '--base', correcting.head, '--table']);
+  assert.equal(table.exitCode, 0, 'the table reads the corrected file too');
+  // Without the correction the refusal says where to make it.
+  git(correcting.repo, 'reset', '-q', '--hard', correcting.head);
+  assert.match((await verify(correcting.repo, '--tier', 'job')).out.message, /correct it on this branch/u);
+  const own = await verify(
+    resolve(process.argv[2] || '.'),
+    '--base',
+    'HEAD',
+    '--tier',
+    'job',
+    '--only',
+    'no-such-check',
+  );
+  assert.equal(own.out.code, 'check-not-found', `this repository's verification file is accepted: ${own.out.message}`);
+
+  // A run that ends on another commit than it started on vouches for neither: no stamp, and both commits named.
+  const commit = ['git', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=none', 'commit', '-q', '--allow-empty'];
+  const moving = makeRepo('moving', [check('moves', [...commit, '-m', 'moved'])]);
+  git(moving.repo, 'update-ref', 'refs/remotes/origin/main', moving.head);
+  const moved = await verify(moving.repo, '--tier', 'job');
+  assert.equal(moved.out.code, 'stamp-withheld', JSON.stringify(moved.out.stamp));
+  assert.equal(moved.status, 3);
+  assert.equal(moved.out.stamp.written, false);
+  for (const sha of [moving.head, git(moving.repo, 'rev-parse', 'HEAD')])
+    assert.match(moved.out.stamp.reason, new RegExp(sha, 'u'));
+
+  // A base that does not resolve, or gives no stamp, names the setting that changes the base branch.
+  const setting = /git config isswf\.baseBranch <branch>/u;
+  const lost = makeRepo('no-base', [check('row-id', node('-e', ''))]);
+  git(lost.repo, 'branch', '-qm', 'trunk');
+  const unresolved = await verify(lost.repo, '--tier', 'job');
+  assert.equal(unresolved.out.code, 'base-not-found');
+  assert.match(unresolved.out.message, setting);
+  const uncovered = await verify(lost.repo, '--base', lost.head, '--tier', 'job');
+  assert.equal(uncovered.out.code, 'base-gives-no-stamp');
+  assert.match(uncovered.out.message, setting);
+
+  // A check with `counts` gets a list of the `node` checks before it, each started with that module preloaded and a log of its own.
+  // The environment is fixed here, so a counter that already watches this test does not reach the fixture's runs.
+  const clean = { ...process.env, NODE_OPTIONS: '--no-warnings' };
+  for (const name of ['ISSWF_SPAWN_LOG', 'ISSWF_VERIFY_COUNTS', 'ISSWF_VERIFY_PRELOAD']) delete clean[name];
+  const counter = `import { appendFileSync } from 'node:fs';
+if (process.env.ISSWF_SPAWN_LOG) appendFileSync(process.env.ISSWF_SPAWN_LOG, 'own\\n');
+`;
+  const probe = (name) =>
+    node(
+      '-e',
+      `require('fs').writeFileSync('${name}.json', JSON.stringify({ options: process.env.NODE_OPTIONS ?? '', log: process.env.ISSWF_SPAWN_LOG ?? null, list: process.env.ISSWF_VERIFY_COUNTS ?? null }))`,
+    );
+  const reader = `import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+const path = process.env.ISSWF_VERIFY_COUNTS;
+const list = path ? JSON.parse(readFileSync(path, 'utf8')) : null;
+const logs = Object.fromEntries((list?.checks ?? []).map((c) => [c.id, existsSync(c.log) ? readFileSync(c.log, 'utf8') : null]));
+writeFileSync('seen.json', JSON.stringify({ path: path ?? null, list, logs, options: process.env.NODE_OPTIONS ?? '' }));
+`;
+  const countsReader = (extra = {}) => check('reader', node('tools/read.mjs'), { counts: 'tools/count.mjs', ...extra });
+  const countFiles = { 'tools/count.mjs': counter, 'tools/read.mjs': reader };
+  const written = (repo, name) => JSON.parse(readFileSync(join(repo, `${name}.json`), 'utf8'));
+
+  // Spaces in the project path stay usable in the preload, and the caller's NODE_OPTIONS stays.
+  const counted = makeRepo(
+    'counted with spaces',
+    [
+      check('first', probe('first')),
+      check('broken', node('-e', 'process.exit(3)')),
+      check('other', ['git', '--version']),
+      countsReader(),
+      check('after', probe('after')),
+    ],
+    [],
+    countFiles,
+  );
+  const countedRun = verifyProcessWith(clean, counted.repo, '--base', counted.head, '--tier', 'job', '--no-stamp');
+  assert.deepEqual(
+    countedRun.out.results.map(({ checkId, status }) => [checkId, status]),
+    [
+      ['first', 'passed'],
+      ['broken', 'failed'],
+      ['other', 'passed'],
+      ['reader', 'passed'],
+      ['after', 'passed'],
+    ],
+    'the results stay in the order of the file',
+  );
+  const seenList = written(counted.repo, 'seen');
+  assert.ok(seenList.list, 'the field hands its check a list of the finished checks');
+  assert.deepEqual(
+    seenList.list.checks.map(({ id, status, argv }) => [id, status, argv[0]]),
+    [
+      ['first', 'passed', 'node'],
+      ['broken', 'failed', 'node'],
+    ],
+  );
+  assert.ok(seenList.list.checks.every(({ durationMs, timeoutSeconds }) => durationMs >= 0 && timeoutSeconds === 20));
+  assert.deepEqual(seenList.logs, { first: 'own\n', broken: 'own\n' }, 'each check has a log of its own');
+  const first = written(counted.repo, 'first');
+  assert.ok(first.options.startsWith('--no-warnings --import=file:'), first.options);
+  assert.ok(first.options.includes('counted%20with%20spaces/tools/count.mjs'), first.options);
+  assert.equal(seenList.options, '--no-warnings', 'the check with the field is not preloaded');
+  assert.deepEqual(written(counted.repo, 'after'), { options: '--no-warnings', log: null, list: null });
+  assert.equal(existsSync(dirname(seenList.path)), false, 'the temporary folder is removed, also after a failure');
+
+  // A run that does not start the field's check, and a project without the field, change no environment.
+  for (const [name, checks, ...args] of [
+    ['idle-only', [check('first', probe('first')), countsReader()], '--only', 'first'],
+    ['idle-covers', [check('first', probe('first')), countsReader({ covers: ['nothing/'] })], '--tier', 'job'],
+    ['no-field', [check('first', probe('first')), check('reader', node('tools/read.mjs'))], '--tier', 'job'],
+  ]) {
+    const idle = makeRepo(name, checks, [], countFiles);
+    verifyProcessWith(clean, idle.repo, '--base', idle.head, ...args, '--no-stamp');
+    assert.deepEqual(written(idle.repo, 'first'), { options: '--no-warnings', log: null, list: null }, name);
+  }
+
+  // A project that keeps its state in `.isswf/` uses the field with a counter of its own.
+  const foreign = join(temp, 'foreign-counts');
+  newRepository(foreign);
+  for (const [path, text] of Object.entries(countFiles)) write(foreign, path, text);
+  write(foreign, '.isswf/verification.json', file([check('first', node('-e', '')), countsReader()]));
+  git(foreign, 'add', '-A');
+  git(foreign, 'commit', '-qm', 'base');
+  verifyProcessWith(clean, foreign, '--base', git(foreign, 'rev-parse', 'HEAD'), '--tier', 'job', '--no-stamp');
+  assert.deepEqual(written(foreign, 'seen').logs, { first: 'own\n' });
+
+  // A counted check can run the runner itself: an inner run with the field preloads its own module alone, one without keeps the outer one.
+  const innerCounted = makeRepo('nested-inner', [check('first', probe('first')), countsReader()], [], countFiles);
+  const plain = makeRepo('nested-plain', [check('first', probe('first'))]);
+  const nest = [innerCounted, plain].map(
+    ({ repo, head }) =>
+      `spawnSync(process.execPath, ${JSON.stringify([runner, '--project', repo, '--base', head, '--tier', 'job', '--no-stamp'])});`,
+  );
+  const outerCounted = makeRepo('nested-outer', [check('nest', node('tools/nest.mjs')), countsReader()], [], {
+    ...countFiles,
+    'tools/nest.mjs': `import { spawnSync } from 'node:child_process';\n${nest.join('\n')}\n`,
+  });
+  verifyProcessWith(clean, outerCounted.repo, '--base', outerCounted.head, '--tier', 'job', '--no-stamp');
+  const innerOptions = written(innerCounted.repo, 'first').options;
+  assert.ok(innerOptions.includes('nested-inner/tools/count.mjs'), innerOptions);
+  assert.ok(!innerOptions.includes('nested-outer'), innerOptions);
+  assert.ok(written(plain.repo, 'first').options.includes('nested-outer/tools/count.mjs'));
+
+  // An unusable value names its row and the reason; a module missing from the working tree counts nothing instead of failing every check.
+  for (const [name, checks, reason] of [
+    [
+      'counts-type',
+      [check('row-id', node('-e', ''), { counts: 5 })],
+      /row-id: counts must be a project-relative path/u,
+    ],
+    ['counts-outside', [check('row-id', node('-e', ''), { counts: '../x.mjs' })], /row-id: counts must be/u],
+    [
+      'counts-absent',
+      [check('row-id', node('-e', ''), { counts: 'tools/gone.mjs' })],
+      /row-id: counts .* is not a file/u,
+    ],
+    [
+      'counts-twice',
+      [countsReader(), check('row-id', node('-e', ''), { counts: 'tools/count.mjs' })],
+      /row-id: counts .* one check/u,
+    ],
+  ]) {
+    const unusable = makeRepo(name, checks, [], countFiles);
+    const refusal = await verify(unusable.repo, '--base', unusable.head, '--tier', 'job', '--no-stamp');
+    assert.equal(refusal.out.code, 'verification-invalid', name);
+    assert.match(refusal.out.message, reason);
+  }
+  const renamedCounter = makeRepo('counts-moved', [check('first', probe('first')), countsReader()], [], countFiles);
+  git(renamedCounter.repo, 'mv', 'tools/count.mjs', 'tools/count-two.mjs');
+  write(
+    renamedCounter.repo,
+    '.factory/verification.json',
+    file([check('first', probe('first')), countsReader({ counts: 'tools/count-two.mjs' })]),
+  );
+  git(renamedCounter.repo, 'commit', '-qam', 'rename the counter');
+  const movedCounter = verifyProcessWith(
+    clean,
+    renamedCounter.repo,
+    '--base',
+    renamedCounter.head,
+    '--tier',
+    'job',
+    '--no-stamp',
+  );
+  assert.deepEqual(statusOf(movedCounter.out), { first: 'passed', reader: 'passed' });
+  assert.equal(written(renamedCounter.repo, 'seen').list, null);
 
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {

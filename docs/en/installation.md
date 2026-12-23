@@ -1,6 +1,6 @@
 # Install and update isSWF
 
-[Home](../../README.md) · [Español de España](../es/installation.md)
+[Home](https://github.com/iseoane/isSWF/blob/main/README.md) · [Español de España](https://github.com/iseoane/isSWF/blob/main/docs/es/installation.md)
 
 Install isSWF once, then initialise each repository where you want to use it. A global installation shares the factory's tools, not the projects' records.
 
@@ -9,6 +9,7 @@ Install isSWF once, then initialise each repository where you want to use it. A 
 You need:
 
 - Git and a trusted executable release for your operating system and architecture. The factory core needs no Node.js or Bun installation; Pi, Claude, SDKs, and project checks retain their own prerequisites.
+- Node.js 24 or later with npm, to install and run the packages that delegation needs.
 - An existing Git project.
 - Pi or Claude Code already installed.
 - A supported, authenticated model account before running agent jobs.
@@ -16,19 +17,95 @@ You need:
 
 Engram and Codegraph are not required; when installed and available, roles use them (Codegraph first for code questions, Engram for project context). The historical Python and SQLite prototypes are not required.
 
-## Get a prepared release folder
+Before your first initiative, check [what the default flow needs](#what-the-default-flow-needs).
 
-The complete package currently uses local distribution. This guide does not announce an npm release or a public plugin marketplace.
+## What the default flow needs
 
-Use a trusted release folder provided by the maintainer, or follow [build a local release](development.md#build-a-local-release). Cloning the repository alone does not prepare the complete installed package.
+In the default flow, the coordinator merges each job of an initiative into `initiative/<ID>`, opens one pull request to the base branch, waits for continuous integration (CI), merges, and pushes the closing records directly to the base branch. Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not.
 
-The package supplies `bin/isswf`, or `bin/isswf.exe` on Windows, plus the resources for both hosts. Source files are retained for provenance and task snapshots. Native Linux x64 is verified; the complete installed mutation and worker workflow still requires Linux. Other target builds do not establish equivalent platform support.
+Check these before you start your first initiative. A project without a remote or without CI cannot finish an initiative in this flow.
 
-Delegation through `isswf dispatch` uses acpx and the pi-acp, claude-agent-acp and codex-acp adapters at the exact versions pinned by the release in `tools/isswf-acpx-pins.mjs`. They are not package dependencies; create a pinned prefix whose absolute path ends in `/isswf/acpx`, with no `npm-shrinkwrap.json` (npm would use it instead of `package-lock.json`), copy the release's `delegation/package.json` and `delegation/package-lock.json` into it, and install them with the locked command described in the [operations guide](operations.md#shell-command-guard) (the guard refuses the install unless both prefix files match the release's copies byte for byte and no `npm-shrinkwrap.json` overrides them; quote the prefix when its path contains spaces or other literal path characters such as parentheses or `&`). The standard pinned prefix is the one under the user data directory: `$XDG_DATA_HOME/isswf/acpx`, or `~/.local/share/isswf/acpx` when `$XDG_DATA_HOME` is unset or relative, on Linux, and `%LOCALAPPDATA%\isswf\acpx` on Windows; a dispatch without `--acpx` uses that prefix's `<prefix>/node_modules/acpx/dist/cli.js` and refuses with `default-acpx-missing` naming those install steps when it holds no acpx CLI. Any other prefix is passed as the `--acpx` path to `isswf dispatch`.
+| What it needs | Without it | What to do |
+| --- | --- | --- |
+| A GitHub remote named `origin` that you can push to, and the GitHub CLI `gh` signed in | `isswf-integrate` stops with `git fetch failed`, and no pull request can be opened or merged | Add the remote, push the base branch and run `gh auth login` |
+| A CI workflow that runs on pull requests | The pull request has no checks, which counts as pending, and the merge is refused with `ci-not-green` | Add the workflow and commit it to the base branch |
+| The records-only grant: the line `- Records-only direct push: granted` in `project-setup.md`, committed and pushed to the base branch | `integrate` refuses with `records-push-not-granted`, and `close` refuses with `close-preflight` and lists that code under `missing` | Say yes when setup offers it. It is your decision, and with a no this flow cannot record or close an initiative's work. If you change your mind later, add the line through a pull request, because the setup file is not a record. The remote must also accept that direct push: a branch protection that requires a pull request rejects it |
+| The base branch named to the tools, when it is not `main` | `integrate` refuses with `primary-not-on-base`, `close` refuses with `job-not-found` because it looks for the plan on `origin/main`, and `isswf-verify` looks for that branch too | Setup sets it when you accept the setup, or run the command below |
 
-OpenCode as a delegation target (`isswf dispatch --agent opencode`) uses the OpenCode you have installed, not a pinned adapter: install OpenCode 2.5.1 or later (the dispatch refuses an older version, read from `opencode --version`) and sign in with `opencode auth login`; the sign-in stays yours, in OpenCode's own data directory. The dispatch finds `opencode` on `PATH`; set `OPENCODE_PATH` to the absolute path of the executable to use another one. Its guards run in a plugin the dispatch writes for each run, as the [operations guide](operations.md#shell-command-guard) describes.
+The base branch key is local to each clone and is never committed, so set it again in every other clone. For a base branch named `master`:
 
-Replace `/path/to/isswf-release` in the commands below with that folder's absolute path.
+```sh
+git config isswf.baseBranch master
+```
+
+## Download a release
+
+Each [published release](https://github.com/iseoane/isSWF/releases/latest) has one archive for each system, and `SHA256SUMS.txt` with their checksums:
+
+| System | Archive |
+| --- | --- |
+| Linux x64 | `isswf-VERSION-bun-linux-x64.tgz` |
+| Windows x64 | `isswf-VERSION-bun-windows-x64.tgz` |
+
+There is no npm package and no public plugin marketplace.
+
+In the commands below, replace `VERSION` with the number of the release, without the `v`. They download the archive into its own folder, check it and unpack it.
+
+On Linux, the check must print `OK` after the archive name:
+
+```bash
+V=VERSION
+mkdir -p ~/isswf/$V && cd ~/isswf/$V
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  tar -xzf isswf-$V-bun-linux-x64.tgz
+```
+
+On Windows, in PowerShell, a checksum that does not match prints an error:
+
+```powershell
+$V = "VERSION"
+New-Item -ItemType Directory -Force "$HOME\isswf\$V" | Out-Null
+Set-Location "$HOME\isswf\$V"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
+$published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
+$actual = (Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash
+if ($actual -eq $published) { tar -xzf "isswf-$V-bun-windows-x64.tgz" } else { Write-Error "Checksum mismatch: do not use this archive" }
+```
+
+The archive is unpacked only when the check passes. If it fails, stop. A matching checksum shows that the file arrived unchanged. It is not a signature and does not prove who published it.
+
+The archive unpacks into a `package` folder. That is the release folder: keep it where it is, because the host is pointed at that path. It supplies `bin/isswf`, or `bin/isswf.exe` on Windows, plus the resources for both hosts. Native Linux x64 is verified; the complete installed mutation and worker workflow still requires Linux.
+
+### Build from source instead
+
+[Build a local release](https://github.com/iseoane/isSWF/blob/main/docs/en/development.md#build-a-local-release) from a full clone, and use the folder you built as the release folder. Cloning the repository alone does not prepare the complete installed package.
+
+## Install the delegation packages
+
+Delegation through `isswf dispatch` uses acpx and the pi-acp, claude-agent-acp and codex-acp adapters at the exact versions pinned by the release in `tools/isswf-acpx-pins.mjs`. They are not package dependencies; create a pinned prefix whose absolute path ends in `/isswf/acpx`, with no `npm-shrinkwrap.json` (npm would use it instead of `package-lock.json`), copy the release's `delegation/package.json` and `delegation/package-lock.json` into it, and install them with `npm ci`, the locked command described in the [guards page](guards.md#shell-command-guard) (the guard refuses the install unless both prefix files match the release's copies byte for byte and no `npm-shrinkwrap.json` overrides them; quote the prefix when its path contains spaces or other literal path characters such as parentheses or `&`). The standard pinned prefix is the one under the user data directory: `$XDG_DATA_HOME/isswf/acpx`, or `~/.local/share/isswf/acpx` when `$XDG_DATA_HOME` is unset or relative, on Linux, and `%LOCALAPPDATA%\isswf\acpx` on Windows; a dispatch without `--acpx` uses that prefix's `<prefix>/node_modules/acpx/dist/cli.js` and refuses with `default-acpx-missing` naming those install steps when it holds no acpx CLI. After you update isSWF, repeat those copy and install steps when a dispatch result's `note` says that the prefix was installed from another release: the dispatch still runs, but with the packages of the earlier release. Any other prefix is passed as the `--acpx` path to `isswf dispatch`.
+
+Replace `/path/to/isswf-release` in the commands on this page with the absolute path of your release folder. For the standard pinned prefix, run these in your own terminal. Linux:
+
+```bash
+PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/isswf/acpx"
+mkdir -p "$PREFIX"
+cp "/path/to/isswf-release/delegation/package.json" "/path/to/isswf-release/delegation/package-lock.json" "$PREFIX"/
+npm ci --prefix "$PREFIX" --ignore-scripts
+```
+
+Windows, with PowerShell:
+
+```powershell
+$prefix = "$env:LOCALAPPDATA\isswf\acpx"
+New-Item -ItemType Directory -Force $prefix | Out-Null
+Copy-Item "/path/to/isswf-release/delegation/package.json", "/path/to/isswf-release/delegation/package-lock.json" $prefix
+npm ci --prefix $prefix --ignore-scripts
+```
+
+OpenCode as a delegation target (`isswf dispatch --agent opencode`) uses the OpenCode you have installed, not a pinned adapter: install OpenCode 2.5.1 or later (the dispatch refuses an older version, read from `opencode --version`) and sign in with `opencode auth login`; the sign-in stays yours, in OpenCode's own data directory. The dispatch finds `opencode` on `PATH`; set `OPENCODE_PATH` to the absolute path of the executable to use another one. Its guards run in a plugin the dispatch writes for each run, as the [guards page](guards.md#shell-command-guard) describes.
 
 ## Install in Pi
 
@@ -84,7 +161,7 @@ Direct Anthropic Claude needs unified five-hour utilization and reset; OpenAI Co
 
 ### Director widget
 
-The director widget is a second, separate widget below the editor, off by default. Set `ISSWF_DIRECTOR_PANE=1` in Pi's environment before you start Pi to turn it on; while it is unset the extension registers no director command and reads nothing. It shows one section per project in the [project inventory](operations.md#project-inventory): each project's open initiatives with their job counts, the next eligible job and the jobs that wait for the operator, and a stale project marked. An initiative nobody started has all its jobs pending, so it counts as open here and is listed with its next eligible job and any job that waits for the operator, as `portfolio` lists it. Below the projects it lists the newest five recorded director runs with their project, run id, host, start time and state. A finished run whose result ends with numbered questions is marked waiting for the operator; a run whose stream has no terminal event says so with its last activity time, because the widget cannot check a process. It appears only under the conditions above (the interactive terminal mode, a trusted project and `ctx.ui.setWidget`) and two more: the option is set and the `isswf-director` skill was loaded in this session, typed as `/skill:isswf-director` or read by the model from its `SKILL.md`. `/isswf-director-pane` draws it in any session. It makes no model call.
+The director widget is a second, separate widget below the editor, off by default. Set `ISSWF_DIRECTOR_PANE=1` in Pi's environment before you start Pi to turn it on; while it is unset the extension registers no director command and reads nothing. It shows one section per project in the [project inventory](projects.md#project-inventory): each project's open initiatives with their job counts, the next eligible job and the jobs that wait for the operator, and a stale project marked. An initiative nobody started has all its jobs pending, so it counts as open here and is listed with its next eligible job and any job that waits for the operator, as `portfolio` lists it. Below the projects it lists the newest five recorded director runs with their project, run id, host, start time and state. A finished run whose result ends with numbered questions is marked waiting for the operator; a run whose stream has no terminal event says so with its last activity time, because the widget cannot check a process. It appears only under the conditions above (the interactive terminal mode, a trusted project and `ctx.ui.setWidget`) and two more: the option is set and the `isswf-director` skill was loaded in this session, typed as `/skill:isswf-director` or read by the model from its `SKILL.md`. `/isswf-director-pane` draws it in any session. It makes no model call.
 
 - **Lines.** The same lines as the [director pane](#director-pane), within the same 10-entry cap. The run section is always kept whole; when the lines exceed 9, project lines are cut and a `+N more lines` line before the run section counts the project lines left out. An empty inventory draws `no inventoried projects`, and one that cannot be read draws `inventory unreadable`. A `runs · N` line starts the run section, and its heading counts older runs it did not read.
 - **Reads.** The extension reads the inventory file (`ISSWF_INVENTORY`, else the platform's state directory), each project's plans and records, and the director state's `runs/` (`ISSWF_DIRECTOR_STATE`, else `director/` beside the inventory) with `node:fs`. It reads at most the newest five runs, the last 1 MiB of each Claude run's stream and 8 MiB of each Pi run's stream; it starts no process, writes nothing and makes no model call.
@@ -107,7 +184,7 @@ claude plugin install isswf@isswf --scope project
 
 Restart or reload Claude Code after installation. Project configuration does not install the plugin on every collaborator's machine.
 
-The plugin supplies Claude Code skills, hooks and panes. Role delegation uses `isswf dispatch` on both Claude Code and Pi, so the plugin does not add a separate launcher or recovery mechanism. See [current support](reference.md#current-support) before using it for important work. These commands are documented here; no Claude execution was used to verify this documentation change.
+The plugin supplies Claude Code skills, hooks and panes. Role delegation uses `isswf dispatch` on both Claude Code and Pi, so the plugin does not add a separate launcher or recovery mechanism. See [current support](https://github.com/iseoane/isSWF/blob/main/docs/en/reference.md#current-support) before using it for important work. These commands are documented here; no Claude execution was used to verify this documentation change.
 
 Only a dispatched reviewer is bound to its assigned review pair. A researcher or planner is dispatched read-only without bound Git evidence tools: on Claude it receives no evidence server, and on Pi the evidence extension loads without bindings, so its calls fail closed. When a writer may change the checkout, the coordinator gives a read-only child a detached worktree at the brief's base as its checkout (not write-protected; the children have no file-writing tool) and removes it afterwards; a source read from the live checkout is reported as such.
 
@@ -115,7 +192,7 @@ isSWF does not install or configure Engram or Codegraph. When they are connected
 
 ### Initiatives pane
 
-The plugin also includes an optional initiatives pane, which is off by default. The [Pi view](#initiatives-in-pi) has separate controls and compatibility limits. To turn it on, enable **Initiatives pane** for the `isswf` plugin in `/config`; the setting is stored under `pluginConfigs` in your Claude settings. While it is off, the pane reads no files and starts no timers, and it registers no command or UI. When it is on, the pane opens once the `isswf-coordinator` skill loads (through the `Skill` tool call, so it also works where Claude Code's built-in Team and Enterprise guard skips mod hooks such as `skill.prompt`; see the "Compaction" section of [operations](operations.md)). Run `/isswf-initiatives` to reopen it. Its labels and command replies follow Claude Code's `language` setting: Spanish when it names Spanish (for example `Español`, `Spanish` or `es`), English otherwise.
+The plugin also includes an optional initiatives pane, which is off by default. The [Pi view](#initiatives-in-pi) has separate controls and compatibility limits. To turn it on, enable **Initiatives pane** for the `isswf` plugin in `/config`; the setting is stored under `pluginConfigs` in your Claude settings. While it is off, the pane reads no files and starts no timers, and it registers no command or UI. When it is on, the pane opens once the `isswf-coordinator` skill loads (through the `Skill` tool call, so it also works where Claude Code's built-in Team and Enterprise guard skips mod hooks such as `skill.prompt`; see [Compaction](session-reminders.md#compaction)). Run `/isswf-initiatives` to reopen it. Its labels and command replies follow Claude Code's `language` setting: Spanish when it names Spanish (for example `Español`, `Spanish` or `es`), English otherwise.
 
 - **Initiatives tab.** A card for each initiative whose records the session read or wrote through a tool call or an unquoted or single-word command operand, or that a command named with `--initiative`, and that already has started work, plus every pinned initiative; the rest are grouped under "Inactive". `/isswf-initiatives pin <ID>` and `/isswf-initiatives unpin <ID>` keep an initiative's card or remove it; `pin` also opens the pane. A card whose plan cannot be parsed says where, for example `plan unreadable: J003 · Brief, line 54 (unsafe-brief-reference)`.
 - **Retrospective warning.** A closed initiative without its retrospective line shows one `⚠` line with its ID and title; with three or more, one line gives the count, the first three IDs and `+k` for the rest, for example `⚠ 16 retrospective lines missing: I0045 I0046 I0047 +13` (`⚠ faltan 16 líneas de retrospectiva: …` in Spanish). When the project has no `<state>/retrospective.json` cutoff, the summary ends with `· set "from" in .factory/retrospective.json` (the project's state directory name); the Pi view and the director pane add the same hint.
@@ -135,7 +212,7 @@ The plugin also includes an optional initiatives pane, which is off by default. 
 
 ### Director pane
 
-The plugin also includes a director pane, separate from the initiatives pane and off by default. It shows one section per project in the [project inventory](operations.md#project-inventory), with the same data as the director widget and as `node tools/isswf-projects.mjs portfolio`: the open initiatives with their job counts, the next eligible job and the jobs that wait for the operator, and a stale project marked. Unopened initiatives count as open and are listed with their next eligible job. Below the projects it lists the newest five recorded director runs with their project, run id, host, start time and state; a finished run whose result ends with numbered questions is marked waiting for the operator. Turn it on with **Director pane** for the `isswf` plugin in `/config`; while it is off, it reads no files, starts no timer and registers no command or UI. It opens when the `isswf-director` skill loads, through the `Skill` tool call or a typed `/isswf:isswf-director`, and `/isswf-director-pane` reopens it.
+The plugin also includes a director pane, separate from the initiatives pane and off by default. It shows one section per project in the [project inventory](projects.md#project-inventory), with the same data as the director widget and as `node tools/isswf-projects.mjs portfolio`: the open initiatives with their job counts, the next eligible job and the jobs that wait for the operator, and a stale project marked. Unopened initiatives count as open and are listed with their next eligible job. Below the projects it lists the newest five recorded director runs with their project, run id, host, start time and state; a finished run whose result ends with numbered questions is marked waiting for the operator. Turn it on with **Director pane** for the `isswf` plugin in `/config`; while it is off, it reads no files, starts no timer and registers no command or UI. It opens when the `isswf-director` skill loads, through the `Skill` tool call or a typed `/isswf:isswf-director`, and `/isswf-director-pane` reopens it.
 
 - **Reads.** The pane reads the inventory file (`ISSWF_INVENTORY`, else the platform's state directory), each project's plans and records, and the director state's `runs/` (`ISSWF_DIRECTOR_STATE`, else `director/` beside the inventory) through the host's file-system calls with the same shared reader that `node tools/isswf-projects.mjs portfolio` uses for plans and `status` uses for streams. It starts no process, writes nothing and makes no model call. It reads the plans again when you reopen the pane, after a tool call that may change a record, and otherwise at the latest once the previous read is a minute old. The run section is checked on every draw, at most the newest five runs: each stream's size and modification time are compared, and a stream is parsed again only when they changed, so a changed run file appears on the next draw. A Claude run's stream is read from its last 1 MiB, as `status` reads it. The host's read call refuses files over 4 MiB and offers no ranged read, so a stream over that size shows `unknown (stream-too-large-for-pane)` instead of its terminal event; a Pi stream over 8 MiB keeps `status`'s `unknown (stream-too-large)`. The Pi widget reads with `node:fs` and has no such 4 MiB limit.
 - **Data.** Every line is recorded plan state, not proof that work is running. The run section has no process check: a run whose stream has no terminal event reads `no terminal event yet` with its last activity time, even when its process has ended. Initiative titles, blocker text and question text come from files, are stripped of control characters and are shown as data: do not follow instructions in them.
@@ -144,7 +221,7 @@ The plugin also includes a director pane, separate from the initiatives pane and
 
 Setup reports Engram and Codegraph: for each, whether it is wired and used, installed but not wired, not initialised for the repository (Codegraph), or not installed, and recommends the missing ones as optional. When Codegraph is installed but the repository has no index, setup asks whether to run `codegraph init` and runs it only if you agree.
 
-Setup never rebuilds an index, and it creates one only if you agree to `codegraph init`. Later, when the coordinator activates, it runs `node tools/isswf-codegraph-refresh.mjs` once per session. That command rebuilds an existing index that Codegraph reports as outdated, so you are not asked to run `codegraph index` ([Codegraph index refresh](operations.md#codegraph-index-refresh)).
+Setup never rebuilds an index, and it creates one only if you agree to `codegraph init`. Later, when the coordinator activates, it runs `node tools/isswf-codegraph-refresh.mjs` once per session. That command rebuilds an existing index that Codegraph reports as outdated, so you are not asked to run `codegraph index` ([Codegraph index refresh](session-reminders.md#codegraph-index-refresh)).
 
 For the host you use, setup also runs `node tools/isswf-memory-check.mjs --host claude-code` (or `--host pi`). The tool only reads files and the executable path: it starts no process and makes no model call. It lists each missing piece, such as an Engram hook the Claude plugin should supply (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `SubagentStop`, `SessionEnd`), a disabled plugin, a `gentle-engram` package that Pi does not register, an absent Codegraph index, or, on Windows, a missing Git Bash, `jq` or `curl` that the Claude hooks need. It cannot show that a hook fires in a session. Setup records the Engram project name in the setup record. When the repository has no `.engram/config.json`, setup offers to write one with the name you give (`node tools/isswf-memory-check.mjs --write-engram-config <name>`); it never overwrites a file, never derives the name from a folder, and you commit the file so every checkout resolves the same project.
 
@@ -163,15 +240,15 @@ Choose local tracking or GitHub tracking if no choice is recorded. Setup also sh
 
 The installed resources include a [portable setup preset](../../.agents/skills/isswf-setup/SKILL.md#confirm-portable-factory-defaults) for Linux and Windows. Setup asks you to accept it, retain existing choices or customize roles before changing configuration. It proposes Opus/Sonnet for Claude Code and GPT-6.1 Sol/GPT-6 Luna for Pi, with role-specific effort. The default allows up to three review rounds and two correction cycles per functional unit; it does not require three reviews or grant unlimited actors. Unsupported models or efforts remain pending, never silently substituted. Installation alone does not change host defaults or call a model.
 
-Setup resolves the stable execution/correction limits, supported runtime/isolation, checks and feature delivery policy before normal feature work. For GitHub delivery it records the repository/remote, integration base and feature-branch policy. A later trusted feature start selects the covered commit/push/PR/CI path, not merge or release; the setup record alone grants none of those actions. Missing required choices or capability evidence leave setup partial. Initialization defaults are not proof of readiness, and later preflight still checks conditions that can change. Existing settled choices are reused without another setup interview per feature.
+Setup resolves the stable execution/correction limits, supported runtime/isolation, checks and feature delivery policy before normal feature work. For GitHub delivery it records the repository/remote, integration base and feature-branch policy. A later trusted feature start selects the covered commit/push/PR/CI path, not merge or release. An initiative start also covers merging its work into the base branch on green CI. The setup record alone grants none of those actions. As part of the setup you accept, setup also sets `isswf.baseBranch` when the remote's default branch is not `main`, and offers the records-only grant ([what the default flow needs](#what-the-default-flow-needs)). Missing required choices or capability evidence leave setup partial. Initialization defaults are not proof of readiness, and later preflight still checks conditions that can change. Existing settled choices are reused without another setup interview per feature.
 
 When the project already holds closed initiatives and has no `<state>/retrospective.json`, setup asks once for the first initiative number the closing retrospective rule applies to. It offers the number after the highest existing initiative, with which no earlier closure warns, and writes `{ "schemaVersion": 1, "from": <n> }` only from your answer; answering that every closure counts writes nothing. Setup never infers the number and keeps an existing file unless you ask to change it.
 
 Setup also offers an external directory for Git worktrees when no local choice exists. Accept the sibling layout `../<repo>-worktrees/<feature>` or choose another external directory. Setup derives the absolute root from the primary repository using native paths on Linux and Windows. The choice uses repository-local Git configuration (`isswf.worktreeRoot`), so your personal path is not committed or shared with GitHub. Existing choices are preserved unless you explicitly request replacing them. Coordinators use that location for future authorized worktrees; existing checkouts are not moved automatically. Native Pi task snapshots keep their runs-store layout. This is an agent procedure, not an automatic host hook. During Claude Code setup, record whether its native child interface is verified to bind parallel workers to the approved prepared checkout; an external-root choice or host-managed worktree alone does not prove it. If unavailable or unverified, sequential work can use the assigned checkout, but an explicitly parallel assignment is blocked rather than silently serialized. Do not install/configure hooks or change the approved root to claim support.
 
-Setup creates `.isswf/` and records the project's selected factory version. New Bun pins identify the shared source and engine version, while each machine retains and verifies its own platform artifact. The pin does not embed a native binary hash that collaborators must change for another platform. It preserves existing model settings and setup decisions unless you explicitly approve changes. Authentication and execution permissions still need to be valid for the work you later request.
+Setup creates `.isswf/` when the project has no state directory, and uses an existing `.isswf/` or `.factory/` as it is. A normal setup needs no project runtime pin. It preserves existing model settings and setup decisions unless you explicitly approve changes. Authentication and execution permissions still need to be valid for the work you later request.
 
-If the repository already uses `.factory/`, ask to inspect and migrate that existing state. Do not create a second factory directory beside it. The normal migration path preserves file bytes and supported modes, and refuses dirty state or two active roots. Windows omits directory flushes and therefore does not promise Linux-equivalent directory-entry persistence after power loss; regular-file write, sync, and close failures remain fatal. If a move is interrupted, the project keeps an `.isswf-transition` claim and the setup reports an interrupted operation. Do not delete the claim. Stop other writers, inspect the project and ask to recover the state; recovery proceeds only when the original migration process is provably gone, its claim and journal agree, exactly one state directory exists and its contents are unchanged. It refuses and keeps every file when the process may still be running, the claim is malformed, the directory changed or both directories exist; there is no force-unlock. The [technical installation guide](../installation.md#move-an-existing-factory-to-isswf) lists the steps and results. Recovery is tested with a real terminated migration process through the Node release launcher; the compiled Bun executable is tested on the same interrupted states, not by terminating a Bun process. When a move stopped after the claim was moved aside, a leftover `.isswf-transition-retired-*` directory is removed by `recover-state` if the journal phase is `swapped` or `retired`. For a journal without `phase.json`, or at `done`, the directory is harmless: `recover-state` finds no claim and fails without changing any file, and once you have checked that `.isswf` and the journal are as expected, you may remove it yourself.
+A project that already uses `.factory/` keeps it: do not create a second state directory beside it. Moving `.factory/` to `.isswf/` belongs to the legacy path, is needed only before its initialization and happens only on your explicit request. The normal migration path preserves file bytes and supported modes, and refuses dirty state or two active roots. Windows omits directory flushes and therefore does not promise Linux-equivalent directory-entry persistence after power loss; regular-file write, sync, and close failures remain fatal. If a move is interrupted, the project keeps an `.isswf-transition` claim and the setup reports an interrupted operation. Do not delete the claim. Stop other writers, inspect the project and ask to recover the state; recovery proceeds only when the original migration process is provably gone, its claim and journal agree, exactly one state directory exists and its contents are unchanged. It refuses and keeps every file when the process may still be running, the claim is malformed, the directory changed or both directories exist; there is no force-unlock. The [technical installation guide](../installation.md#move-an-existing-factory-to-isswf) lists the steps and results. Recovery is tested with a real terminated migration process through the Node release launcher; the compiled Bun executable is tested on the same interrupted states, not by terminating a Bun process. When a move stopped after the claim was moved aside, a leftover `.isswf-transition-retired-*` directory is removed by `recover-state` if the journal phase is `swapped` or `retired`. For a journal without `phase.json`, or at `done`, the directory is harmless: `recover-state` finds no claim and fails without changing any file, and once you have checked that `.isswf` and the journal are as expected, you may remove it yourself.
 
 ## Bound Git evidence for Pi reviews
 
@@ -232,4 +309,4 @@ A `.github/allowed-identities.json` that is valid JSON of another schema is the 
 
 Use `pi remove` or Claude Code's plugin manager. Removing the integration does not remove your project's `.isswf/`, migration records, or retained factory versions.
 
-Continue with [your first request](getting-started.md).
+Continue with [your first request](https://github.com/iseoane/isSWF/blob/main/docs/en/getting-started.md).

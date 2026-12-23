@@ -1,4 +1,4 @@
-// One read of a pull request's CI state for its exact head (docs/en/operations.md, "CI state"). It never waits or loops.
+// One read of a pull request's CI state for its exact head (docs/en/verification.md, "CI state"). It never waits or loops.
 
 const USAGE = 'Usage: node tools/isswf-ci-state.mjs --pr <number> [--repo <owner/name>]';
 
@@ -34,11 +34,16 @@ function checkOf(entry) {
       : SUCCESSFUL.has(result)
         ? 'success'
         : 'failure';
+  // The Actions run that produced the check, when `detailsUrl` names one: a re-run keeps its run.
+  const run = Number(/\/actions\/runs\/(\d+)/u.exec(entry.detailsUrl ?? '')?.[1] ?? 0);
+  const id = `${entry.workflowName ?? ''}\0${name}`;
   return {
     name,
+    run,
+    id,
     conclusion: outcome === 'pending' ? 'pending' : result.toLowerCase(),
     outcome,
-    key: `${entry.workflowName ?? ''}\0${name}`,
+    key: `${id}\0${run}`,
     startedAt: entry.startedAt,
   };
 }
@@ -51,12 +56,21 @@ function summarize(view) {
     !Array.isArray(view.statusCheckRollup)
   )
     throw unreadable('no head or check list');
-  // A re-run adds another entry for the same workflow and check; the latest by startedAt (then by order) is its result.
+  // A re-run adds another entry for the same run, workflow and check; the latest by startedAt (then by order) is its result.
   const latest = new Map();
   for (const check of view.statusCheckRollup.map(checkOf)) {
     if (!(latest.get(check.key)?.startedAt > check.startedAt)) latest.set(check.key, check);
   }
-  const checks = [...latest.values()];
+  // Every run counts, except a cancelled one that a later run of the same check replaced. Run ids grow with time.
+  const all = [...latest.values()];
+  const checks = all.filter(
+    (check) =>
+      !(
+        check.run &&
+        check.conclusion === 'cancelled' &&
+        all.some((other) => other.id === check.id && other.run > check.run)
+      ),
+  );
   const state = checks.some((check) => check.outcome === 'failure')
     ? 'failure'
     : checks.length === 0 || checks.some((check) => check.outcome === 'pending')

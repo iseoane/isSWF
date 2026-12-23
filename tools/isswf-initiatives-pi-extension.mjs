@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from 'node:fs';
+import { createReadStream, existsSync, realpathSync } from 'node:fs';
 import { lstat, open, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -94,6 +94,10 @@ const fs = {
     };
   },
   read: (path) => readFile(path, 'utf8'),
+  // Opens the file only when iterated, so its errors reach the reader however late it starts.
+  async *readChunks(path) {
+    yield* createReadStream(path, 'utf8');
+  },
   readTail: async (path, bytes) => {
     const handle = await open(path, 'r');
     try {
@@ -1284,6 +1288,7 @@ export default function (pi, io = {}) {
     claudeDir: env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
     piDir: env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'),
     piAcpMap: join(homedir(), '.pi', 'pi-acp', 'session-map.json'),
+    home: homedir(),
     cache: finishedRuns,
   });
 

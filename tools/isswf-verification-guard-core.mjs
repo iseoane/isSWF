@@ -1,6 +1,6 @@
 // No Node imports, like isswf-plan-commit-guard-core.mjs: the caller passes a `git` runner.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { tokenize } from './isswf-command-core.mjs';
+import { commitsOf } from './isswf-command-core.mjs';
 import { sha256Hex } from './isswf-handoff-core.mjs';
 import { readsWorkingTree } from './isswf-plan-commit-guard-core.mjs';
 
@@ -18,12 +18,11 @@ const encoder = new TextEncoder();
 export async function checkVerificationCommit({ command, cwd, git, read }) {
   try {
     const problems = [];
-    for (const [position, segment] of tokenize(command).entries()) {
-      if (segment.git?.subcommand !== 'commit') continue;
+    for (const { segment, earlier } of commitsOf(command)) {
       const dir = targetDir(cwd, segment);
       if (dir === undefined) continue;
       // An earlier segment (a `git add`, an edit) has not changed the index yet, so read the working tree then too.
-      const all = position > 0 || readsWorkingTree(segment.git.args);
+      const all = earlier.length > 0 || readsWorkingTree(segment.git.args);
       const top = await git(['rev-parse', '--show-toplevel'], dir);
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();
@@ -66,7 +65,7 @@ export async function checkVerificationCommit({ command, cwd, git, read }) {
     }
     if (!problems.length) return {};
     return {
-      deny: `isSWF verification commit guard: git commit refused. ${problems.map(({ manifest, path }) => `${manifest} derivedFrom hash of ${path} is stale`).join('; ')}.\nThe verification file derives its checks from ${problems.length === 1 ? 'that file' : 'those files'}. Recompute the hash (\`node tools/isswf-verify.mjs --project <project> --stale\` lists each stale path with its current hash), update the manifest's checks and derivedFrom hashes, stage it, and commit again. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+      deny: `isSWF verification commit guard: git commit refused. ${problems.map(({ manifest, path }) => `${manifest} derivedFrom hash of ${path} is stale`).join('; ')}.\nThe verification file derives its checks from ${problems.length === 1 ? 'that file' : 'those files'}. Recompute the hash (\`node <factory-root>/tools/isswf-verify.mjs --project <project> --stale\` lists each stale path with its current hash), update the manifest's checks and derivedFrom hashes, stage it, and commit again. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
     };
   } catch {
     return {};

@@ -1,4 +1,4 @@
-// Mechanical merge-risk floors: the minimum grades a review may record, computed from paths and recorded facts alone. No Node imports.
+// Mechanical merge-risk floors: the minimum grades a review may record, computed from the change set and recorded facts alone. No Node imports.
 // The floor line below is one line of a review record's `## Merge risk` section; `isswf-review-prepare` writes it and the record check reads it.
 
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
@@ -10,6 +10,9 @@ export const FLOOR_LABEL = 'Mechanical floors:';
 const LEVELS = ['low', 'medium', 'high'];
 export const levelRank = (level) => LEVELS.indexOf(level);
 
+// The flags that reduce what the checks prove; the others touch what runs them.
+const WEAKENED_TEST = new Set(['test-deleted', 'test-skip', 'test-assertions-removed']);
+
 /** The dimensions a floor can name, in the order the floor line lists them. */
 const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
 
@@ -20,7 +23,10 @@ const FLOOR_DIMENSIONS = ['overall', 'rollback-cost', 'verification'];
  * data written under the wrong shape or place, which a code revert does not undo. Records under an initiatives directory alone are not code.
  */
 const DECLARED_PATHS = [
-  { kind: 'authority', pattern: /^tools\/isswf-(?:dispatch[^/]*|command-core|host-command)\.mjs$/u },
+  {
+    kind: 'authority',
+    pattern: /^tools\/isswf-(?:dispatch[^/]*|command-core|locked-installs-core|host-command)\.mjs$/u,
+  },
   {
     kind: 'persisted-key',
     pattern: /^tools\/isswf-(?:plan|record-new|snapshot|ledger|runs|proposals|misses)-core\.mjs$/u,
@@ -48,12 +54,13 @@ function commandsWithResult(checks) {
 
 /**
  * The floors of a candidate: `[{ dimension, level, source, reason }]`.
- * `paths` are the changed paths, `globs` the `REVIEW.md` "Always needs a person" globs, `stamp` the verification store's answer for the
+ * `changes` is the change set `gateTamperFlags` reads, `guards` the paths the project declares, `globs` the `REVIEW.md` "Always needs a person" globs, `stamp` the verification store's answer for the
  * candidate (`stamped`, `unstamped` or `unreadable`), `briefChecks` the commands the brief names, `checks` the entries of the handoff checks block and `skipped` its skipped commands.
  * A brief check floors Verification only when it was eligible to run and has no result; a `not-eligible`, `not-in-brief` or job-tier command does not.
  */
-export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped = [] }) {
+export function riskFloors({ changes, guards, globs, stamp, briefChecks, checks, skipped = [] }) {
   const floors = [];
+  const paths = changes.map(({ path }) => path);
   for (const { path, glob } of matchPersonPaths(paths, globs))
     floors.push({
       dimension: 'overall',
@@ -61,10 +68,9 @@ export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped =
       source: 'person-path',
       reason: `${path} matches the REVIEW.md "Always needs a person" glob ${glob}`,
     });
-  const flags = gateTamperFlags(paths.map((path) => ({ path, deleted: false, added: [], removed: [] })));
-  for (const { flag, path } of flags)
+  for (const { flag, path } of gateTamperFlags(changes, guards))
     floors.push({
-      dimension: 'rollback-cost',
+      dimension: WEAKENED_TEST.has(flag) ? 'verification' : 'rollback-cost',
       level: 'medium',
       source: 'gate-flag',
       reason: `${path} is flagged ${flag} by the gate-tamper rules`,
@@ -101,7 +107,7 @@ export function riskFloors({ paths, globs, stamp, briefChecks, checks, skipped =
 
 const MAX_REASONS = 3;
 const NO_FLOOR =
-  'none (no person-only path, guard, check, authority, persisted-key or state-directory change, missing stamp or unrun brief check applies)';
+  'none (no person-only path, guard, check, authority, persisted-key or state-directory change, weakened or deleted test, missing stamp or unrun brief check applies)';
 
 /** The one-line floor statement: `none (...)`, or one `<dimension>:<level> (<reasons>)` segment per floored dimension, joined with ` | `. */
 export function floorLine(floors) {

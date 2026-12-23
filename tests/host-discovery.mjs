@@ -124,7 +124,7 @@ if (process.argv[3] === '--pi-loader') {
     return result.stdout.trim();
   }
   const piManifest = JSON.parse(await readFile(join(piRoot, 'package.json'), 'utf8'));
-  assert.equal(piManifest.version, '1.4.0');
+  assert.equal(piManifest.version, '1.11.0');
   const piCli = join(piRoot, piManifest.bin.pi);
   const piResults = [];
   for (const local of [false, true]) {

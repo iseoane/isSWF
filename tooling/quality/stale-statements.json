@@ -28,21 +28,21 @@
     {
       "phrase": "node \\.audit\\/verify-",
       "regex": true,
-      "scope": "docs/*.md",
+      "scope": "docs/**",
       "reason": "retired audit verification procedure; retired documentation lives in Git history",
       "since": "I0057"
     },
     {
       "phrase": "bounded live validation",
       "regex": true,
-      "scope": "docs/*.md",
+      "scope": "docs/**",
       "reason": "historical procedure, not a current guide statement",
       "since": "I0057"
     },
     {
       "phrase": "remain pending in J[0-9]",
       "regex": true,
-      "scope": "docs/*.md",
+      "scope": "docs/**",
       "reason": "job-status wording belongs in plans, not current guides",
       "since": "I0057"
     },
@@ -193,13 +193,13 @@
     },
     {
       "phrase": "A check that shares state with another must not rely on running alone.",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
       "since": "I0090/J003"
     },
     {
       "phrase": "Una comprobación que comparta estado con otra no debe depender de ejecutarse sola.",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
       "since": "I0090/J003"
     },
@@ -244,25 +244,25 @@
     },
     {
       "phrase": "`--report <absolute file>`",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from resolves a relative --report against the working directory",
       "since": "I0096/J001"
     },
     {
       "phrase": "`--report` value that is not an absolute path",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
       "since": "I0096/J001"
     },
     {
       "phrase": "`--report <fichero absoluto>`",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from resolves a relative --report against the working directory",
       "since": "I0096/J001"
     },
     {
       "phrase": "`--report` que no sea una ruta absoluta",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
       "since": "I0096/J001"
     },
@@ -335,25 +335,25 @@
     },
     {
       "phrase": "An optional `routes` object records a host's route for one role",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "Un objeto `routes` opcional registra la vía de un host para un rol",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "Running the researcher or worker as a Pi child from Claude Code",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "Ejecutar al investigador o al trabajador como hijo de Pi desde Claude Code",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
@@ -371,13 +371,13 @@
     },
     {
       "phrase": "`tools/isswf-pi-launch.mjs` runs the isSWF researcher (the default), the worker or the reviewer",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "`tools/isswf-pi-launch.mjs` ejecuta al investigador de isSWF (por defecto), al trabajador o al revisor",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
@@ -413,25 +413,25 @@
     },
     {
       "phrase": "A worker dispatch is counted against a limit",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
       "since": "I0103/J006 correction 1"
     },
     {
       "phrase": "Un despacho de worker se cuenta contra un límite",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
       "since": "I0103/J006 correction 1"
     },
     {
       "phrase": "the envelope for a reviewer that has no bound git-evidence tools",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
       "since": "I0103/J006 correction 1"
     },
     {
       "phrase": "el sobre para un revisor que no tiene herramientas de evidencia de Git vinculadas",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
       "since": "I0103/J006 correction 1"
     },
@@ -449,13 +449,13 @@
     },
     {
       "phrase": "el revisor lee el archivo de diff del handoff, que la guarda verificó",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
       "since": "I0103/J006 correction 2"
     },
     {
       "phrase": "the reviewer reads the handoff diff file, which the guard verified",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
       "since": "I0103/J006 correction 2"
     },
@@ -510,13 +510,13 @@
       "phrase": "Parallel worker limit",
       "reason": "the parallel-worker limit is removed with the ledger",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "Límite de workers en paralelo",
       "reason": "the parallel-worker limit is removed with the ledger",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "token-native-claude",
@@ -532,7 +532,7 @@
       "phrase": "observed-snapshot",
       "reason": "the Claude OTel observed-series snapshot mode is removed with token-native-claude.mjs",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "pi.subagents",
@@ -550,12 +550,14 @@
       "since": "I0103/J007"
     },
     {
-      "phrase": "Assignment memory (both hosts)",
+      "phrase": "(?<!No )Assignment memory \\(both hosts\\)",
+      "regex": true,
       "reason": "no dispatch is remembered since the single delegation route",
       "since": "I0103/J007"
     },
     {
-      "phrase": "Memoria de asignaciones (ambos hosts)",
+      "phrase": "(?<!Sin )Memoria de asignaciones \\(ambos hosts\\)",
+      "regex": true,
       "reason": "no dispatch is remembered since the single delegation route",
       "since": "I0103/J007"
     },
@@ -573,7 +575,7 @@
       "phrase": "`--launch-result <file>` reads it instead from a `tools/isswf-pi-launch.mjs` result file",
       "reason": "--launch-result reads only an isswf-dispatch result file",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "agents/isswf-*.md",
@@ -584,25 +586,25 @@
       "phrase": "default `agents/` directory",
       "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "directorio predeterminado `agents/`",
       "reason": "the Claude role profiles moved out of the Agent-discovery directory to .agents/hosts/claude/agents/",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "native delegation still has the limitations",
       "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "entradas y delegación nativa",
       "reason": "Claude has no native delegation route; both hosts delegate through isswf dispatch",
       "since": "I0103/J007",
-      "scope": "docs/*.md"
+      "scope": "docs/**"
     },
     {
       "phrase": "tests/host-prerequisites.mjs",
@@ -616,19 +618,19 @@
     },
     {
       "phrase": "reports each as `SKIPPED`",
-      "scope": "docs/*.md",
+      "scope": "docs/**",
       "reason": "check-quality fails on a missing locked tool, naming the exact install command; it no longer reports SKIPPED",
       "since": "I0103/J007"
     },
     {
       "phrase": "In a new worktree, first install the quality tools",
-      "scope": "docs/*.md",
+      "scope": "docs/**",
       "reason": "the coordinator creates the worktree with tools/isswf-worktree.mjs, which also runs the locked installs",
       "since": "I0103/J007"
     },
     {
       "phrase": "instala primero las herramientas de calidad",
-      "scope": "docs/*.md",
+      "scope": "docs/**",
       "reason": "el coordinador crea el worktree con tools/isswf-worktree.mjs, que también ejecuta las instalaciones bloqueadas",
       "since": "I0103/J007"
     },
@@ -942,6 +944,261 @@
       "phrase": "synthetic native delegation",
       "reason": "the workflow tests cover the isswf dispatch launcher",
       "since": "I0125/J001"
+    },
+    {
+      "phrase": "Only the latest entry for each workflow and check name counts",
+      "reason": "each run of a workflow counts, so a passing run no longer hides a failed one",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "Solo cuenta la última entrada de cada flujo de trabajo",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "a fetched base that contains `--head` makes the state `merged`",
+      "reason": "a head is merged only off the first-parent chain and with its records",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "una base traída que contiene `--head` pone el estado en `merged`",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "A job already merged or closed goes straight to `integrate`.",
+      "reason": "a branch with no commit of its own goes to integrate too, which refuses it",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "Un trabajo ya fusionado o cerrado pasa directamente a `integrate`.",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "the head is in `<remote>/<base>`'s history, as a merge commit leaves it",
+      "reason": "being in the history is not enough for the merged state",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "la cabeza está en el historial de `<remote>/<base>`, como la deja un commit de fusión",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "Pushes to other branches, deletes, `--tags`, `--all`",
+      "reason": "a push with --tags that names a refspec is judged by its refspecs",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "No se comprueban los pushes a otras ramas, los borrados, `--tags`, `--all`",
+      "reason": "the Spanish guide also judges a push with --tags and a refspec",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "and a plan is not checked",
+      "reason": "a plan is refused for a home path on a line its base version does not hold",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "y un plan no se comprueba",
+      "reason": "the Spanish records guide also states the plan rule",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "Its reading of quotes and comments is simple",
+      "reason": "the guard reads quotes, comments and heredocs in one pass in the shell's order",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "Su lectura de comillas y comentarios es sencilla",
+      "reason": "the Spanish guide also describes the one-pass reading",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "records take the pull request path",
+      "reason": "the default flow has no pull request path for records: integrate and close refuse without the grant",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "The merge into the base branch waits for your decision",
+      "reason": "an initiative start covers the merge on green CI",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "La fusión en la rama base espera tu decisión",
+      "reason": "the Spanish operations guide also states the merge rule",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "before you decide to merge",
+      "reason": "an initiative start covers the merge on green CI",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "antes de que decidas fusionar",
+      "reason": "the Spanish flow data also states the merge rule",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "No public release is assumed",
+      "reason": "releases are published",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "No se presupone que exista una release pública",
+      "reason": "the Spanish guide also points to published releases",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "exposes exactly the `isswf-coordinator` and `isswf-setup` skills",
+      "reason": "the package declares more skills and extensions",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "sixteen-file",
+      "reason": "install-tools copies a list that grows with the tools",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "The resource package contains no executable files",
+      "reason": "the package ships modules that Pi loads as extensions",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "Integrating the change is your decision",
+      "reason": "an initiative start covers the merge on green CI",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "Integrar el cambio es decisión tuya",
+      "reason": "the Spanish flow data also states the merge rule",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "Write factory issues and PRs in English",
+      "reason": "the project's language rule applies, and English only without one",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "the path still resolves such a historical run",
+      "scope": "docs/**",
+      "reason": "a record of the retired Pi launcher is no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "la ruta sigue resolviendo esa ejecución histórica",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a record of the retired Pi launcher is no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "or its Pi launch trace has an `agent_settled` event",
+      "scope": "docs/**",
+      "reason": "launch traces are no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "o su traza de lanzamiento de Pi tiene un evento",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: launch traces are no longer read",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "is kept only as this checkout's historical legacy state",
+      "scope": "docs/**",
+      "reason": "the checkout's old route file was removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "se conserva solo como estado heredado histórico",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the checkout's old route file was removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "belong to earlier intake prototypes",
+      "scope": "docs/**",
+      "reason": "the intake prototypes were removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "pertenece a los prototipos anteriores de recepción de issues",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the intake prototypes were removed",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "These diagrams retain legacy execution details",
+      "scope": "docs/*.html",
+      "reason": "the published diagrams are the current ones",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "Estos diagramas conservan detalles de ejecución heredados",
+      "scope": "docs/*.html",
+      "reason": "the Spanish page: the published diagrams are the current ones",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "or the missing grant, and points to the pull request path",
+      "scope": "docs/**",
+      "reason": "a project without the grant gets the refusal the page now describes",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "o la concesión que falta, y remite a la vía del pull request",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a project without the grant gets the refusal the page now describes",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "preserved historical methodology sources",
+      "scope": "docs/**",
+      "reason": "a release no longer copies old methodology",
+      "since": "I0127/J016"
+    },
+    {
+      "phrase": "`timeoutSeconds` (1 to 3600) and optionally `exclusive` (a boolean; any other value makes the file `verification-invalid`).",
+      "scope": "docs/**",
+      "reason": "a check may also have counts",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "y, opcionalmente, `exclusive` (un booleano; cualquier otro valor hace que el archivo sea `verification-invalid`).",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a check may also have counts",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "`timeoutSeconds` and optionally `exclusive`;",
+      "scope": ".agents/**",
+      "reason": "the setup skill lists counts too",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "Other platforms pass the environment unchanged.",
+      "scope": "docs/**",
+      "reason": "a check with counts changes the environment of the checks before it",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "Las demás plataformas reciben el entorno sin cambios.",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a check with counts changes the environment of the checks before it",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "and `check-docs` applies the same list to `docs/*.md`",
+      "scope": "docs/**",
+      "reason": "check-docs also applies the list to every bilingual guide",
+      "since": "I0127/J019"
+    },
+    {
+      "phrase": "`check-docs` aplica la misma lista a `docs/*.md`",
+      "scope": "docs/**",
+      "reason": "check-docs also applies the list to every bilingual guide",
+      "since": "I0127/J019"
     }
   ]
 }

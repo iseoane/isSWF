@@ -18,4 +18,4 @@ Rules for the handoff:
 - Every continuation needs the operator's current grant; never reuse the previous run's grant. A continuation keeps the same project and host as the run it resumes.
 - Never act in the project directly. The child coordinator applies that project's own rules, guards and approvals; its merge approvals and other operator decisions still come from the operator in that project.
 - Report a refusal (`capacity-reached`, `project-not-inventoried`, `stale-lock`, an invalid file) or a `failed` run with its code or reason. Do not retry, relaunch or work around it automatically; the operator decides.
-- The session limit is the operator's setup choice (default 2). `docs/en/operations.md`, "Handing a task to a project's coordinator", defines the commands, states and known limits, including that a headless Claude session cannot ask for permissions.
+- The session limit is the operator's setup choice (default 2). `docs/en/projects.md`, "Handing a task to a project's coordinator", defines the commands, states and known limits, including that a headless Claude session cannot ask for permissions.

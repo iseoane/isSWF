@@ -1,0 +1,33 @@
+name: Bug report
+description: Something in isSWF does not work as documented
+labels: [needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Leave out private data: code, paths, names, credentials and unreviewed logs of your own projects. For a vulnerability, do not use this form: follow the security policy.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did and what you saw, with the exact message if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: A minimal example. Say so if it is intermittent or you could not reproduce it.
+  - type: input
+    id: environment
+    attributes:
+      label: Version, host and system
+      description: For example the isSWF release, Claude Code or Pi and its version, and the operating system.
+    validations:
+      required: true

@@ -2,7 +2,7 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuredBaseBranch } from './isswf-base-branch.mjs';
-import { integrationTarget, jobChanges } from './isswf-gate-tamper-changes.mjs';
+import { integrationTarget, judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
@@ -590,9 +590,15 @@ function jobTamperFlags({ target, git, initiative, candidate, targetBase }) {
   const plan = gitOr(git, ['show', `${base}:${target.state}/initiatives/${initiative}/plan.md`]);
   const branch = plan === undefined ? undefined : integrationTarget(plan, initiative, 'origin');
   const ref = `refs/remotes/${branch?.upstream ?? base}^{commit}`;
-  return gateTamperFlags(
-    jobChanges({ git, head: candidate, into: gitOr(git, ['rev-parse', '--verify', ref]) ?? targetBase }),
-  );
+  const into = gitOr(git, ['rev-parse', '--verify', ref]) ?? targetBase;
+  const { changes, guards } = judgedChanges({
+    git,
+    head: candidate,
+    into,
+    stateDir: target.state,
+    checkCandidate: true,
+  });
+  return gateTamperFlags(changes, guards);
 }
 
 // Ten paths a token keep the task file within the size the dispatch accepts.
@@ -676,7 +682,7 @@ function reviewTask({
     `- \`Base commit SHA:\` holds the bare 40-hex SHA ${base}, and \`Candidate commit SHA, or reproducible snapshot identity:\` holds the bare 40-hex SHA ${candidate}; neither line has backticks or a note.`,
     '- Each verdict line, the Standards and Spec verdicts and the aggregate verdict, holds only `pass`, `fail` or `inconclusive`.',
     '- Report every real defect you find in this one report, not one at a time.',
-    `- The coordinator computed these mechanical floors from the candidate's paths and recorded checks, and the record keeps them: grade the dimensions they name, and state an \`Overall level:\`, at or above them. The record check refuses a lower grade. Do not write the line yourself.`,
+    `- The coordinator computed these mechanical floors from the candidate's changed paths, test changes and recorded checks, and the record keeps them: grade the dimensions they name, and state an \`Overall level:\`, at or above them. The record check refuses a lower grade. Do not write the line yourself.`,
     `  ${floorLine}`,
     '',
   ].join('\n');

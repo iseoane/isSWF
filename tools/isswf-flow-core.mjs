@@ -309,13 +309,13 @@ function reviewStep(facts, { correct }) {
     );
   if (round > budget.rounds)
     return operator(
-      `The budget of ${budget.rounds} review rounds is spent${last ? ` and ${nameOf(last)} is the last review` : ''}. Accept the open findings, add rounds or change the scope?`,
+      `The budget of ${budget.rounds} review rounds is spent${last ? ` and ${nameOf(last)} is the last review` : ''}. ${correct ? 'Add rounds' : 'Accept the open findings, add rounds'} or change the scope?`,
     );
   if (correct) {
     const used = new Set(facts.attempts.map((attempt) => roundOf(attempt.text)).filter((value) => value > 1)).size;
     if (used >= budget.corrections)
       return operator(
-        `The budget of ${budget.corrections} correction cycles is spent and ${nameOf(last)} failed. Accept the open findings, add cycles or change the scope?`,
+        `The budget of ${budget.corrections} correction cycles is spent and ${nameOf(last)} failed. Add cycles or change the scope?`,
       );
     return {
       name: 'correct',
@@ -463,6 +463,10 @@ export function nextStep(facts) {
       };
     if (!facts.attempts.length)
       return { name: 'implement', missing: ['an attempt record A001'], ...dispatchWorker(facts) };
+    if (facts.noOwnCommits)
+      return operator(
+        `${facts.branch} has no commits of its own above ${facts.remote}/initiative/${facts.initiative}, so none of the job is merged by it. Commit the job's work on the branch, or close the job by hand if it was merged by fast-forward?`,
+      );
     if (facts.conflicts.length)
       return operator(
         `${facts.conflicts.join(', ')} differ between the job branch and ${facts.remote}/${facts.baseBranch}. Which copy is the record?`,
@@ -507,6 +511,21 @@ export function nextStep(facts) {
       );
     return { name: 'integrate', missing: [], ...close };
   }
+  const published = (pattern) => facts.baseRecords.some((name) => pattern.test(name));
+  const absent = [
+    !published(/^brief-r\d+\.md$/u) && 'brief',
+    !published(/^A\d{3}\.md$/u) && 'attempt',
+    !published(/^V\d{3}\.md$/u) && !(facts.flow === 'light' && !lightEvidence(facts).missing.length) && 'review',
+  ].filter(Boolean);
+  if (absent.length)
+    return operator(
+      `${facts.branch} is merged but ${facts.remote}/${facts.baseBranch} holds no ${absent.join(', ')} record of the job. Commit the records there, or close the job by hand?`,
+    );
+  const last = facts.reviews.at(-1);
+  if (last && aggregateVerdictOf(last.text) === 'fail')
+    return operator(
+      `${facts.branch} is merged but its last review ${nameOf(last)} failed, so the integration command refuses to close it. Correct the findings in another change and commit a later review to ${facts.remote}/${facts.baseBranch}?`,
+    );
   return {
     name: 'integrate',
     missing: [],

@@ -1,6 +1,7 @@
 // No Node imports and no `process` access, like tools/isswf-compaction-core.mjs. The Claude settings hook
 // (isswf-memory-use-claude-hook.mjs) and the Pi extension supply the availability report and the session's calls.
 // The note is advice in observe mode (the default); in enforce mode the Claude hook sends it as the reason of one block per stop sequence.
+import { lineSplitter } from './token-native-transcript-core.mjs';
 
 const ENGRAM_TOOL = /^(?:mcp__(?:plugin_engram_)?engram__|mem_)/u;
 const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
@@ -24,15 +25,18 @@ export function memoryAvailability(report) {
   };
 }
 
-/** The tool calls of a Claude JSONL transcript as `{ tool, command? }`, or `{ tool, path }` for an edit tool; a blank, torn or foreign line is skipped, and CRLF is accepted. */
-export function callsFromTranscript(text) {
+/**
+ * Collects the tool calls of a Claude JSONL transcript as `{ tool, command? }`, or `{ tool, path }` for an edit tool, from one
+ * line at a time; a blank, torn or foreign line is skipped.
+ */
+export function callCollector() {
   const calls = [];
-  for (const line of String(text ?? '').split(/\r?\n/u)) {
+  const add = (line) => {
     let blocks;
     try {
       blocks = JSON.parse(line)?.message?.content;
     } catch {
-      continue;
+      return;
     }
     for (const block of Array.isArray(blocks) ? blocks : []) {
       if (block?.type !== 'tool_use' || typeof block.name !== 'string') continue;
@@ -40,7 +44,16 @@ export function callsFromTranscript(text) {
       if (typeof block.input?.command === 'string') calls.push({ tool: block.name, command: block.input.command });
       else calls.push(typeof path === 'string' ? { tool: block.name, path } : { tool: block.name });
     }
-  }
+  };
+  return { calls, add };
+}
+
+/** @public `callCollector` over a whole transcript, CRLF accepted; tests/isswf-memory-use.mjs loads it from an explicit root. */
+export function callsFromTranscript(text) {
+  const { calls, add } = callCollector();
+  const lines = lineSplitter(add);
+  lines.push(String(text ?? ''));
+  lines.end();
   return calls;
 }
 

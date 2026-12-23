@@ -6,7 +6,7 @@ Empieza por las guías vigentes de esta página. La implementación y sus prueba
 
 ## Utilizar isSWF
 
-- [Instalación y actualizaciones](installation.md): preparar un paquete local, elegir un entorno e inicializar un repositorio.
+- [Instalación y actualizaciones](installation.md): descargar una versión publicada, elegir un entorno e inicializar un repositorio.
 - [Primeros pasos](getting-started.md): plantear una petición acotada al coordinador.
 - [Cómo funciona la factoría](reference.md): roles, registros, versiones y límites.
 - [Consultar el trabajo](operations.md): consultar una iniciativa sin iniciar agentes.

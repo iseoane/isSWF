@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, relative as relativePath } from 'node:path';
@@ -12,6 +13,18 @@ const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('to
 const { gitFixtureArgs, initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
 const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
+const { guardShellCommand } = await load('tools/isswf-locked-installs-core.mjs');
+// A refused install names what the checkout's declaration allows, so the hooks' expected text depends on the checkout.
+const installDenyAt = async (command, cwd) =>
+  (
+    await guardShellCommand(command, {
+      cwd,
+      git: async (argv, dir) => {
+        const { status, stdout } = spawnSync('git', argv, { cwd: dir, encoding: 'utf8', windowsHide: true });
+        return { exitCode: status, stdout: stdout ?? '' };
+      },
+    })
+  ).deny;
 const fallbackPins = {
   acpx: { name: 'acpx', version: '0.27.1', bin: 'acpx' },
   adapters: {
@@ -37,6 +50,12 @@ const pinnedInstall = (prefix = 'tooling/host-tests', specs = pinSpecs, flags = 
 const pinnedCi = (prefix = '/home/me/.local/share/isswf/acpx', flags = '--ignore-scripts') =>
   `npm ci --prefix ${prefix} ${flags}`;
 const commands = (command) => tokenize(command).map((segment) => segment.command);
+// A temporary folder that goes away when the process ends, also after a failed assertion.
+const scratch = async (prefix) => {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
 
 // Tokenizer: segments split on && || ; | and newlines, after heredoc and quoted text are set aside.
 assert.deepEqual(commands('a && b || c; d | e\nf'), ['a', 'b', 'c', 'd', 'e', 'f']);
@@ -86,6 +105,152 @@ assert.deepEqual(
     nested.filter((segment) => segment.command === 'sleep').map((segment) => segment.loops.length),
     [2, 1, 0],
   );
+}
+
+// A quote, comment, here-string or shift does not hide the command after it.
+for (const command of [
+  "echo ok # isn't done\nnpx x\necho 'x'",
+  'echo "say \\"hi" ; npx x; echo "bye"',
+  'cat <<< value\nnpx x',
+  'echo $((1<<bits))\nnpx x',
+  '(( n = 1<<bits ))\nnpx x',
+  "echo \\' ; npx x ; echo \\'",
+  "echo $'it\\'s'; npx x; echo 'y'",
+  'echo ok # trailing \\\nnpx x',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'git commit -m "$(cat <<\'EOF\'\nfix: don\'t run "npx x"\nEOF\n)"',
+  'git commit -m "say \\"npx x\\" now"',
+  'echo a#b "npx x"',
+  'cat <<\\END\nnpx x\nEND\nls',
+])
+  allowed(command);
+// PowerShell keeps a backslash literal, also before the closing quote of a path and at the end of a line.
+for (const command of [
+  'cd "C:\\work\\"; npx x "C:\\other\\"',
+  "Get-ChildItem 'C:\\work\\'; npx x",
+  'Get-ChildItem C:\\work\\\nnpx x',
+  'Get-ChildItem "$env:USERPROFILE\\"; npx x; Write-Host "done"',
+  'cd "$repo\\"; npx x; echo "z"',
+  'cd "$($x.Path)\\"; npx x; echo "z"',
+  'cd "src\\"; npx x; echo "z"',
+  'cd "Program Files\\"; npx x; echo "z"',
+  'if ($x) {cd "C:\\a\\"}; npx x; echo "z"',
+  'dir "C:\\a\\","C:\\b"; npx x; echo "z"',
+  'dir C:\\"Program Files"; npx x; echo "z"',
+  'cd src\\\nnpx x',
+  'cd src\\\r\nnpx x',
+])
+  refused(command, 'package-acquisition');
+// Where the shells differ, the Bash reading is checked too, and a mention in an escaped quote stays a mention.
+refused('echo "say \\"C:\\"; ls" ; npx x; echo "bye"', 'package-acquisition');
+for (const command of [
+  'git commit -m "say \\"npx x\\" now"',
+  'git log \\\n  --grep "npx x"',
+  'grep "\\"npx x\\"" a.txt',
+])
+  allowed(command);
+assert.deepEqual(tokenize('git -C "C:\\work dir\\" status')[0].git.dirs, ['C:\\work dir\\']);
+
+// The usual commands that download packages, or run one just downloaded, in each manager the guard names.
+for (const command of [
+  'composer require a/b',
+  'composer update',
+  'composer global require a/b',
+  'composer create-project a/b',
+  'bundle add rake',
+  'bundle update',
+  'cargo add serde',
+  'cargo update',
+  'cargo +nightly fetch',
+  'cargo binstall ripgrep',
+  'yarn global add x',
+  'yarn workspace w add x',
+  'yarn --cwd d up x',
+  'yarn upgrade',
+  'yarn create x',
+  'pnpm update',
+  'pnpm up',
+  'pnpm create x',
+  'pnpm it',
+  'bun update',
+  'bun create x',
+  'bun ci',
+  'uv pip sync r.txt',
+  'uv tool run ruff',
+  'uv python install 3.13',
+  'poetry update',
+  'poetry self add x',
+  'gem update',
+  'gem exec x',
+  'dotnet tool install x',
+  'dotnet tool restore',
+  'dotnet package add x',
+  'dotnet new install x',
+  'dotnet workload install x',
+  'pip3.12 install x',
+  'pip download x',
+  'python3 -m pip3 install x',
+  'go run example.com/x/cmd@latest',
+  'go run -tags dev example.com/x@v1.2.3',
+  'go mod download',
+  'npm ic',
+  'npm clean-install',
+  'npm install-test',
+  'npm it',
+  'npm cit',
+  'npm dedupe',
+  'pnpm -w add x',
+  'pnpm -w update',
+  'pnpm dedupe',
+  'yarn dedupe',
+  'pip wheel x',
+  'npm audit fix',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'cargo build',
+  'cargo test',
+  'composer validate',
+  'composer global show',
+  'go run ./cmd',
+  'go run ./cmd user@example.com',
+  'go mod verify',
+  'bundle exec rake',
+  'yarn workspace w test',
+  'yarn workspace w',
+  'yarn global list',
+  'yarn run build',
+  'pnpm exec x',
+  'pnpm -w run build',
+  'npm -w add run build',
+  'pnpm run update',
+  'bun run build',
+  'bun test',
+  'poetry run pytest',
+  'uv run pytest',
+  'uv pip list',
+  'uv tool list',
+  'gem list',
+  'dotnet build',
+  'dotnet tool run x',
+  'pip3.12 list',
+  'npm run build',
+  'npm audit',
+  'mvn -q package',
+  'gradle build',
+  'npm clean-install --prefix tooling/quality --ignore-scripts',
+  'npm ic --prefix /home/me/.local/share/isswf/acpx --ignore-scripts',
+])
+  allowed(command);
+
+// An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
+{
+  const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
+  assert.deepEqual(pinnedInstallPrefixes('npm clean-install --prefix /x/isswf/acpx --ignore-scripts'), [
+    '/x/isswf/acpx',
+  ]);
 }
 
 // CI waiting.
@@ -229,6 +394,169 @@ for (const command of [
   const verdict = guardCommand('while pgrep -f isswf-dispatch; do sleep 30; done');
   for (const part of ['process-waiting', 'matches its own shell', 'tools/isswf-wait.mjs', 'not a retry signal'])
     assert.ok(verdict.deny.includes(part), part);
+}
+
+// Declared locked installs: a Python project declares its own in `project-guards.json` on the base branch, read here through the shell-call
+// decision every host but the Claude plugin runs, on a real Git fixture.
+{
+  const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-locked-')));
+  try {
+    const project = join(root, 'py');
+    const linked = join(root, 'wt');
+    const other = join(root, 'other');
+    const plain = join(root, 'plain');
+    const git = (dir, ...args) =>
+      execFileSync('git', ['-C', dir, ...gitFixtureArgs(args)], { encoding: 'utf8', stdio: 'pipe' }).trim();
+    const poetry = 'poetry install --no-root --sync';
+    const pip = 'pip install -r requirements.txt';
+    const declaration = (lockedInstalls) => JSON.stringify({ schemaVersion: 1, lockedInstalls });
+    const writeGuards = (dir, text) => writeFile(join(dir, '.isswf', 'project-guards.json'), text);
+    const commit = async (dir, message) => {
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', message);
+    };
+    for (const dir of [project, other, plain]) {
+      await mkdir(dir);
+      await initRepository(dir, ['-b', 'main']);
+      git(dir, 'config', 'user.email', 't@example.invalid');
+      git(dir, 'config', 'user.name', 'T');
+      await writeFile(join(dir, 'pyproject.toml'), '[project]\n');
+      if (dir !== plain) {
+        await mkdir(join(dir, '.isswf'));
+        await writeGuards(dir, declaration([poetry, pip]));
+      }
+      await mkdir(join(dir, 'sub'));
+      await writeFile(join(dir, 'sub', 'keep'), '');
+      await commit(dir, 'base');
+    }
+    git(project, 'worktree', 'add', '-q', '-b', 'job', linked);
+    const store = { read: async () => ({}), set: async () => {} };
+    const denyOf = async (command, cwd = project) => (await shellCallDecision({ command, cwd, store })).deny;
+    const allowedAt = async (command, cwd) =>
+      assert.equal(await denyOf(command, cwd), undefined, `should allow: ${command}`);
+    const refusedAt = async (command, cwd) =>
+      assert.match((await denyOf(command, cwd)) ?? '', /package-acquisition/u, `should refuse: ${command}`);
+
+    for (const cwd of [project, linked]) {
+      await allowedAt(poetry, cwd);
+      await allowedAt(pip, cwd);
+    }
+    await allowedAt(`cd ${linked} && ${poetry}`);
+    await allowedAt(`${poetry} > install.log 2>&1`);
+    await allowedAt(`${poetry} && git status; ${pip} 2>/dev/null | tail -5`);
+    await allowedAt(`(cd ${linked} && ${pip})`);
+    await allowedAt(`Push-Location ${linked}; ${pip}`);
+    // A heredoc only gives the command its standard input.
+    await allowedAt(`${pip} <<EOF\nleft-pad\nEOF`);
+
+    // A rewriting of the declared command runs something else, so none is allowed.
+    for (const command of [
+      `${poetry} --with dev`,
+      'poetry install --no-root',
+      `${pip} left-pad`,
+      `FOO=1 ${poetry}`,
+      `env FOO=1 ${poetry}`,
+      `sudo ${poetry}`,
+      `timeout 600 ${poetry}`,
+      `echo left-pad | xargs ${pip}`,
+      `${pip} $(echo left-pad)`,
+      `${pip} (Get-Content more.txt)`,
+      `${pip} {left-pad,right-pad}`,
+      `${pip} >(tee out) left-pad`,
+      `${pip} > out left-pad`,
+      `${pip} < more.txt`,
+      `${pip} >out<more.txt`,
+      `${pip} *>out`,
+      `${pip} *> out`,
+      `${pip} *>>out`,
+      `FOO=$(echo 1) ${pip}`,
+      `$(echo sudo) ${pip}`,
+      `${pip} && pip install left-pad`,
+      `pip install left-pad; ${poetry}`,
+      `cd sub && ${poetry}`,
+      `cd ${other} && ${poetry}`,
+      `cd ${linked}/sub && ${poetry}`,
+      `cd "$SOMEWHERE" && ${poetry}`,
+      `pushd sub && popd && ${poetry}`,
+      `Push-Location sub; ${poetry}`,
+      `Push-Location ${other}; ${poetry}`,
+      `builtin cd sub && ${poetry}`,
+      `eval "cd sub" && ${poetry}`,
+      `. ./enter-sub.sh && ${poetry}`,
+      `source enter-sub.sh; ${poetry}`,
+      `Invoke-Expression 'cd sub'; ${poetry}`,
+    ])
+      await refusedAt(command);
+    await refusedAt(poetry, join(project, 'sub'));
+    await refusedAt(poetry, join(linked, 'sub'));
+
+    // Neither the working tree nor a job branch declares an install: only the base does.
+    for (const dir of [project, linked]) await writeGuards(dir, declaration([poetry, pip, 'pip install evil']));
+    await refusedAt('pip install evil', project);
+    await refusedAt('pip install evil', linked);
+    await commit(linked, 'job adds an install');
+    await refusedAt('pip install evil', linked);
+    git(project, 'checkout', '-q', '--', '.');
+
+    // The remote-tracking ref of the base branch wins over the local branch, and `isswf.baseBranch` names the branch.
+    git(project, 'update-ref', 'refs/remotes/origin/main', git(linked, 'rev-parse', 'HEAD'));
+    await allowedAt('pip install evil');
+    git(project, 'update-ref', '-d', 'refs/remotes/origin/main');
+    git(project, 'config', 'isswf.baseBranch', 'job');
+    await allowedAt('pip install evil');
+    git(project, 'config', 'isswf.baseBranch', 'missing');
+    await refusedAt(poetry);
+    assert.match(await denyOf(poetry), /refs\/heads\/missing/u, 'a base branch with no ref is named');
+    git(project, 'config', '--unset', 'isswf.baseBranch');
+
+    // The refusal names what the project declares and nothing of this repository.
+    const refusal = await denyOf('npm install left-pad');
+    for (const part of [poetry, pip]) assert.ok(refusal.includes(`\`${part}\``), part);
+    assert.doesNotMatch(refusal, /tooling\/|oxlint|knip/iu);
+
+    // Each malformed shape allows nothing and says why, and isSWF's own installs still pass.
+    for (const [text, reason] of [
+      ['{', /not valid JSON/u],
+      [declaration('poetry install'), /"lockedInstalls" must be/u],
+      [declaration([poetry, 'pip install a && b']), /plain words/u],
+      [declaration([poetry, 'pip install "a"']), /plain words/u],
+      [declaration([poetry, 'pip install $PKG']), /plain words/u],
+      [declaration([poetry, 'pip install a > log']), /plain words/u],
+      [declaration([poetry, 'FOO=1 pip install a']), /environment assignment/u],
+      [declaration([poetry, 'sudo pip install a']), /wrapper prefix/u],
+    ]) {
+      await writeGuards(project, text);
+      await commit(project, 'broken');
+      const deny = (await denyOf(poetry)) ?? '';
+      assert.match(deny, /package-acquisition/u, text);
+      assert.match(deny, reason, text);
+      await allowedAt('npm ci --prefix tooling/quality --ignore-scripts');
+    }
+
+    // Without a declaration the refusal says how to declare one; the tooling installs are named only when the base locks them.
+    await rm(join(project, '.isswf', 'project-guards.json'));
+    await writeFile(join(project, '.isswf', 'keep'), '');
+    await commit(project, 'no declaration');
+    const none = await denyOf('npm install left-pad');
+    assert.match(none, /"lockedInstalls"[\s\S]*project-guards\.json[\s\S]*`main`/u);
+    assert.match(none, /<factory-root>\/docs\/en\/guards\.md, "Declared locked installs"/u);
+    assert.doesNotMatch(none, /tooling\/|oxlint|knip/iu);
+    for (const name of ['quality', 'host-tests']) {
+      await mkdir(join(project, 'tooling', name), { recursive: true });
+      await writeFile(join(project, 'tooling', name, 'package-lock.json'), '{}\n');
+    }
+    await commit(project, 'locked tooling');
+    const locked = await denyOf('npm install left-pad');
+    for (const name of ['quality', 'host-tests'])
+      assert.ok(locked.includes(`\`npm ci --prefix tooling/${name} --ignore-scripts\``), name);
+
+    // A repository without isSWF gets no refusal.
+    for (const command of [poetry, 'pipx run x', 'cargo install x', 'npm update', 'gem install x'])
+      await allowedAt(command, plain);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 }
 
 // Package acquisition.
@@ -417,6 +745,63 @@ for (const command of [
 ])
   allowed(command);
 
+for (const command of [
+  'npm update',
+  'npm up',
+  'npm upgrade',
+  'npm udpate left-pad',
+  'npm create vite',
+  'npm init vite',
+  'npm init -y @scope/template',
+  'cargo install ripgrep',
+  'cargo +nightly install ripgrep',
+  'go install example.com/tool@latest',
+  'go get example.com/module',
+  'pipx install black',
+  'pipx run black',
+  'poetry add requests',
+  'poetry install',
+  'poetry -C app install',
+  'uv add requests',
+  'uv sync',
+  'uv --directory app sync',
+  'bundle install',
+  'bundle',
+  'gem install rails',
+  'composer install',
+  'composer.bat install',
+  'composer --working-dir app install',
+  'composer -d app install',
+  'uv --python 3.12 sync',
+  'bundle --gemfile other/Gemfile install',
+  'cargo --config net.offline=false install x',
+  'python -m poetry install',
+  'python3 -m uv sync',
+  'py -m pipx install black',
+  'dotnet add package Newtonsoft.Json',
+  'dotnet add src/App.csproj package Newtonsoft.Json',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'npm init -y',
+  'npm init',
+  'cargo build',
+  'go build ./...',
+  'go test ./...',
+  'poetry run pytest',
+  'uv run pytest',
+  'bundle exec rspec',
+  'bundle --version',
+  'gem list',
+  'composer dump-autoload',
+  'composer -d app dump-autoload',
+  'python -m poetry run pytest',
+  'python -m uv run pytest',
+  'dotnet build',
+  'dotnet add reference ../Lib/Lib.csproj',
+])
+  allowed(command);
+
 // Delegation routes: raw acpx and the retired Pi launcher are refused with a reason that points at isswf dispatch; isswf dispatch itself is allowed.
 for (const command of [
   'acpx --format json pi exec "hi"',
@@ -456,15 +841,13 @@ for (const command of [
   const verdict = guardCommand('npx --version');
   for (const part of [
     'package-acquisition',
-    'tooling/quality/node_modules/oxlint/bin/oxlint',
-    'tooling/quality/node_modules/knip/bin/knip.js',
-    'npm ci --prefix tooling/quality --ignore-scripts',
-    'npm ci --prefix tooling/host-tests --ignore-scripts',
     'npm ci --prefix <pinned prefix> --ignore-scripts',
     '/isswf/acpx',
     'not a retry signal',
   ])
     assert.ok(verdict.deny?.includes(part), part);
+  // Without a project the refusal names nothing of this repository.
+  assert.doesNotMatch(verdict.deny, /tooling\/|oxlint|knip/iu);
 }
 
 // Pi: the `tool_call` handler blocks `bash` and `powershell` with the refusal text and leaves every other call alone.
@@ -479,14 +862,14 @@ for (const command of [
   const handler = handlers.find(([name]) => name === 'tool_call')[1];
   // The guard applies only in a Git checkout with a state directory; a checkout without one, or no checkout, is left alone.
   const repository = async (prefix) => {
-    const dir = await mkdtemp(join(tmpdir(), prefix));
+    const dir = await scratch(prefix);
     await initRepository(dir);
     return dir;
   };
   const isswf = await repository('isswf-guard-');
   await mkdir(join(isswf, '.isswf'));
   const plain = await repository('plain-guard-');
-  const outside = await mkdtemp(join(tmpdir(), 'nogit-guard-'));
+  const outside = await scratch('nogit-guard-');
   for (const cwd of [plain, outside]) {
     assert.equal(
       await handler({ toolName: 'bash', input: { command: 'npx --version' } }, { cwd }),
@@ -629,8 +1012,12 @@ assert.deepEqual(guardCommand(''), {});
 const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');
 const hook = hooks.slice(hooks.indexOf("on('tool.call'"));
 const coreImport = /import \{([^}]*)\} from '\.\.\/tools\/isswf-command-core\.mjs'/u.exec(hooks)?.[1] ?? '';
-assert.ok(/\bguardCommand\b/u.test(coreImport), 'the hook imports the shared core');
-const shellAt = hook.indexOf('guardCommand(');
+assert.match(
+  hooks,
+  /import \{ guardShellCommand \} from '\.\.\/tools\/isswf-locked-installs-core\.mjs'/u,
+  'the hook imports the shared verdict',
+);
+const shellAt = hook.indexOf('guardShellCommand(');
 assert.ok(hook.slice(0, shellAt).includes('branches.usesIsswf('), 'the command guard applies only where isSWF is used');
 assert.ok(shellAt > 0 && shellAt < hook.indexOf('await next(e)'), 'the guard runs before the tool is called');
 assert.ok(
@@ -747,7 +1134,7 @@ assert.equal(
   );
 
   // Pi: the `tool_call` handler blocks the explore call on real files, with no process and no model.
-  const root = await mkdtemp(join(tmpdir(), 'codegraph-guard-'));
+  const root = await scratch('codegraph-guard-');
   await mkdir(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
   await mkdir(join(root, 'wt', 'src'), { recursive: true });
   await writeFile(join(root, 'main', '.git', 'HEAD'), 'ref: refs/heads/main\n');
@@ -782,7 +1169,6 @@ assert.equal(
     await handler({ toolName: 'codegraph_explore', input: { query: 'q' } }, { cwd: join(root, 'wt') }),
     undefined,
   );
-  await rm(root, { recursive: true, force: true });
 }
 
 // The operator's package may load the command guard a second time beside the one a dispatched worker's launch passes: a second copy changes no decision.
@@ -970,7 +1356,13 @@ assert.match(
 
     // A shell call goes through the command guard.
     const install = 'npm install left-pad';
-    denies(hook(event('Bash', { command: install })), guardCommand(install).deny, 'package install');
+    const installed = hook(event('Bash', { command: install }));
+    assert.equal(installed.status, 0, installed.stderr);
+    // The reason is the core's, plus what the checkout's declaration allows.
+    const installReason = JSON.parse(installed.stdout).hookSpecificOutput.permissionDecisionReason;
+    assert.ok(installReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.'));
+    assert.match(installReason, /could not be read, so none is allowed: neither refs\/remotes\/origin\/main/u);
+    assert.equal(installed.stdout, denial(installReason), 'package install');
     const waiting = 'sleep 901 && gh pr checks 1';
     assert.equal(typeof guardCommand(install).deny, 'string');
     assert.equal(typeof guardCommand(waiting).deny, 'string');
@@ -985,7 +1377,7 @@ assert.match(
     const pinnedReason = JSON.parse(pinned.stdout).hookSpecificOutput.permissionDecisionReason;
     assert.ok(
       pinnedReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.') &&
-        pinnedReason.includes("must hold the release's delegation/package.json"),
+        pinnedReason.includes("must hold the release's <factory-root>/delegation/package.json"),
       pinnedReason,
     );
 
@@ -1096,7 +1488,7 @@ assert.match(
         refused(readOnly('{not json', flags), `${mode}: malformed input`);
         assert.equal(
           readOnly(event('Bash', { command: install }), flags).stdout,
-          denial(guardCommand(install).deny),
+          denial(await installDenyAt(install, checkout)),
           mode,
         );
         assert.equal(
@@ -1245,7 +1637,9 @@ assert.match(
     // `shell` goes through the shared shell-call decision: a guarded command is denied with the guard's reason, a plain one allowed.
     const install = 'npm install left-pad';
     assert.equal(typeof guardCommand(install).deny, 'string');
-    deniedCall(hook(call('shell', { command: install })), 'package install', guardCommand(install).deny);
+    const installDeny = await installDenyAt(install, checkout);
+    assert.ok(installDeny.startsWith('isSWF command guard (package-acquisition):'));
+    deniedCall(hook(call('shell', { command: install })), 'package install', installDeny);
     for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .'])
       allowedCall(hook(call('shell', { command })), `a plain command is allowed: ${command}`);
 
@@ -1365,7 +1759,7 @@ assert.match(
     const guard = await register({ nodePath: process.execPath, hookScript: hookPath, checkout, branch: 'assigned' });
     assert.equal(await guard({ tool: 'shell', input: { command: 'ls -la' } }), undefined, 'an allowed call returns');
     await assert.rejects(guard({ tool: 'shell', input: { command: install } }), {
-      message: guardCommand(install).deny,
+      message: installDeny,
     });
     await assert.rejects(guard({ tool: 'write', input: { path: outside, content: 'x' } }), { message: refusedWrite });
     await assert.rejects(guard({ tool: 'webfetch', input: { url: 'https://example.invalid' } }), /webfetch/u);

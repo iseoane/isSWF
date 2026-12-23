@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { lstat, readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
@@ -33,6 +33,10 @@ export const nodeFs = {
     };
   },
   read: (path) => readFile(path, 'utf8'),
+  // Opens the file only when iterated, so its errors reach the reader however late it starts.
+  async *readChunks(path) {
+    yield* createReadStream(path, 'utf8');
+  },
 };
 
 // Node path: adds project-state.mjs's regular-directory (non-symlink) guard, which the core cannot
@@ -88,7 +92,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
         const piDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
         const piAcpMap = join(homedir(), '.pi', 'pi-acp', 'session-map.json');
-        await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, cache: new Map() });
+        await addRunUsage(snapshot, { fs: nodeFs, claudeDir, piDir, piAcpMap, home: homedir(), cache: new Map() });
       }
       console.log(JSON.stringify(snapshot, null, 2));
     } catch (error) {

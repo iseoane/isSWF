@@ -24,6 +24,7 @@ export const nativePiResources = [
   'tools/isswf-dispatch-guard-pi-extension.mjs',
   'tools/isswf-dispatch-guard-core.mjs',
   'tools/isswf-person-paths-core.mjs',
+  'tools/isswf-home-path-core.mjs',
   'tools/isswf-risk-floor-core.mjs',
   'tools/isswf-review-checks-core.mjs',
   'tools/isswf-gate-tamper-core.mjs',
@@ -33,6 +34,7 @@ export const nativePiResources = [
   'tools/isswf-command-guard-pi-extension.mjs',
   'tools/isswf-codegraph-guard-core.mjs',
   'tools/isswf-command-core.mjs',
+  'tools/isswf-locked-installs-core.mjs',
   'tools/isswf-shell-guard.mjs',
   'tools/isswf-acpx-pins.mjs',
   'tools/isswf-branch-guard-core.mjs',
@@ -64,6 +66,20 @@ export const nativePiResources = [
   '.agents/roles/references/research.md',
   ...['worker', 'reviewer', 'planner', 'researcher'].map((role) => `.agents/hosts/pi/agents/isswf-${role}.md`),
 ];
+// The guide pages that shipped files name as places to read; the Spanish mirrors are not shipped.
+export const guidePages = [
+  'docs/en/operations.md',
+  'docs/en/guards.md',
+  'docs/en/dispatch.md',
+  'docs/en/review.md',
+  'docs/en/verification.md',
+  'docs/en/integration.md',
+  'docs/en/records.md',
+  'docs/en/status-and-usage.md',
+  'docs/en/projects.md',
+  'docs/en/session-reminders.md',
+  'docs/en/installation.md',
+];
 const payloadPaths = [
   '.agents/skills/isswf-coordinator/SKILL.md',
   '.agents/skills/isswf-coordinator/references/version-advisory.md',
@@ -90,6 +106,7 @@ const payloadPaths = [
   '.agents/roles/references/review.md',
   '.agents/roles/references/review-convergence.md',
   'docs/durable-work.md',
+  ...guidePages,
   '.factory/templates/job-brief.md',
   '.factory/templates/attempt.md',
   '.factory/templates/review.md',
@@ -159,6 +176,7 @@ const installedToolNames = [
   'isswf-snapshot.mjs',
   'isswf-snapshot-core.mjs',
   'isswf-run-usage-core.mjs',
+  'isswf-home-path-core.mjs',
   'isswf-prices.mjs',
   'token-native-transcript-core.mjs',
   'isswf-plan-core.mjs',
@@ -194,6 +212,7 @@ const releaseFiles = [
   'docs/host-portability.md',
   'docs/source-activation.md',
   'docs/issue-intake.md',
+  ...guidePages,
 ];
 
 /**
