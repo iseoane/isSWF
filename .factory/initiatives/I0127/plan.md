@@ -15,6 +15,7 @@ Integration: initiative-branch
 - 2026-12-23: Performance audit. The operator wrote "Haz también una auditoría independiente para ver como podemos optimizar en tiempos, consumo de memoria y consumo de cpu". It is a second independent read-only audit, separate from the full one and at the same point: on the closing head, with no other work running that would distort a measurement. It covers wall-clock time, memory and CPU of what an operator of any project waits for (the hooks and guards of each call, dispatch, and the plan, review, verify and integrate commands) and of the development of isSWF (test tiers, CI and temporary files). Each proposal has a measurement, its expected gain and its risk. The proposals are reported to the operator, who decides which ones to do. They do not hold the close.
 - 2026-12-23: Parallel jobs. The operator wrote "Recuerda que si quieres paralelizar puedes la máquina deberis estar solo con esto y puedes cerrar edge si quieres". J006 and J007 need nothing from J005 or J009, so they now depend on J004 and run beside J005, each in its own worktree, with at most three agents and one job tier at a time. They are integrated one by one. J009 still needs J005, and J008 waits for all of them because it divides a page they edit. J007 is now M: the recorded run directory has readers in both panes.
 - 2026-12-23: Temporary folders and private reports. The coordinator asked whether to turn on private vulnerability reporting on GitHub, and whether to delete about 2,900 `isswf-*` folders of `/tmp` and correct the tests that leave them. The operator answered "1 ok 2 ok, esto son carpetas que generas tu?? Quizás deberíamos hacer algo para no dejar basura...". Private reporting is on. The coordinator deleted 2,989 folders older than one hour, all of them fixtures of this repository's tests, and added J010, which corrects the tests and makes the full check fail when a test leaves something behind.
+- 2026-12-23: Corrections of the full audit. The coordinator reported the findings of J011 ([A001](jobs/J011/A001.md)) and recommended three correction jobs: integration and verification with the blocking finding, guards, and guides in both languages. It asked "¿Apruebas los tres trabajos, incluidos los cambios en guardas y en el código de integración?". The operator answered "Apruebo!!". This adds and starts J013, J014 and J015. It covers the refusal of a job whose last review says `fail` (B-F5). The minor code findings A-F5, A-F6, B-F9, B-F10 and B-F11 are not corrected. The operator also agreed to run the performance audit after the corrections ("Mejor dejamos la auditoría de performance para cuando esté ok"), so J012 now depends on them. J013 and J014 change different files and run at the same time, each in its own worktree; J015 follows, because its guides describe the result.
 
 ## J001
 
@@ -224,13 +225,13 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: awaiting-human
+- Status: completed
 - Size: M, one read-only audit in three areas and the reproduction of its findings
 - Objective: The operator has an independent assessment of the whole of isSWF at the closing head
 - Depends on: J008
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
-- Blocker: The operator decides which findings of [A001](jobs/J011/A001.md) are corrected in this initiative: the blocking one alone, or also the important ones.
-- Next step: Add the correction jobs that the operator approves.
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -239,14 +240,14 @@ Integration: initiative-branch
 
 ### Evidence
 
-- [A001](jobs/J011/A001.md): three independent reports, the verdicts on the external findings and the reproduction of each finding. One finding is blocking (B-F1).
+- [A001](jobs/J011/A001.md): three independent reports, the verdicts on the external findings and the reproduction of each finding. One finding is blocking (B-F1); J013 corrects it before the close.
 
 ## J012
 
 - Status: pending
 - Size: S, one measurement session and one report
 - Objective: The operator can choose, from measured proposals, how isSWF uses less time, memory and CPU
-- Depends on: J011
+- Depends on: J011, J013, J014, J015
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
 - Next step: Write the brief.
@@ -255,6 +256,67 @@ Integration: initiative-branch
 
 - The measurements run with no other work on the machine and cover what an operator of any project waits for and what a developer of isSWF waits for.
 - Each proposal has its measurement, expected gain, risk and size. The operator decides which ones to do, and they do not hold the close.
+
+### Evidence
+
+- None.
+
+## J013
+
+- Status: in-progress
+- Size: M, six corrections in the integration, flow, CI state and verify tools
+- Objective: A job closes only when its own work was merged with its records, and no command reports as passed what did not run or did not pass
+- Depends on: J011
+- Brief: [brief-r1.md](jobs/J013/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the worker.
+
+### Acceptance
+
+- A job branch without commits of its own is never merged or closed, and an interrupted close of a merged job still resumes. Finding B-F1, blocking.
+- `close` and `integrate` give the same answer about a flagged check, and both refuse a job whose last review says `fail`. Findings B-F2 and B-F5.
+- Two different CI runs of one check both count. A verification row that can never run is refused, and no stamp is written when the commit moves during the run. Findings B-F3, B-F4 and B-F8.
+
+### Evidence
+
+- None.
+
+## J014
+
+- Status: in-progress
+- Size: M, eight corrections in the guard cores, the largest in the shared tokenizer
+- Objective: The guards judge each command as the shell reads it, in a project of any default branch and package manager
+- Depends on: J011
+- Brief: [brief-r1.md](jobs/J014/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the worker.
+
+### Acceptance
+
+- A comment, an escaped quote, a here-string or a shift does not hide the next command. The usual install commands of each named package manager are refused. A push with a branch and `--tags` is judged. Findings A-F1, A-F4 and A-F7.
+- The base branch of a project on `master` is protected without configuration when Git knows the remote's default branch. Finding C-F1.
+- A user's Git configuration does not hide a weakened test, and a sensitive file in the root is recognized. The two remaining home-path cases are refused. Findings A-F2, A-F3, B-F6 and B-F7.
+- The guards stay silent in a project without isSWF.
+
+### Evidence
+
+- None.
+
+## J015
+
+- Status: pending
+- Size: M, corrections of text in the first-use path and the guides, in two languages
+- Objective: A new user of any project learns what isSWF needs and decides before the first initiative, and no guide contradicts another
+- Depends on: J013, J014
+- Brief: [brief-r1.md](jobs/J015/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief.
+
+### Acceptance
+
+- The first-use path says that the default flow needs a remote, CI and the records-only grant, and how to set the base branch; setup sets it when the default branch is not `main`. Findings C-F1, C-F3 and C-F4.
+- The guides agree on who decides the merge into the base, the coordinator skill shows a command that the default flow accepts, and `docs/source-activation.md` describes the real package. Findings C-F2, C-F5 and C-F6.
+- The minor text findings of A001 are corrected, except in files that the operator reserves. Both languages match.
 
 ### Evidence
 
