@@ -71,15 +71,22 @@ const fromHome = (rest) => (rest === '' ? '~' : `~/${rest}`);
  * with `<name>` for the name. It does not depend on this machine.
  */
 export function findHomePaths(line) {
-  return PATTERNS.flatMap((pattern) => [...line.matchAll(pattern)])
-    .filter(({ index, groups }) => !NOT_A_PERSON.has(groups.name.toLowerCase()) && !insideWebAddress(line, index))
-    .map(({ 0: path, index, groups }) => ({
-      index,
-      path,
-      portable: fromHome(slashed(groups.rest).replace(/^\//u, '')),
-      anonymous: `${path.slice(0, path.length - groups.rest.length - groups.name.length)}<name>${groups.rest}`,
-    }))
-    .sort((a, b) => a.index - b.index);
+  return (
+    PATTERNS.flatMap((pattern) => [...line.matchAll(pattern)])
+      .filter(({ index, groups }) => !NOT_A_PERSON.has(groups.name.toLowerCase()) && !insideWebAddress(line, index))
+      .map(({ 0: path, index, groups }) => ({
+        index,
+        path,
+        portable: fromHome(slashed(groups.rest).replace(/^\//u, '')),
+        anonymous: `${path.slice(0, path.length - groups.rest.length - groups.name.length)}<name>${groups.rest}`,
+      }))
+      .sort((a, b) => a.index - b.index)
+      // `C:/Users/<name>` also holds `/Users/<name>`; only the whole path counts.
+      .filter(
+        ({ index }, position, hits) =>
+          position === 0 || index >= hits[position - 1].index + hits[position - 1].path.length,
+      )
+  );
 }
 
 /**
