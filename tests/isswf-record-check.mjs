@@ -2945,4 +2945,20 @@ assert.deepEqual(
     assert.deepEqual(homeViolations('A001.md', `- Note: ${near}`), [], `${near} is not refused`);
 }
 
+// The writers and readers convert with the same module; the injected paths show the Windows and macOS forms on any host.
+{
+  const { portablePath, resolveRecordedPath } = await import(
+    pathToFileURL(join(source, 'tools/isswf-home-path-core.mjs'))
+  );
+  for (const [home, project, path, written, resolved] of [
+    ['C:\\Users\\Jane Doe', 'D:\\p', 'C:\\Users\\Jane Doe\\runs\\r1', '~/runs/r1', 'C:\\Users\\Jane Doe\\runs\\r1'],
+    ['C:\\Users\\Jane', 'D:\\p', 'c:/users/jane/runs/r1', '~/runs/r1', 'C:\\Users\\Jane\\runs\\r1'],
+    ['C:\\Users\\Jane', 'C:\\Users\\Jane\\p', 'C:\\Users\\Jane\\p\\run', 'run', 'C:\\Users\\Jane\\p\\run'],
+    ['/Users/alice', '/Users/alice/p', '/Users/alice/runs/r1', '~/runs/r1', '/Users/alice/runs/r1'],
+  ]) {
+    assert.equal(portablePath(path, { home, project }), written, path);
+    assert.equal(resolveRecordedPath(written, { home, project }), resolved, written);
+  }
+}
+
 console.log('record check tests passed');
