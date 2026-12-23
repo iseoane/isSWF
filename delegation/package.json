@@ -8,5 +8,10 @@
     "@agentclientprotocol/codex-acp": "2.16.1",
     "acpx": "0.27.1",
     "pi-acp": "0.0.36"
+  },
+  "overrides": {
+    "pi-acp": {
+      "zod": "4.6.7"
+    }
   }
 }
