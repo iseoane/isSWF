@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
+import { cloneRepository, gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-identities-')));
@@ -77,10 +77,8 @@ try {
 
   const outsiderAuthor = branch('outsider-author', 'Outsider author', { author: outsider });
   expectRefused(outsiderAuthor.range, /outsider@example\.com/u);
-  expectRefused(
-    branch('outsider-committer', 'Outsider committer', { committer: outsider }).range,
-    /outsider@example\.com/u,
-  );
+  const outsiderCommitter = branch('outsider-committer', 'Outsider committer', { committer: outsider });
+  expectRefused(outsiderCommitter.range, /outsider@example\.com/u);
   expectRefused(
     branch('outsider-trailer', 'Trailer\n\nCo-Authored-By: Outsider <outsider@example.com>').range,
     /outsider@example\.com/u,
@@ -198,6 +196,57 @@ try {
   const refusedLogin = check('--login', 'someone-else');
   assert.equal(refusedLogin.status, 1, 'an unknown login is refused');
   assert.match(refusedLogin.stderr, /someone-else/u);
+
+  // The workflow's own step runs here on a clone, as for a push, so the range it chooses is the one tested.
+  const workflows = join(source, '.github/workflows');
+  const identities = (await readFile(join(workflows, 'identities.yml'), 'utf8')).replaceAll('\r\n', '\n');
+  assert.doesNotMatch(identities, /^\s*paths(?:-ignore)?:/mu, 'a push that only changes records is checked too');
+  // Two jobs with the name of a required check would leave the ruleset reading either one.
+  const guardJobs = [];
+  for (const name of await readdir(workflows))
+    if (/^ {4}name: Identity guard\r?$/mu.test(await readFile(join(workflows, name), 'utf8'))) guardJobs.push(name);
+  assert.deepEqual(guardJobs, ['identities.yml']);
+  if (process.platform !== 'win32') {
+    const step = identities
+      .split(/^ {8}run: \|\n/mu)[1]
+      .replaceAll('${{ github.event.repository.default_branch }}', 'main');
+    const replaced = branch('replaced', 'Replaced by a force push').sha;
+    git('checkout', '-q', '-B', 'on-a-release', outsiderAuthor.sha);
+    git('tag', 'release', outsiderAuthor.sha);
+    const onRelease = commit('After a release');
+    git('branch', '-q', '-D', 'replaced');
+    const clone = join(root, 'clone');
+    // `--no-local` leaves out the commits that no branch holds, as a checkout from GitHub does.
+    cloneRepository(repository, clone, ['--no-local'], { env });
+    await mkdir(join(clone, 'tools'));
+    await mkdir(join(clone, '.factory'));
+    for (const name of ['tools/check-identities.mjs', 'tools/project-state.mjs', '.factory/allowed-identities.json'])
+      await cp(join(source, name), join(clone, name));
+    const pushed = (before, after) => {
+      const result = run('bash', ['-c', step], {
+        cwd: clone,
+        env: { ...env, EVENT_NAME: 'push', BEFORE_SHA: before, AFTER_SHA: after },
+      });
+      return { status: result.status, output: result.stdout + result.stderr };
+    };
+    const ordinary = pushed(base, outsiderAuthor.sha);
+    assert.equal(ordinary.status, 1, ordinary.output);
+    assert.match(ordinary.output, /outsider@example\.com/u);
+    const held = run('git', ['cat-file', '-e', `${replaced}^{commit}`], { cwd: clone, env });
+    assert.notEqual(held.status, 0, 'the clone must not hold the replaced commit');
+    const forced = pushed(replaced, outsiderAuthor.sha);
+    assert.equal(forced.status, 1, forced.output);
+    assert.match(forced.output, /outsider@example\.com/u);
+    assert.doesNotMatch(forced.output, /::warning::/u, 'the remote still serves the replaced commit');
+    const gone = 'e'.repeat(40);
+    const unserved = pushed(gone, outsiderCommitter.sha);
+    assert.equal(unserved.status, 1, unserved.output);
+    assert.match(unserved.output, /::warning::The previous commit e{40} is gone/u);
+    assert.match(unserved.output, /outsider@example\.com/u);
+    const released = pushed(gone, onRelease);
+    assert.equal(released.status, 0, `the commits a tag holds are not checked again:\n${released.output}`);
+    git('tag', '-d', 'release');
+  }
 
   // Hook files stay out of the release package.
   const { packagedFileSet } = await import(pathToFileURL(join(source, 'tools/factory-package.mjs')).href);
