@@ -1,4 +1,4 @@
-// Mechanical merge-risk floors: the minimum grades a review may record, computed from paths and recorded facts alone. No Node imports.
+// Mechanical merge-risk floors: the minimum grades a review may record, computed from the change set and recorded facts alone. No Node imports.
 // The floor line below is one line of a review record's `## Merge risk` section; `isswf-review-prepare` writes it and the record check reads it.
 
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';

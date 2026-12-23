@@ -18,7 +18,7 @@ export const integrationTarget = (planText, initiative, remote) =>
  * `[{ path, deleted, added, removed }]` of the diff from the merge base of `head` and `into` to `head`; only a test's content is read, one
  * file at a time. `git(args)` returns the command's stdout.
  */
-export function jobChanges({ git, head, into }) {
+function jobChanges({ git, head, into }) {
   const from = git(['merge-base', head, into]).trim();
   return parseRawDiff(git(['diff', '--raw', '-z', '--no-renames', '--ignore-submodules=none', from, head])).map(
     ({ path, dstMode }) => {
@@ -54,7 +54,7 @@ const CANDIDATE_FIX = 'correct it in the job';
  * The paths the project declares, read at `base`, the commit the change is measured from, so a job cannot change the rules that judge it.
  * With `candidate`, a change that touches the file also has its version there parsed, so a malformed one is refused before it reaches the base.
  */
-export function projectGuards({ git, stateDir, base, candidate, changes = [] }) {
+function projectGuards({ git, stateDir, base, candidate, changes = [] }) {
   const guards = guardsAt({ git, stateDir, at: base, fix: BASE_FIX });
   const file = `${stateDir}/${PROJECT_GUARDS_FILE}`;
   if (candidate !== undefined && changes.some(({ path, deleted }) => path === file && !deleted))

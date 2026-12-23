@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
-const { gateTamperFlags, isTestPath, patchLines, unnamedFlags } = await import(
+const { gateTamperFlags, isTestPath, parseProjectGuards, patchLines, unnamedFlags } = await import(
   pathToFileURL(join(source, 'tools', 'isswf-gate-tamper-core.mjs'))
 );
 
@@ -299,5 +299,49 @@ assert.deepEqual(
   'a record without an aggregate verdict names nothing',
 );
 assert.deepEqual(unnamedFlags([], []), []);
+
+// The project's declaration only adds paths: a path already flagged stays flagged, each flag once, under either spelling and any case.
+const guards = parseProjectGuards(
+  '\uFEFF{"schemaVersion":1,"ciPaths":["Pipelines\\\\**",".github/**"],"qualityPaths":["tooling/**","config/lint.toml"]}',
+);
+assert.deepEqual(
+  gateTamperFlags(
+    ['pipelines\\a.yml', '.github/workflows/q.yml', 'tooling/quality/a.json', 'config/LINT.toml', 'src/a.mjs'].map(
+      (path) => change(path),
+    ),
+    guards,
+  ).map(({ flag, path }) => `${flag} ${path}`),
+  [
+    'workflow pipelines/a.yml',
+    'workflow .github/workflows/q.yml',
+    'quality tooling/quality/a.json',
+    'quality config/LINT.toml',
+  ],
+);
+// The declaration itself is a quality file in either state directory, whatever it says.
+for (const path of ['.factory/project-guards.json', '.isswf\\Project-Guards.json'])
+  assert.deepEqual(flagsOf(change(path, { deleted: true })), [`quality ${path.replaceAll('\\', '/')}`], path);
+const empty = { ciPaths: [], qualityPaths: [] };
+assert.deepEqual(parseProjectGuards(undefined), empty);
+assert.deepEqual(parseProjectGuards('{"schemaVersion":1}'), empty);
+for (const [source, reason] of [
+  ['', /not valid JSON/u],
+  ['{', /not valid JSON/u],
+  ['null', /schemaVersion/u],
+  ['[]', /schemaVersion/u],
+  ['{"schemaVersion":2}', /schemaVersion/u],
+  ['{"schemaVersion":"1"}', /schemaVersion/u],
+  ['{"schemaVersion":1,"ciPath":["a"]}', /unknown key "ciPath"/u],
+  ['{"schemaVersion":1,"__proto__":{}}', /unknown key "__proto__"/u],
+  ['{"schemaVersion":1,"ciPaths":"a/**"}', /"ciPaths" must be/u],
+  ['{"schemaVersion":1,"ciPaths":null}', /"ciPaths" must be/u],
+  ['{"schemaVersion":1,"qualityPaths":[" "]}', /"qualityPaths" must be/u],
+  ['{"schemaVersion":1,"qualityPaths":[1]}', /"qualityPaths" must be/u],
+])
+  assert.throws(
+    () => parseProjectGuards(source),
+    (error) => error.code === 'project-guards-invalid' && reason.test(error.detail),
+    source,
+  );
 
 console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
