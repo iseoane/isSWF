@@ -1395,6 +1395,52 @@ test('the Claude hook refuses direct Agent dispatches to isSWF roles and its she
   expect(allowed.deny).toBeUndefined();
 });
 
+// A Python project whose base declares its locked install; `git` answers just enough for the command guard to read it.
+function declaringHost(on: any) {
+  const sha = 'd'.repeat(40);
+  on('session.cwd', () => ({ value: '/p' }));
+  on('state.get', () => ({ value: { value: undefined, version: 1 } }));
+  on('state.set', () => ({ value: { isSet: true, version: 1 } }));
+  on('env.get', () => ({ value: undefined }));
+  on('fs.read', () => ({ deny: 'ENOENT' }));
+  on('process.run', (_: unknown, e: { argv: string[]; cwd?: string; options?: { cwd?: string } }) => {
+    const command = e.argv.filter((word) => word !== '--no-optional-locks' && word !== '--no-replace-objects').slice(1);
+    const cwd = e.cwd ?? e.options?.cwd ?? '/p';
+    const answers: Record<string, string> = {
+      'rev-parse --show-toplevel': '/p\n',
+      'ls-files --cached --others -- .isswf .factory': '.isswf/project-guards.json\n',
+      'rev-parse --verify --quiet refs/remotes/origin/main^{commit}': `${sha}\n`,
+      'rev-parse --show-toplevel --show-prefix --git-common-dir': cwd.endsWith('/sub')
+        ? '/p\nsub/\n/p/.git\n'
+        : '/p\n\n.git\n',
+    };
+    let stdout = answers[command.join(' ')];
+    if (command[0] === 'ls-tree') stdout = `100644 blob ${sha}\t.isswf/project-guards.json\0`;
+    if (command[0] === 'cat-file')
+      stdout = JSON.stringify({ schemaVersion: 1, lockedInstalls: ['poetry install --no-root --sync'] });
+    return {
+      value: {
+        exitCode: stdout === undefined ? 1 : 0,
+        stdout: stdout ?? '',
+        stderr: '',
+        isStdoutTruncated: false,
+        isStderrTruncated: false,
+      },
+    };
+  });
+  on('tool.call', () => ({ result: {} }));
+}
+
+test('the Claude hook allows the declared locked install at the root and nothing else', async ($, on) => {
+  declaringHost(on);
+  const run = (command: string) => $.tool.call({ tool: 'Bash', command });
+  expect((await run('poetry install --no-root --sync')).deny).toBeUndefined();
+  expect((await run('poetry install --no-root --sync --with dev')).deny).toMatch(
+    /package-acquisition[\s\S]*`poetry install --no-root --sync`/u,
+  );
+  expect((await run('cd sub && poetry install --no-root --sync')).deny).toMatch(/package-acquisition/u);
+});
+
 test('direct dispatches are refused and the refusal source remembers nothing', async ($, on) => {
   dispatchHost(on);
   const host = noteHost(on);

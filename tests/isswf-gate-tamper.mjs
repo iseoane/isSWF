@@ -321,9 +321,18 @@ assert.deepEqual(
 // The declaration itself is a quality file in either state directory, whatever it says.
 for (const path of ['.factory/project-guards.json', '.isswf\\Project-Guards.json'])
   assert.deepEqual(flagsOf(change(path, { deleted: true })), [`quality ${path.replaceAll('\\', '/')}`], path);
-const empty = { ciPaths: [], qualityPaths: [] };
+const empty = { ciPaths: [], qualityPaths: [], lockedInstalls: [] };
 assert.deepEqual(parseProjectGuards(undefined), empty);
 assert.deepEqual(parseProjectGuards('{"schemaVersion":1}'), empty);
+// A declaration of locked installs is part of the same file: the merge gates read the paths next to it and refuse a command they cannot run.
+const locked = parseProjectGuards(
+  '{"schemaVersion":1,"ciPaths":["pipelines/**"],"lockedInstalls":["poetry install --no-root --sync","./gradlew dependencies"]}',
+);
+assert.deepEqual(locked.lockedInstalls, ['poetry install --no-root --sync', './gradlew dependencies']);
+assert.deepEqual(
+  gateTamperFlags([change('pipelines/a.yml')], locked).map(({ flag, path }) => `${flag} ${path}`),
+  ['workflow pipelines/a.yml'],
+);
 for (const [source, reason] of [
   ['', /not valid JSON/u],
   ['{', /not valid JSON/u],
@@ -337,6 +346,35 @@ for (const [source, reason] of [
   ['{"schemaVersion":1,"ciPaths":null}', /"ciPaths" must be/u],
   ['{"schemaVersion":1,"qualityPaths":[" "]}', /"qualityPaths" must be/u],
   ['{"schemaVersion":1,"qualityPaths":[1]}', /"qualityPaths" must be/u],
+  ['{"schemaVersion":1,"lockedInstalls":"uv sync"}', /"lockedInstalls" must be/u],
+  ['{"schemaVersion":1,"lockedInstalls":[1]}', /"lockedInstalls" must be/u],
+  ...[
+    '',
+    'uv  sync',
+    'uv sync\n',
+    "uv sync 'a'",
+    'uv sync; x',
+    'uv sync | x',
+    'uv sync $A',
+    'uv sync `x`',
+    'uv sync *',
+    'uv sync a\\b',
+    'uv sync %A%',
+    'uv sync ~/a',
+  ].map((command) => [JSON.stringify({ schemaVersion: 1, lockedInstalls: [command] }), /plain words/u]),
+  ['{"schemaVersion":1,"lockedInstalls":["A=1 uv sync"]}', /environment assignment/u],
+  ...[
+    'sudo uv sync',
+    'env uv sync',
+    'command uv sync',
+    'exec uv sync',
+    'nohup uv sync',
+    'nice uv sync',
+    'xargs uv sync',
+    'timeout 5 uv sync',
+    'cmd /c uv sync',
+    'time uv sync',
+  ].map((command) => [JSON.stringify({ schemaVersion: 1, lockedInstalls: [command] }), /wrapper prefix/u]),
 ])
   assert.throws(
     () => parseProjectGuards(source),

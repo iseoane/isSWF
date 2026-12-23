@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, resolve, win32 } from 'node:path';
 import { initRepository } from './support/git-fixture.mjs';
@@ -467,6 +467,90 @@ const WIN_BASE = 'a'.repeat(40);
     fake.calls.find((call) => call.argv[3] === 'worktree').cwd,
     /repo$/u,
     'the worktree add ran before the install failed',
+  );
+}
+
+// A project's declared installs, read from its base branch: prepare runs them at the new worktree's root and reports each one.
+{
+  const declaring = join(root, 'declaring');
+  await mkdir(declaring);
+  initRepository(declaring, ['-b', 'main']);
+  const inDeclaring = (...args) => {
+    const result = spawnSync('git', ['-C', declaring, ...args], { encoding: 'utf8', timeout: 15000 });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  inDeclaring('config', 'user.email', 't@example.invalid');
+  inDeclaring('config', 'user.name', 'T');
+  await mkdir(join(declaring, '.isswf'));
+  const commitDeclaration = async (text) => {
+    await writeFile(join(declaring, '.isswf', 'project-guards.json'), text);
+    inDeclaring('add', '-A');
+    inDeclaring('commit', '-qm', 'declaration');
+  };
+  const declaration = (lockedInstalls) => JSON.stringify({ schemaVersion: 1, lockedInstalls });
+  await writeFile(
+    join(declaring, 'install.mjs'),
+    "import { writeFileSync } from 'node:fs';\nwriteFileSync('installed.txt', 'yes');\n",
+  );
+  await writeFile(join(declaring, 'fail.mjs'), "console.error('lock is stale');\nprocess.exit(3);\n");
+  await commitDeclaration(declaration(['node install.mjs']));
+  const prepare = (branch) =>
+    cliResult(
+      'prepare',
+      '--project',
+      declaring,
+      '--branch',
+      branch,
+      '--path',
+      join(worktreeRoot, branch),
+      '--base',
+      inDeclaring('rev-parse', 'HEAD'),
+    );
+  const ran = prepare('declared-one');
+  assert.equal(ran.status, 0, JSON.stringify(ran.out));
+  assert.deepEqual(ran.out.installs.slice(2), [{ command: 'node install.mjs', status: 'installed' }]);
+  assert.equal(await readFile(join(worktreeRoot, 'declared-one', 'installed.txt'), 'utf8'), 'yes');
+
+  await commitDeclaration(declaration(['node fail.mjs', 'node install.mjs']));
+  const failed = prepare('declared-fail');
+  assert.equal(failed.status, 1);
+  assert.equal(failed.out.code, 'install-failed');
+  assert.equal(failed.out.step, 'node fail.mjs');
+  assert.match(failed.out.message, /lock is stale/u);
+
+  await commitDeclaration('{');
+  const broken = prepare('declared-broken');
+  assert.equal(broken.out.code, 'project-guards-invalid', JSON.stringify(broken.out));
+  assert.match(broken.out.message, /not valid JSON/u);
+  assert.equal(inDeclaring('branch', '--list', 'declared-broken'), '', 'a malformed declaration creates no branch');
+  assert.doesNotMatch(inDeclaring('worktree', 'list', '--porcelain'), /declared-broken/u);
+}
+
+// Windows: a declared command runs through cmd, so a `.cmd` shim is found, with a path to a script in its own separators.
+{
+  const declared = ['pip install -r requirements.txt', './gradlew dependencies'];
+  const fake = fakeRun((argv) => {
+    if (argv[6] === 'refs/heads/worker-one') return { status: 1, stdout: '', stderr: '' };
+    if (argv.includes('ls-tree')) return revParse(`100644 blob ${'c'.repeat(40)}\t.isswf/project-guards.json\0`);
+    if (argv.includes('cat-file')) return revParse(JSON.stringify({ schemaVersion: 1, lockedInstalls: declared }));
+    if (argv[3] === 'rev-parse') return revParse(`${WIN_BASE}\n`);
+    return undefined;
+  });
+  const result = await prepareWorktree(
+    { project: 'C:\\repo', branch: 'worker-one', path: 'C:\\repo-worktrees\\worker-one', base: WIN_BASE },
+    { path: win32, npmCommand: ['npm'], exists: existsFake({}), run: fake.run },
+  );
+  assert.deepEqual(
+    result.installs.slice(2),
+    declared.map((command) => ({ command, status: 'installed' })),
+  );
+  assert.deepEqual(
+    fake.calls.filter((call) => call.argv[0] === 'cmd.exe').map((call) => [...call.argv, call.cwd]),
+    [
+      ['cmd.exe', '/d', '/s', '/c', 'pip', 'install', '-r', 'requirements.txt', 'C:\\repo-worktrees\\worker-one'],
+      ['cmd.exe', '/d', '/s', '/c', '.\\gradlew', 'dependencies', 'C:\\repo-worktrees\\worker-one'],
+    ],
   );
 }
 

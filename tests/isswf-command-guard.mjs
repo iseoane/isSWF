@@ -231,6 +231,154 @@ for (const command of [
     assert.ok(verdict.deny.includes(part), part);
 }
 
+// Declared locked installs: a Python project declares its own in `project-guards.json` on the base branch, read here through the shell-call
+// decision every host but the Claude plugin runs, on a real Git fixture.
+{
+  const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-locked-')));
+  try {
+    const project = join(root, 'py');
+    const linked = join(root, 'wt');
+    const other = join(root, 'other');
+    const plain = join(root, 'plain');
+    const git = (dir, ...args) =>
+      execFileSync('git', ['-C', dir, ...gitFixtureArgs(args)], { encoding: 'utf8', stdio: 'pipe' }).trim();
+    const poetry = 'poetry install --no-root --sync';
+    const pip = 'pip install -r requirements.txt';
+    const declaration = (lockedInstalls) => JSON.stringify({ schemaVersion: 1, lockedInstalls });
+    const writeGuards = (dir, text) => writeFile(join(dir, '.isswf', 'project-guards.json'), text);
+    const commit = async (dir, message) => {
+      git(dir, 'add', '-A');
+      git(dir, 'commit', '-qm', message);
+    };
+    for (const dir of [project, other, plain]) {
+      await mkdir(dir);
+      await initRepository(dir, ['-b', 'main']);
+      git(dir, 'config', 'user.email', 't@example.invalid');
+      git(dir, 'config', 'user.name', 'T');
+      await writeFile(join(dir, 'pyproject.toml'), '[project]\n');
+      if (dir !== plain) {
+        await mkdir(join(dir, '.isswf'));
+        await writeGuards(dir, declaration([poetry, pip]));
+      }
+      await mkdir(join(dir, 'sub'));
+      await writeFile(join(dir, 'sub', 'keep'), '');
+      await commit(dir, 'base');
+    }
+    git(project, 'worktree', 'add', '-q', '-b', 'job', linked);
+    const store = { read: async () => ({}), set: async () => {} };
+    const denyOf = async (command, cwd = project) => (await shellCallDecision({ command, cwd, store })).deny;
+    const allowedAt = async (command, cwd) =>
+      assert.equal(await denyOf(command, cwd), undefined, `should allow: ${command}`);
+    const refusedAt = async (command, cwd) =>
+      assert.match((await denyOf(command, cwd)) ?? '', /package-acquisition/u, `should refuse: ${command}`);
+
+    for (const cwd of [project, linked]) {
+      await allowedAt(poetry, cwd);
+      await allowedAt(pip, cwd);
+    }
+    await allowedAt(`cd ${linked} && ${poetry}`);
+    await allowedAt(`${poetry} > install.log 2>&1`);
+    await allowedAt(`${poetry} && git status; ${pip} 2>/dev/null | tail -5`);
+    await allowedAt(`(cd ${linked} && ${pip})`);
+
+    // A rewriting of the declared command runs something else, so none is allowed.
+    for (const command of [
+      `${poetry} --with dev`,
+      'poetry install --no-root',
+      `${pip} left-pad`,
+      `FOO=1 ${poetry}`,
+      `env FOO=1 ${poetry}`,
+      `sudo ${poetry}`,
+      `timeout 600 ${poetry}`,
+      `echo left-pad | xargs ${pip}`,
+      `${pip} $(echo left-pad)`,
+      `${pip} (Get-Content more.txt)`,
+      `${pip} {left-pad,right-pad}`,
+      `${pip} >(tee out) left-pad`,
+      `${pip} > out left-pad`,
+      `${pip} < more.txt`,
+      `FOO=$(echo 1) ${pip}`,
+      `$(echo sudo) ${pip}`,
+      `${pip} && pip install left-pad`,
+      `pip install left-pad; ${poetry}`,
+      `cd sub && ${poetry}`,
+      `cd ${other} && ${poetry}`,
+      `cd ${linked}/sub && ${poetry}`,
+      `cd "$SOMEWHERE" && ${poetry}`,
+      `pushd sub && popd && ${poetry}`,
+    ])
+      await refusedAt(command);
+    await refusedAt(poetry, join(project, 'sub'));
+    await refusedAt(poetry, join(linked, 'sub'));
+
+    // Neither the working tree nor a job branch declares an install: only the base does.
+    for (const dir of [project, linked]) await writeGuards(dir, declaration([poetry, pip, 'pip install evil']));
+    await refusedAt('pip install evil', project);
+    await refusedAt('pip install evil', linked);
+    await commit(linked, 'job adds an install');
+    await refusedAt('pip install evil', linked);
+    git(project, 'checkout', '-q', '--', '.');
+
+    // The remote-tracking ref of the base branch wins over the local branch, and `isswf.baseBranch` names the branch.
+    git(project, 'update-ref', 'refs/remotes/origin/main', git(linked, 'rev-parse', 'HEAD'));
+    await allowedAt('pip install evil');
+    git(project, 'update-ref', '-d', 'refs/remotes/origin/main');
+    git(project, 'config', 'isswf.baseBranch', 'job');
+    await allowedAt('pip install evil');
+    git(project, 'config', 'isswf.baseBranch', 'missing');
+    await refusedAt(poetry);
+    assert.match(await denyOf(poetry), /refs\/heads\/missing/u, 'a base branch with no ref is named');
+    git(project, 'config', '--unset', 'isswf.baseBranch');
+
+    // The refusal names what the project declares and nothing of this repository.
+    const refusal = await denyOf('npm install left-pad');
+    for (const part of [poetry, pip]) assert.ok(refusal.includes(`\`${part}\``), part);
+    assert.doesNotMatch(refusal, /tooling\/|oxlint|knip/iu);
+
+    // Each malformed shape allows nothing and says why, and isSWF's own installs still pass.
+    for (const [text, reason] of [
+      ['{', /not valid JSON/u],
+      [declaration('poetry install'), /"lockedInstalls" must be/u],
+      [declaration([poetry, 'pip install a && b']), /plain words/u],
+      [declaration([poetry, 'pip install "a"']), /plain words/u],
+      [declaration([poetry, 'pip install $PKG']), /plain words/u],
+      [declaration([poetry, 'pip install a > log']), /plain words/u],
+      [declaration([poetry, 'FOO=1 pip install a']), /environment assignment/u],
+      [declaration([poetry, 'sudo pip install a']), /wrapper prefix/u],
+    ]) {
+      await writeGuards(project, text);
+      await commit(project, 'broken');
+      const deny = (await denyOf(poetry)) ?? '';
+      assert.match(deny, /package-acquisition/u, text);
+      assert.match(deny, reason, text);
+      await allowedAt('npm ci --prefix tooling/quality --ignore-scripts');
+    }
+
+    // Without a declaration the refusal says how to declare one; the tooling installs are named only when the base locks them.
+    await rm(join(project, '.isswf', 'project-guards.json'));
+    await writeFile(join(project, '.isswf', 'keep'), '');
+    await commit(project, 'no declaration');
+    const none = await denyOf('npm install left-pad');
+    assert.match(none, /"lockedInstalls"[\s\S]*project-guards\.json[\s\S]*`main`/u);
+    assert.doesNotMatch(none, /tooling\/|oxlint|knip/iu);
+    for (const name of ['quality', 'host-tests']) {
+      await mkdir(join(project, 'tooling', name), { recursive: true });
+      await writeFile(join(project, 'tooling', name, 'package-lock.json'), '{}\n');
+    }
+    await commit(project, 'locked tooling');
+    const locked = await denyOf('npm install left-pad');
+    for (const name of ['quality', 'host-tests'])
+      assert.ok(locked.includes(`\`npm ci --prefix tooling/${name} --ignore-scripts\``), name);
+
+    // A repository without isSWF gets no refusal.
+    for (const command of [poetry, 'pipx run x', 'cargo install x', 'npm update', 'gem install x'])
+      await allowedAt(command, plain);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}
+
 // Package acquisition.
 for (const command of [
   'npx --version',
@@ -417,6 +565,52 @@ for (const command of [
 ])
   allowed(command);
 
+for (const command of [
+  'npm update',
+  'npm up',
+  'npm upgrade',
+  'npm udpate left-pad',
+  'npm create vite',
+  'npm init vite',
+  'npm init -y @scope/template',
+  'cargo install ripgrep',
+  'cargo +nightly install ripgrep',
+  'go install example.com/tool@latest',
+  'go get example.com/module',
+  'pipx install black',
+  'pipx run black',
+  'poetry add requests',
+  'poetry install',
+  'poetry -C app install',
+  'uv add requests',
+  'uv sync',
+  'uv --directory app sync',
+  'bundle install',
+  'bundle',
+  'gem install rails',
+  'composer install',
+  'composer.bat install',
+  'dotnet add package Newtonsoft.Json',
+  'dotnet add src/App.csproj package Newtonsoft.Json',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'npm init -y',
+  'npm init',
+  'cargo build',
+  'go build ./...',
+  'go test ./...',
+  'poetry run pytest',
+  'uv run pytest',
+  'bundle exec rspec',
+  'bundle --version',
+  'gem list',
+  'composer dump-autoload',
+  'dotnet build',
+  'dotnet add reference ../Lib/Lib.csproj',
+])
+  allowed(command);
+
 // Delegation routes: raw acpx and the retired Pi launcher are refused with a reason that points at isswf dispatch; isswf dispatch itself is allowed.
 for (const command of [
   'acpx --format json pi exec "hi"',
@@ -456,15 +650,13 @@ for (const command of [
   const verdict = guardCommand('npx --version');
   for (const part of [
     'package-acquisition',
-    'tooling/quality/node_modules/oxlint/bin/oxlint',
-    'tooling/quality/node_modules/knip/bin/knip.js',
-    'npm ci --prefix tooling/quality --ignore-scripts',
-    'npm ci --prefix tooling/host-tests --ignore-scripts',
     'npm ci --prefix <pinned prefix> --ignore-scripts',
     '/isswf/acpx',
     'not a retry signal',
   ])
     assert.ok(verdict.deny?.includes(part), part);
+  // Without a project the refusal names nothing of this repository.
+  assert.doesNotMatch(verdict.deny, /tooling\/|oxlint|knip/iu);
 }
 
 // Pi: the `tool_call` handler blocks `bash` and `powershell` with the refusal text and leaves every other call alone.
