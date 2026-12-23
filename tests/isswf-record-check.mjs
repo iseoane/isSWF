@@ -2889,4 +2889,60 @@ assert.deepEqual(
   assert.equal(pairCodes('', { name: 'V001.md' }).length, 0, 'a review is not read');
 }
 
+// A new record holds no path of somebody's home directory: records are published with the repository.
+{
+  const recordFor = (name) => (name.startsWith('brief') ? `# Job brief\n` : attemptWithPaths([]));
+  const homeViolations = (name, line, newRecord = true) => {
+    const text = `${recordFor(name)}${line}\n`;
+    return checkRecord({
+      path: recordPaths(name)[0],
+      text,
+      newRecord,
+    }).violations.filter(({ code }) => code === 'home-path');
+  };
+  const forms = [
+    ['/home/alice/Work/x', '~/Work/x'],
+    ['/Users/alice/Work/x', '~/Work/x'],
+    ['C:\\Users\\alice\\Work\\x', '~/Work/x'],
+    ['c:/users/alice/Work/x', '~/Work/x'],
+    ['C:\\\\Users\\\\alice\\\\Work', '~/Work'],
+    ['C:\\Users\\John Smith\\Work', '~/Work'],
+    ['/mnt/c/Users/alice/Work', '~/Work'],
+    ['file:///home/alice/Work', '~/Work'],
+    ['/home/alice', '~'],
+  ];
+  for (const name of ['A001.md', 'V001.md', 'brief-r1.md'])
+    for (const [form, portable] of forms) {
+      const line = `- Note: see \`${form}\`.`;
+      const [violation, ...others] = homeViolations(name, line);
+      assert.ok(violation, `${name} holding ${form} is refused`);
+      assert.equal(others.length, 0, `${form} is refused once`);
+      assert.equal(violation.line, `${recordFor(name)}${line}`.split('\n').length, 'the refusal gives the line');
+      assert.ok(violation.message.includes(`"${portable}"`), violation.message);
+      assert.ok(!violation.message.includes('alice'), 'the refusal does not repeat the name');
+      assert.deepEqual(homeViolations(name, line, false), [], `${name} present at the base keeps ${form}`);
+      assert.deepEqual(homeViolations(name, line, undefined), [], `${name} without a base keeps ${form}`);
+    }
+  for (const near of [
+    '/home/<user>/x',
+    '/Users/<name>',
+    'C:\\Users\\<you>\\x',
+    '/home/$USER/x',
+    'https://example.com/home/alice',
+    'https://example.com/?next=/home/alice',
+    'https://example.com/Users/alice',
+    'src/home/alice',
+    '<project>/home/alice',
+    '/home/runner/work/x',
+    '/Users/runner/work/x',
+    'C:\\Users\\runneradmin\\x',
+    'D:\\a\\_temp',
+    '/Users/Shared/x',
+    '~/Work/x',
+    '/tmp/x',
+    '/users/alice',
+  ])
+    assert.deepEqual(homeViolations('A001.md', `- Note: ${near}`), [], `${near} is not refused`);
+}
+
 console.log('record check tests passed');
