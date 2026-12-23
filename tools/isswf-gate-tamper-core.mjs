@@ -59,7 +59,7 @@ const GO = {
   assertions: [
     /\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\s*\(/u,
     /\b(?:assert|require)\.[A-Z]\w*\s*\(/u,
-    /\b(?:s|suite)\.(?:Equal|NotEqual|Error|NoError|True|False|Nil|NotNil|Len|Contains|Empty|NotEmpty|Require)\s*\(/u,
+    /\b(?:s|suite)\.(?:(?:Not?)?(?:Equal|Error|Nil|Contains|Empty)\w*|True|False|Len|ElementsMatch|JSONEq|Require)\s*\(/u,
     /\b[Ee]xpect\s*\(/u,
   ],
 };
@@ -69,8 +69,9 @@ const JVM = {
   assertions: [
     /\bassert\w*\s*[(<{]/u,
     /\bverify(?:NoInteractions|NoMoreInteractions)?\s*[({]/u,
-    /(?:\.andE|\be)xpect\s*\(/u,
-    /\bshouldBe\b/u,
+    /(?:\.andExpect\w*|\bexpect)\s*\(/u,
+    // `shouldBeNull` counts as a call on a value or an infix, because JUnit methods are often named `shouldBeEmpty()`.
+    /\bshould(?:Not)?Be\b|\.should(?:Not)?Be[A-Z]\w*|\bshould(?:Not)?Be[A-Z]\w*\s+[^\s({]/u,
   ],
 };
 const CSHARP = {

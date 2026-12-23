@@ -223,7 +223,11 @@ for (const [path, removed, added] of [
   ['src/ATest.kt', '    a shouldBe null', '    a.shouldBeNull()'],
   ['src/ATest.java', '  void shouldBeEmpty() {', '  void startsEmpty() {'],
 ])
-  assert.deepEqual(flagsOf(change(path, { removed: [removed], added: [added] })), [], `${path}: ${removed} -> ${added}`);
+  assert.deepEqual(
+    flagsOf(change(path, { removed: [removed], added: [added] })),
+    [],
+    `${path}: ${removed} -> ${added}`,
+  );
 
 // The patterns of one language do not flag another, and ordinary words are not skips or assertions.
 for (const [path, line] of [
