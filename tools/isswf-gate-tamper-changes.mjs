@@ -30,6 +30,7 @@ function jobChanges({ git, head, from }) {
                 '--no-color',
                 '--no-ext-diff',
                 '--no-textconv',
+                '--text',
                 '-U0',
                 '--no-renames',
                 from,

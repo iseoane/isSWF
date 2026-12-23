@@ -39,7 +39,7 @@ const maskQuoted = (quoted) => {
 
 // `\"` inside double quotes is an escaped quote in Bash; PowerShell ends the string there, which a Windows path before a word break shows.
 const WINDOWS_PATH_START = /^(?:[A-Za-z]:\\|\\\\|\.{1,2}\\)/u;
-const WORD_BREAK = /^[\s;|&)]?$/u;
+const WORD_BREAK = /^[\s;|&)},\]]?$/u;
 // A backslash before a newline continues a Bash line; after a Windows path it is the path's last character.
 const WINDOWS_WORD = /^[A-Za-z]:|\\/u;
 const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]*))/uy;
@@ -47,7 +47,7 @@ const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]
 const MAX_NESTING = 50;
 
 // The index of the quote that closes the one at `start`, or -1. A `$( )` inside double quotes is read as a command of its own.
-function quoteEnd(text, start, ansi, memo, depth) {
+function quoteEnd(text, start, ansi, memo, depth, literal) {
   const known = memo.get(start);
   if (known !== undefined) return known;
   const quote = text[start];
@@ -58,7 +58,7 @@ function quoteEnd(text, start, ansi, memo, depth) {
       end = i;
       break;
     }
-    if (c === '\\' && (quote === '"' || ansi)) {
+    if (c === '\\' && !literal && (quote === '"' || ansi)) {
       const closes =
         text[i + 1] === quote &&
         !ansi &&
@@ -70,7 +70,7 @@ function quoteEnd(text, start, ansi, memo, depth) {
         break;
       }
     } else if (quote === '"' && c === '$' && text[i + 1] === '(') {
-      const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1).end : -1;
+      const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1, literal).end : -1;
       if (close < 0) break;
       i = close;
     }
@@ -98,7 +98,7 @@ function skipBodies(text, at, delimiters) {
  * words and the operators that end a segment. From the `(` at `from`, `depth > 0`, it stops at the matching `)` and returns its index
  * as `end`, or -1 when there is none. A quote that nothing closes is a literal character, so what follows it is still read.
  */
-function scan(text, from, memo, depth) {
+function scan(text, from, memo, depth, literal) {
   const tokens = [];
   let word = '';
   // An empty quoted string leaves `word` empty but starts a word, so a `#` after it is no comment.
@@ -125,7 +125,8 @@ function scan(text, from, memo, depth) {
   for (let i = from; i < text.length; i++) {
     const c = text[i];
     const next = text[i + 1];
-    if (c === '\\') {
+    if (c === '\\' && literal && (inWord || !/[\r\n]/u.test(next ?? ''))) add(c);
+    else if (c === '\\') {
       const newline = next === '\n' ? 1 : next === '\r' && text[i + 2] === '\n' ? 2 : 0;
       if (newline && !WINDOWS_WORD.test(word)) {
         flush();
@@ -135,7 +136,7 @@ function scan(text, from, memo, depth) {
         i++;
       } else add(c);
     } else if (c === '"' || c === "'") {
-      const end = quoteEnd(text, i, c === "'" && word.endsWith('$'), memo, depth);
+      const end = quoteEnd(text, i, !literal && c === "'" && word.endsWith('$'), memo, depth, literal);
       if (end < 0) add(c);
       else {
         add(maskQuoted(text.slice(i, end + 1)));
@@ -195,7 +196,7 @@ function scan(text, from, memo, depth) {
   return { tokens, end: -1 };
 }
 
-const lex = (command) => scan(command, 0, new Map(), 0).tokens;
+const lex = (command, literal) => scan(command, 0, new Map(), 0, literal).tokens;
 
 export const basename = (word) =>
   word
@@ -297,16 +298,7 @@ function parseGit(args, vars) {
   return git;
 }
 
-/**
- * Splits a command into segments on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text in the order the shell reads them.
- * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
- * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`). `raw` holds its words before keywords, redirections
- * and prefixes are dropped, and `before` and `after` the operators around it (undefined at either end of the command).
- * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
- * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
- * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
- */
-export function tokenize(command) {
+function segmentsOf(command, literal) {
   const segments = [];
   const loops = [];
   let nextId = 0;
@@ -388,7 +380,7 @@ export function tokenize(command) {
     segments.push(segment);
   };
 
-  for (const token of lex(command)) {
+  for (const token of lex(command, literal)) {
     if (token.word !== undefined) {
       if ((current[0] ?? token.word) !== 'do') dropAwaiting();
       current.push(token.word);
@@ -431,6 +423,27 @@ export function tokenize(command) {
   }
   endSegment();
   return segments;
+}
+
+// Bash escapes with a backslash and PowerShell keeps it. The text does not tell which shell runs it, so a command where that moves a quote or joins two lines is read both ways.
+const AMBIGUOUS = /\\(?:"|\r?\n)/u;
+const readings = (command) =>
+  AMBIGUOUS.test(command) ? [segmentsOf(command), segmentsOf(command, true)] : [segmentsOf(command)];
+
+/**
+ * Splits a command into segments, those of the Bash reading first and then the ones only the PowerShell reading has (`readings`), on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text in the order the shell reads them.
+ * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
+ * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`). `raw` holds its words before keywords, redirections
+ * and prefixes are dropped, and `before` and `after` the operators around it (undefined at either end of the command).
+ * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
+ * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
+ * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
+ */
+export function tokenize(command) {
+  const [segments, other = []] = readings(command);
+  const key = ({ raw, cd }) => JSON.stringify([raw, cd]);
+  const known = new Set(segments.map(key));
+  return [...segments, ...other.filter((segment) => !known.has(key(segment)))];
 }
 
 const MAX_SLEEP_SECONDS = 900;
@@ -569,7 +582,6 @@ const VALUE_FLAGS = new Set([
   '--prefix',
   '-c',
   '--workspace',
-  '-w',
   '--registry',
   '--cache',
   '--userconfig',
@@ -583,6 +595,7 @@ const VALUE_FLAGS = new Set([
 ]);
 // Flags that take a value only for the command that names them.
 const COMMAND_VALUE_FLAGS = {
+  npm: ['-w'],
   composer: ['--working-dir', '-d'],
   uv: ['--python', '-p'],
   bundle: ['--gemfile'],
@@ -605,8 +618,8 @@ const INSTALLERS = {
     ...['exec', 'x', 'update', 'up', 'upgrade', 'udpate', 'create', 'dedupe', 'ddp'],
   ],
   // `pnpm exec` runs a binary the project already installed; it never fetches one, unlike `npm exec` and `pnpm dlx`.
-  pnpm: ['dlx', 'add', 'install', 'i', 'update', 'up', 'upgrade', 'create', 'install-test', 'it'],
-  yarn: ['dlx', 'add', 'install', 'up', 'upgrade', 'upgrade-interactive', 'create'],
+  pnpm: ['dlx', 'add', 'install', 'i', 'update', 'up', 'upgrade', 'create', 'install-test', 'it', 'dedupe'],
+  yarn: ['dlx', 'add', 'install', 'up', 'upgrade', 'upgrade-interactive', 'create', 'dedupe'],
   bun: ['add', 'a', 'install', 'i', 'x', 'ci', 'update', 'create', 'c', 'upgrade'],
   go: ['install', 'get'],
   poetry: ['add', 'install', 'update', 'sync'],
@@ -615,7 +628,7 @@ const INSTALLERS = {
   composer: ['install', 'i', 'require', 'r', 'update', 'u', 'upgrade', 'reinstall', 'create-project'],
   bundle: ['install', 'add', 'update'],
   cargo: ['install', 'add', 'update', 'fetch', 'binstall'],
-  pip: ['install', 'download'],
+  pip: ['install', 'download', 'wheel'],
 };
 // Subcommands whose second word decides: `<manager> <group> <action>`.
 const GROUPS = {
@@ -786,11 +799,11 @@ const RULES = [ciWaiting, processWaiting, delegationRoute, packageAcquisition];
 /** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {
   if (typeof command !== 'string') return undefined;
-  const segments = tokenize(command);
-  for (const rule of rules) {
-    const refusal = rule(segments);
-    if (refusal) return refusal;
-  }
+  for (const segments of readings(command))
+    for (const rule of rules) {
+      const refusal = rule(segments);
+      if (refusal) return refusal;
+    }
   return undefined;
 }
 
