@@ -393,4 +393,4 @@ Integration: initiative-branch
 
 ## Proposals
 
-- None.
+- Search the language guides for stale statements (J017 V002, F5): `tooling/quality/check-docs.mjs` reads only the files directly under `docs/`, and an entry with scope `docs/*.md` does not reach `docs/en/` or `docs/es/`, so a retired sentence can return there unseen. Status: open, for the operator to decide at the close.
