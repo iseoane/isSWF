@@ -13,6 +13,7 @@
   "tests/audit-dependencies.mjs": 102,
   "tests/check-identities.mjs": 96,
   "tests/ci-minutes.mjs": 3,
+  "tests/skill-rules.mjs": 0,
   "tests/directory-sync-portability.mjs": 0,
   "tests/docs-only.mjs": 3,
   "tests/documentation.mjs": 4,

@@ -298,6 +298,7 @@ const testTable = [
   ['dogfoodResult', 'tests/isswf-dogfood.mjs'],
   ['intakeResult', 'tests/issue-intake.mjs'],
   ['methodologyResult', 'tests/worker-methodology.mjs'],
+  ['skillRulesResult', 'tests/skill-rules.mjs'],
   ['checkoutLineEndingsResult', 'tests/checkout-line-endings.mjs'],
   ['checkIdentitiesResult', 'tests/check-identities.mjs'],
   ['staleStatementsResult', 'tests/stale-statements.mjs'],

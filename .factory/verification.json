@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "9cac524d22736c97d3a1a39f338dd233c9664332058eda0a27bd9bfbae86c8c9"
+      "sha256": "ed6238b3fb50b842d2c89ca85bf2efe4e31c8bd39b392c5d46f60e3ac6896012"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1637,6 +1637,27 @@
         "tests/support/coordinator-text.mjs",
         ".agents/skills/isswf-coordinator/",
         ".agents/skills/isswf-director/"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "skill-rules",
+      "argv": [
+        "node",
+        "tests/skill-rules.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        ".agents/skills/isswf-coordinator/",
+        ".agents/skills/isswf-director/",
+        "docs/en/reference.md",
+        "docs/es/reference.md",
+        "tests/skill-rules.mjs"
       ],
       "timeoutSeconds": 120
     },
