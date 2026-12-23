@@ -87,6 +87,15 @@ for (const name of technical) {
     links++;
   }
 }
+// The published workflow pages come from this data, and the landing page is written by hand.
+for (const [folder, extension] of [
+  ['docs', '.html'],
+  ['docs/diagrams', '.json'],
+]) {
+  for (const name of (await readdir(resolve(root, folder))).filter((entry) => entry.endsWith(extension))) {
+    assertNoStale(`${folder}/${name}`, await readFile(resolve(root, folder, name), 'utf8'));
+  }
+}
 assert.deepEqual(await guideProblems(root, anchors), [], 'Guide pages and sections that files name');
 console.log(
   JSON.stringify({
