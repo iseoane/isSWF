@@ -64,11 +64,13 @@ export async function countSpawns(logFile) {
 
 const LEFTOVERS_NAMED = 5;
 
-// Runs `run` with a new temporary folder `folder` and rejects, naming `label`, when something is left in it. The environment names the
-// folder in every variable read for it: `TMPDIR` on Linux and macOS, `TEMP` and `TMP` on Windows. A failure of `run` stays first.
+// Every variable read for the temporary folder: `TMPDIR` on Linux and macOS, `TEMP` and `TMP` on Windows.
+export const temporaryEnvironment = (folder) => ({ TMPDIR: folder, TEMP: folder, TMP: folder });
+
+// Runs `run` with a new temporary folder `folder` and rejects, naming `label`, when something is left in it. A failure of `run` stays first.
 export async function runInTemporaryFolder(folder, label, run) {
   await mkdir(folder);
-  const [outcome] = await Promise.allSettled([run({ TMPDIR: folder, TEMP: folder, TMP: folder })]);
+  const [outcome] = await Promise.allSettled([run(temporaryEnvironment(folder))]);
   const left = (await readdir(folder)).sort();
   if (left.length > 0) {
     const named = left.slice(0, LEFTOVERS_NAMED).join(', ');

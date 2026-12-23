@@ -20,6 +20,7 @@ import {
   removeRunFolder,
   runInTemporaryFolder,
   runPool,
+  temporaryEnvironment,
 } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -207,7 +208,8 @@ function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', 
     label: name,
     run: async () => {
       if (!existsSync(binary)) throw new Error(missingToolMessage(name));
-      await run(process.execPath, [binary, ...args]);
+      // Knip leaves a `jiti` cache in the temporary folder, so these tools write in the folder of the run.
+      await run(process.execPath, [binary, ...args], 900000, temporaryEnvironment(runFolder));
       return 'PASS';
     },
   };
