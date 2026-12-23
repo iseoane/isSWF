@@ -101,13 +101,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: M, the command guard on every host and the worktree preparation; three correction cycles
 - Objective: A project declares its own locked installs, and the refusal of a package install names what that project allows
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -117,7 +117,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- review V002 pass, coverage complete with one excused guide commit, and job tier passed on dad7b053; the quality and check-tool flags are justified by name in V002
+- merge risk: high (V002)
 
 ## J009
 
