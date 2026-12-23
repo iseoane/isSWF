@@ -19,6 +19,8 @@ Integration: initiative-branch
 - 2026-12-23: Unused historical files. The operator wrote "Si antes de la auditoría de performance, quizás deberíamos auditar y quitar lo histórico que ya no se usa..". This adds J016 between J015 and J012, so the performance audit measures what stays. J016 first reports the list of candidates with who uses each one, and removes nothing until the operator approves the list. A change to `REVIEW.md`, which names the Python prototype, needs its own approval.
 - 2026-12-23: Files that J016 removes. The coordinator listed the candidates in two groups and the operator answered "Ok y ok, los diagramas solo uso los actuales los antiguos ya no". Approved: the Python prototype (`isswf/`, `tests/test_u1.py` and `examples/` except `examples/u1/proposal.json`, which other tests use) with its line in `REVIEW.md`; `tools/pi-jsonl-projection.mjs`; `tooling/maintenance/archive-audit.mjs`; the tests and fixtures of the two skill splits; `tests/git-evidence.md`; each with its test. Also `.factory/models.json`, the reading of the traces of the old Pi launcher, and the copy of the old methodology in each release if nothing needs it. Kept: the warning about open work of the old executor in `tools/isswf.mjs`, the state migration, the Windows measurement workflow and the records. The coordinator had listed the diagram workflow as old, but it publishes the current diagrams that the README links, so it stays and only the sentence of `docs/workflow-index.html` that calls them legacy is corrected.
 - 2026-12-23: Performance proposals. The coordinator reported the three proposals of J012 ([A001](jobs/J012/A001.md)). The operator first wrote "No primero quitaría el trabajo de más" about a rewrite in Go or Rust, so no rewrite and no prototype is planned, and then "Quiero todas las propuestas". This adds and starts J017 (proposals 1 and 2, which change the same code) and J018 (proposal 3). They run one after the other, because a second worker would disturb the timings. In proposal 2 each check keeps running as itself and also counts its processes, instead of taking its result from the budget run, so no evidence is weakened.
+- 2026-12-23: Stale statements in the language guides. The coordinator explained the open proposal of J017 V002 (F5): the check that stops a retired sentence from returning does not look at the guides in `docs/en/` and `docs/es/`. It asked whether to note it as a future action, its recommendation, or to do it now inside I0127. The operator answered "Ahora". This adds and starts J019, before the pull request of the initiative.
+- Operator 2026-12-23: retrospective skipped at close. The operator wrote "No hacemos retro de la actual iniciativa".
 
 ## J001
 
@@ -392,6 +394,25 @@ Integration: initiative-branch
 
 - None.
 
+## J019
+
+- Status: in-progress
+- Size: XS, one more use of an existing check, the scope of 29 list entries and one sentence in two guides
+- Objective: A retired sentence cannot return to a current guide in either language without a failed check
+- Depends on: J018
+- Brief: [brief-r1.md](jobs/J019/brief-r1.md)
+- Blocker: None.
+- Next step: Write the failing test and the change on the job branch.
+
+### Acceptance
+
+- `check-docs` refuses a listed statement in any guide that it reads, in both languages, the root guides included.
+- The entries that were limited to `docs/*.md` also reach `docs/en/` and `docs/es/`, and the current guides pass.
+
+### Evidence
+
+- None.
+
 ## Proposals
 
-- Search the language guides for stale statements (J017 V002, F5): `tooling/quality/check-docs.mjs` reads only the files directly under `docs/`, and an entry with scope `docs/*.md` does not reach `docs/en/` or `docs/es/`, so a retired sentence can return there unseen. Status: open, for the operator to decide at the close.
+- Search the language guides for stale statements (J017 V002, F5): `tooling/quality/check-docs.mjs` reads only the files directly under `docs/`, and an entry with scope `docs/*.md` does not reach `docs/en/` or `docs/es/`, so a retired sentence can return there unseen. Accepted 2026-12-23 by the operator; I0127 J019.
