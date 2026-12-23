@@ -11,6 +11,7 @@ Integration: initiative-branch
 - 2026-12-23: Rewrite of `main`. Three commits had a wrong author address. After the coordinator listed the cost (2,091 commits with new SHAs, the cited SHAs and the published tag), the operator wrote "Hazlo", "Aunque el. Coste sea alto" and "La idea es que no queden referencias a ese email". `main` was rewritten from the first of those commits and `v1.13.0` was moved to the commit with the same files. Records cite the new SHAs, pinned briefs stay as written, and [rewritten-commits.txt](rewritten-commits.txt) maps the SHAs they cite.
 - 2026-12-23: Design. One file, `<state>/project-guards.json`, holds what a project declares to the guards: its CI and quality paths (J002) and its locked installs as exact commands (J005). It is read at the base, so a job cannot change the rules that judge it. Exact commands serve any package manager without a parser for each.
 - 2026-12-23: Foreign projects. The operator asked "Y que podemos hacer para que a partir de ahora no se te pase que isswf no es solo el mismo si no para ajecutsrse en otros repos y lo tengas en cuenta??". The coordinator proposed a new job after J005 with a CI test on example projects, a rule in `AGENTS.md` and a line in `REVIEW.md`, and asked "¿Añado ese job con las tres, incluido el cambio en `REVIEW.md`?". The operator answered "Ok". This starts J009 and approves that one line of `REVIEW.md`; any other change to `REVIEW.md` stays reserved.
+- 2026-12-23: Audit before the close. The operator wrote "Antes de cerrar la iniciativa por favor lanza una auditoría" and then set its scope: "La auditoría completa, no solo de los cambios que hemos hecho". After the last job is integrated and before the pull request merges, an independent read-only audit covers the whole of isSWF on the closing head, like the external audit of 1.13.0: guards and authority, tools, hooks, dependencies, CI, packaging, skills and roles, tests, and guides in both languages, judged also in a foreign project and on Windows. It also says whether each of the eleven findings and the identity finding is really fixed. Its findings are reported to the operator, and the initiative does not close while one that blocks is open.
 
 ## J001
 
@@ -56,13 +57,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S, two lockfiles with their pins, one advisory note and the tests that name them; coordinator inline because a worker may not install packages
 - Objective: The delegation and host-test dependencies have no known vulnerability that a published version fixes
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Update the two lockfiles inline, then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -72,22 +73,23 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass; job tier and host checks exit 0 at 0f6129d795286a9182c8f8eaa52596ef119b9195
+- merge risk: medium (V001)
 
 ## J004
 
-- Status: pending
-- Size: S, one checked script and two workflow triggers; coordinator inline because it measures the registry
+- Status: in-progress
+- Size: S, one checked script and two workflow files; coordinator inline because it measures the registry
 - Objective: CI audits the three lockfiles, and the identity guard runs on every push to `main`
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J003.
+- Next step: Write the audit script and the identities workflow inline, then the review.
 
 ### Acceptance
 
 - CI runs `npm audit` on `delegation`, `tooling/host-tests` and `tooling/quality`. A high or critical alert fails unless an exception names it with a reason and an expiry date that has not passed. A registry failure is reported as such, not as a pass.
-- A push that changes records only runs the identity guard. The checks a pull request requires keep their names. Audit finding 3 and the identity finding.
+- A push that changes records only runs the identity guard, and after a force push the guard checks a named range instead of failing on a commit the clone does not hold. The checks a pull request requires keep their names. Audit finding 3 and the identity finding.
 
 ### Evidence
 
