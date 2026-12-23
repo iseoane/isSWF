@@ -51,7 +51,7 @@ assert.ok(
 );
 const sdkPath = join(factory, 'tooling/host-tests/node_modules/@earendil-works/pi-coding-agent');
 const sdkManifest = JSON.parse(await readFile(join(sdkPath, 'package.json'), 'utf8'));
-assert.equal(sdkManifest.version, '1.4.0', 'Install the locked tooling/host-tests dependencies first');
+assert.equal(sdkManifest.version, '1.11.0', 'Install the locked tooling/host-tests dependencies first');
 const { DefaultPackageManager, SettingsManager } = await import(pathToFileURL(join(sdkPath, 'dist/index.js')).href);
 const agentDir = resolve(process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi/agent'));
 const managerSettings = SettingsManager.create(project, agentDir);
