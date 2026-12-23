@@ -79,13 +79,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, one checked script and two workflow files; coordinator inline because it measures the registry
 - Objective: CI audits the three lockfiles, and the identity guard runs on every push to `main`
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the audit script and the identities workflow inline, then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -94,7 +94,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass with no blocking findings; job tier passed at 64b52f0a (63 passed); the three lockfiles are audited and the identity guard runs on every push
+- merge risk: high (V002)
 
 ## J005
 
