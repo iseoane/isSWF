@@ -36,7 +36,7 @@ function parseExceptions(text) {
   return entries;
 }
 
-/** The distinct alerts in the output of `npm audit --json`. Throws when it is not a complete audit report, which is what npm prints when the registry fails. */
+/** The distinct alerts in the output of `npm audit --json`, one for each package an advisory names. Throws when it is not a complete audit report, which is what npm prints when the registry fails. */
 function readReport(stdout) {
   let report;
   try {
@@ -52,7 +52,7 @@ function readReport(stdout) {
   for (const { via } of Object.values(vulnerabilities))
     for (const item of via)
       if (typeof item === 'object')
-        alerts.set(item.url, {
+        alerts.set(`${item.url} ${item.name} ${item.severity}`, {
           advisory: item.url.split('/').at(-1),
           name: item.name,
           severity: item.severity,

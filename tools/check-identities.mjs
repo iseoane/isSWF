@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { stateDirectory } from './project-state.mjs';
 
 // Checks that commit, trailer, tag and pull-request identities are on the allowlist. The pre-commit and pre-push hooks in
-// .githooks and the Quality workflow run this file; the allowlist is the single source for both hosts and CI. It lives in the project state
+// .githooks and the Identities workflow run this file; the allowlist is the single source for both hosts and CI. It lives in the project state
 // directory, so a project's own .github/allowed-identities.json, which isSWF read before, never collides with it.
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
