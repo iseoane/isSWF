@@ -29,6 +29,18 @@ function runGit(source, args) {
     );
   return result.stdout;
 }
+function resolveCommit(source, sha) {
+  try {
+    return runGit(source, ['rev-parse', '--verify', `${sha}^{commit}`])
+      .toString()
+      .trim();
+  } catch (error) {
+    if (runGit(source, ['rev-parse', '--is-shallow-repository']).toString().trim() !== 'true') throw error;
+    return fail(
+      `Commit ${sha} is missing from this shallow clone. Run \`git fetch --unshallow\` in ${source}, then build again.`,
+    );
+  }
+}
 const historicalMethodProfiles = [
   '.agents/roles/worker.md',
   '.agents/roles/planner.md',
@@ -328,12 +340,7 @@ async function build({
   const sourceRoot = await realpath(source);
   if ((await realpath(runGit(sourceRoot, ['rev-parse', '--show-toplevel']).toString().trim())) !== sourceRoot)
     fail('Source must be a Git root');
-  if (
-    runGit(sourceRoot, ['rev-parse', '--verify', `${revision}^{commit}`])
-      .toString()
-      .trim() !== revision
-  )
-    fail('Git did not resolve the exact requested full revision');
+  if (resolveCommit(sourceRoot, revision) !== revision) fail('Git did not resolve the exact requested full revision');
   const outputRoot = await canonicalPath(output);
   try {
     await lstat(outputRoot);
@@ -370,7 +377,7 @@ async function build({
   if (plugin.version !== manifest.version) fail('Pi package, core and plugin must share one release version');
   for (const path of [...fixedInventoryPaths, ...nativePiResources])
     if (!inventory.has(path)) fail(`Required release path is missing: ${path}`);
-  runGit(sourceRoot, ['rev-parse', '--verify', `${legacyMethodologySha}^{commit}`]);
+  resolveCommit(sourceRoot, legacyMethodologySha);
   const historicalEntries = treeEntries(sourceRoot, legacyMethodologySha);
   const historical = new Map();
   const historicalBlobs = readBlobs(

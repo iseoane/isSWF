@@ -18,7 +18,21 @@ function check(expected) {
   }
 }
 try {
-  for (const path of ['docs', '.agents', 'README.md', 'README.es.md', 'GLOSSARY.md', 'GLOSSARY.es.md', 'AGENTS.md']) {
+  for (const path of [
+    'docs',
+    '.agents',
+    'README.md',
+    'README.es.md',
+    'GLOSSARY.md',
+    'GLOSSARY.es.md',
+    'SECURITY.md',
+    'SECURITY.es.md',
+    'CONTRIBUTING.md',
+    'CONTRIBUTING.es.md',
+    'CHANGELOG.md',
+    'LICENSE',
+    'AGENTS.md',
+  ]) {
     await cp(join(source, path), join(root, path), { recursive: true });
   }
   await mkdir(join(root, 'tooling/quality'), { recursive: true });

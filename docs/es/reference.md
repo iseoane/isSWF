@@ -14,7 +14,7 @@ Tú decides el objetivo, lo que la factoría puede hacer y si aceptas el resulta
 | El camino, el plan y el brief de cada trabajo | El coordinador |
 | Hacer el trabajo y comprobarlo | Un worker |
 | Un juicio independiente, cuando el riesgo lo pide | Un revisor, en un contexto separado |
-| Integrar la pull request (PR) terminada en la rama base | Tú |
+| Integrar la pull request (PR) terminada en la rama base | Tú: al iniciar una iniciativa, que autoriza a fusionar sus trabajos cuando pasan su revisión y sus comprobaciones, o al decidir sobre cada PR si iniciaste un solo trabajo o una sola funcionalidad |
 
 El diagrama interactivo muestra esas mismas decisiones paso a paso, con las preguntas que se hace cada paso: [Español](https://iseoane.github.io/isSWF/docs/es/workflow.html) o [English](https://iseoane.github.io/isSWF/docs/en/workflow.html). Para leerlo sin conexión, abre [la página en español](workflow.html) o [la página en inglés](../en/workflow.html); la [imagen de resumen](workflow.svg) muestra el mismo flujo en una sola figura. El diagrama sirve de orientación, no es la autoridad sobre el comportamiento actual: lo son las guías que cita. El sitio se publica de forma manual, y el [índice de documentación](index.md#sitio-publicado) explica cómo.
 
@@ -91,11 +91,11 @@ Esto se observó con workers en segundo plano de Claude Code en Windows. No se o
 
 ## Cómo llegan los cambios a main
 
-Lo que ocurre con un cambio terminado depende de la opción de entrega registrada en la configuración. Iniciar una funcionalidad nunca incluye integrarla en la rama base (`main` por defecto), salvo por la autorización opcional de abajo.
+Lo que ocurre con un cambio terminado depende de la opción de entrega registrada en la configuración. Iniciar una iniciativa autoriza al coordinador a fusionar sus trabajos en la rama base (`main` por defecto) cuando pasan su revisión y sus comprobaciones. Iniciar un solo trabajo o una sola funcionalidad nunca incluye esa integración, salvo por la autorización opcional de abajo.
 
 | Modo | Qué ocurre |
 | --- | --- |
-| Predeterminado, con GitHub | El coordinador sube la rama de la funcionalidad y abre una pull request (PR). La integración continua (CI) debe superarse en la cabeza exacta, y tú decides si se fusiona. |
+| Predeterminado, con GitHub | El coordinador sube la rama de la funcionalidad y abre una pull request (PR). La integración continua (CI) debe superarse en la cabeza exacta. Si iniciaste una iniciativa, el coordinador fusiona entonces; si no, tú decides si se fusiona. |
 | Push directo de solo registros (opcional) | La configuración lo ofrece como una autorización aparte y registra `- Records-only direct push: granted` en `project-setup.md` solo si respondes que sí. Los registros de cierre de trabajos e iniciativas, y otros cambios solo bajo `initiatives/`, en un archivo Markdown de retrospectiva directamente bajo `retrospectives/` o en la página de propuestas `docs/en/future-actions.md` y su espejo en español, van entonces directamente a la rama base. El código, el resto de la documentación, las instrucciones, las plantillas y las pruebas siguen siempre el camino de PR y CI. |
 | Modo local, sin remoto | La configuración registra el seguimiento local: no hace falta cuenta de GitHub, repositorio, etiquetas ni llamadas remotas. Los planes y los trabajos siguen en `initiatives/`, y nada sale de tu equipo hasta que lo publiques. |
 
@@ -174,7 +174,7 @@ Las skills ofrecen tareas que se pueden solicitar por separado y tienen un resul
 
 En un proyecto preparado, una petición real del operador para iniciar o implementar una funcionalidad selecciona el recorrido dirigido por el coordinador: implementación, comprobaciones, revisión necesaria y correcciones, commit y push de la rama de funcionalidad, creación o actualización de la PR, CI requerida sobre su cabeza exacta y entrega de la PR. No necesitas autorizar de nuevo esos mismos pasos cubiertos en cada fase. La petición actual aporta la autorización acotada; la política de configuración, una etiqueta o una prueba que pasa no la conceden por sí solas. Las restricciones de solo preparación, solo lectura, trabajo local y las políticas explícitas del proyecto prevalecen. Otros tipos de encargo usan este recorrido solo cuando se selecciona.
 
-La configuración resuelve las elecciones estables de runtime y modelos, presupuestos de ejecución, espacios de trabajo, comprobaciones y destino antes del trabajo normal. Siguen siendo necesarias las comprobaciones posteriores de disponibilidad e integridad. Una decisión de definición o configuración que solo resuelve una persona queda en `awaiting-human` con una pregunta concreta; una espera técnica se registra como bloqueo técnico, no como aprobación genérica. La PR verificada y entregada también queda en `awaiting-human` para integrarla en `main` o la base seleccionada. No se incluyen merge, auto-merge, push directo a la rama de integración, despliegues ni releases.
+La configuración resuelve las elecciones estables de runtime y modelos, presupuestos de ejecución, espacios de trabajo, comprobaciones y destino antes del trabajo normal. Siguen siendo necesarias las comprobaciones posteriores de disponibilidad e integridad. Una decisión de definición o configuración que solo resuelve una persona queda en `awaiting-human` con una pregunta concreta; una espera técnica se registra como bloqueo técnico, no como aprobación genérica. Salvo que hayas iniciado la iniciativa completa, la PR verificada y entregada también queda en `awaiting-human` para integrarla en `main` o la base seleccionada. Iniciar una funcionalidad no incluye fusionarla, y ningún inicio incluye auto-merge, push directo a la rama de integración, despliegues ni releases.
 
 El coordinador mantiene esa continuidad mediante las herramientas existentes; que termine un ayudante limitado a preparar material no es motivo para esperar otro mensaje. No se añade un servicio en segundo plano, un planificador automático ni una promesa de recuperación con la sesión cerrada. Consulta [tu primera petición](getting-started.md) y el [contrato para agentes](../../.agents/roles/references/feature-delivery.md).
 
@@ -266,7 +266,7 @@ Pi es el entorno de ejecución de referencia. Sus workers aislados necesitan las
 
 El plugin de Claude Code proporciona sus propias entradas, y ambos hosts delegan mediante `isswf dispatch`. Esto no acredita las mismas funciones que Pi. El nuevo flujo de instalación no afirma una validación real reciente en Claude.
 
-El trabajo más reciente de instalación del paquete completo y migraciones se está preparando para su publicación. El número de versión del repositorio no demuestra que exista una publicación en npm o un marketplace público.
+El número de versión del repositorio no demuestra que exista una publicación en npm o un marketplace público.
 
 Siguen siendo importantes estos límites:
 

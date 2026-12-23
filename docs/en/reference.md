@@ -14,7 +14,7 @@ You decide the goal, what the factory may do and whether to accept the result. T
 | The path, the plan and each job's brief | The coordinator |
 | Doing the work and checking it | A worker |
 | An independent judgment, when the risk calls for one | A reviewer, in a separate context |
-| Integrating the finished pull request (PR) into the base branch | You |
+| Integrating the finished pull request (PR) into the base branch | You: by starting an initiative, which authorizes merging its jobs once their review and checks pass, or by deciding on each PR when you started one job or one feature |
 
 The interactive flowchart shows the same decisions step by step, with the questions each step asks itself: [English](https://iseoane.github.io/isSWF/docs/en/workflow.html) or [Español](https://iseoane.github.io/isSWF/docs/es/workflow.html). To read it offline, open [the English page](workflow.html) or [the Spanish page](../es/workflow.html); the [overview image](workflow.svg) shows the same flow in one picture. The flowchart is a navigation aid, not the authority for current behavior: the guides it cites are. The site is published manually, and the [documentation index](index.md#published-site) says how.
 
@@ -91,11 +91,11 @@ This was observed with Claude Code background workers on Windows. Foreground wor
 
 ## How changes reach main
 
-What happens to a finished change depends on the delivery choice recorded at setup. A feature start never includes integration into the base branch (`main` by default), except for the optional grant below.
+What happens to a finished change depends on the delivery choice recorded at setup. Starting an initiative authorizes the coordinator to merge its jobs into the base branch (`main` by default) once their review and checks pass. Starting one job or one feature never includes that integration, except for the optional grant below.
 
 | Mode | What happens |
 | --- | --- |
-| Default, with GitHub | The coordinator pushes the feature branch and opens a pull request (PR). Continuous integration (CI) must pass on the exact head, and you decide whether to merge. |
+| Default, with GitHub | The coordinator pushes the feature branch and opens a pull request (PR). Continuous integration (CI) must pass on the exact head. After an initiative start the coordinator then merges; otherwise you decide whether to merge. |
 | Records-only direct push (optional) | Setup offers this as a separate grant and records `- Records-only direct push: granted` in `project-setup.md` only if you say yes. Job and initiative close records, and other changes only under `initiatives/`, to a retrospective Markdown file directly under `retrospectives/`, or to the proposals page `docs/en/future-actions.md` and its Spanish mirror, then go straight to the base branch. Code, other docs, instructions, templates and tests always keep the PR and CI path. |
 | Local mode, no remote | Setup records local tracking: no GitHub account, repository, labels or remote calls are needed. Plans and jobs still live under `initiatives/`, and nothing leaves your machine until you publish it. |
 
@@ -174,7 +174,7 @@ Skills expose independently requested tasks with an observable outcome. Role ref
 
 In a prepared project, a trusted request to start or implement a feature selects the coordinator-led path through implementation, checks, required review and corrections, feature-branch commit/push, PR creation or update, required exact-head CI and PR delivery. You do not need to authorize those same covered steps again at every phase. The current request supplies the bounded authority; setup policy, an issue label or a passing test alone does not. Prepare-only, read-only, local-only and explicit project restrictions override this default. Other assignment types use it only when selected.
 
-Setup resolves stable runtime/model, execution-budget, workspace, check and delivery choices before normal work. Later availability and integrity checks still apply. A human-only definition or setup decision becomes `awaiting-human` with a concrete question; a technical wait is recorded as a technical blocker rather than generic approval. The delivered verified PR also becomes `awaiting-human` for integration into `main` or the selected base. No merge, auto-merge, direct integration-branch push, deployment or release is included.
+Setup resolves stable runtime/model, execution-budget, workspace, check and delivery choices before normal work. Later availability and integrity checks still apply. A human-only definition or setup decision becomes `awaiting-human` with a concrete question; a technical wait is recorded as a technical blocker rather than generic approval. Unless you started the whole initiative, the delivered verified PR also becomes `awaiting-human` for integration into `main` or the selected base. A feature start includes no merge, and no start includes auto-merge, a direct integration-branch push, a deployment or a release.
 
 The coordinator owns this continuity through existing tools; returning from a prepare-only helper is not a reason to wait for another prompt. This is not a new background service, automatic scheduler or promise of recovery while the session is closed. See [your first request](getting-started.md) and the [agent workflow contract](../../.agents/roles/references/feature-delivery.md).
 
@@ -266,7 +266,7 @@ Pi is the reference execution host. Its isolated workers require the documented 
 
 The Claude Code plugin provides its own entry points, and both hosts delegate through `isswf dispatch`. This does not establish feature parity with Pi. The new installation flow does not claim fresh live validation in Claude.
 
-The newer complete-package installation and migration work is being prepared for release. The repository's version number is not evidence of an npm publication or public marketplace availability.
+The repository's version number is not evidence of an npm publication or public marketplace availability.
 
 The following limits remain important:
 
