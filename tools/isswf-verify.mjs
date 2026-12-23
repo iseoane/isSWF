@@ -106,9 +106,34 @@ const isPrimaryRootUse = (element) =>
 
 const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
-/** Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault. */
-function parseVerification(bytes) {
-  const invalid = (reason) => fail('verification-invalid', `verification file is invalid: ${reason}`);
+// Every value `process.platform` can take.
+const PLATFORMS = ['aix', 'android', 'cygwin', 'darwin', 'freebsd', 'haiku', 'linux', 'netbsd', 'openbsd', 'sunos', 'win32'];
+const GLOB = /[*?[\]{}]/u;
+
+/**
+ * Why the `covers` entry would never select its check, naming the right form, or undefined. An entry with a glob character is usable only as the
+ * literal name of a path that the checkout or the base holds, as framework route files have.
+ */
+function coversFault(entry, { project, base }) {
+  const path = entry.replace(/\/$/u, '');
+  if (!isCanonicalPath(path))
+    return `covers ${JSON.stringify(entry)} is not project-relative; write a path from the project root with \`/\`, without \`.\` or \`..\``;
+  const found = statSync(resolve(project, path), { throwIfNoEntry: false });
+  if (GLOB.test(path) && !found && git(project, ['cat-file', '-e', `${base}:${path}`]).status !== 0) {
+    const directory = path.slice(0, path.search(GLOB)).replace(/[^/]*$/u, '');
+    return `covers ${JSON.stringify(entry)} is a glob, which covers no file; write a directory such as \`${directory || 'src/'}\` or one file`;
+  }
+  if (!entry.endsWith('/') && found?.isDirectory())
+    return `covers ${JSON.stringify(entry)} names a directory; write \`${entry}/\``;
+  return undefined;
+}
+
+/**
+ * Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault.
+ * `where` holds the `project` and `base` that `covers` entries are read against, and `source`, which says where to correct the file.
+ */
+function parseVerification(bytes, where) {
+  const invalid = (reason) => fail('verification-invalid', `verification file is invalid${where.source}: ${reason}`);
   let file;
   try {
     file = JSON.parse(bytes.toString('utf8'));
@@ -136,8 +161,17 @@ function parseVerification(bytes) {
       throw invalid(`${id}: {primaryRoot} must start an argv element and be followed by / or end it`);
     if (!isStrings(entry.platforms) || entry.platforms.length === 0)
       throw invalid(`${id}: platforms must be a non-empty array of process.platform names`);
+    const platform = entry.platforms.find((name) => !PLATFORMS.includes(name));
+    if (platform !== undefined)
+      throw invalid(
+        `${id}: platform ${JSON.stringify(platform)} is not a process.platform name; write one of ${PLATFORMS.join(', ')} (Ubuntu is linux, macOS is darwin, Windows is win32)`,
+      );
     if (!COSTS.includes(entry.cost)) throw invalid(`${id}: cost must be one of ${COSTS.join(', ')}`);
     if (!isStrings(entry.covers)) throw invalid(`${id}: covers must be an array of paths`);
+    for (const covered of entry.covers) {
+      const fault = coversFault(covered, where);
+      if (fault) throw invalid(`${id}: ${fault}`);
+    }
     if (!Number.isInteger(entry.timeoutSeconds) || entry.timeoutSeconds < 1 || entry.timeoutSeconds > 3600)
       throw invalid(`${id}: timeoutSeconds must be an integer from 1 to 3600`);
     if (entry.exclusive !== undefined && typeof entry.exclusive !== 'boolean')
@@ -341,6 +375,11 @@ function coversDefaultBase(project, base, baseRef) {
   );
 }
 
+const BASE_SETTING = 'git config isswf.baseBranch <branch>';
+
+// How a refusal of the verification file read at the base says where to correct it.
+const AT_BASE = ' at the base (correct it on the base branch)';
+
 /** Resolves the candidate and base commits and reads the approved verification file at the base; refuses an explicit base that cannot give the job stamp the run is asked for. */
 function readApproved(options) {
   const { project } = options;
@@ -352,7 +391,10 @@ function readApproved(options) {
       ? gitText(project, ['merge-base', 'HEAD', baseRef])
       : gitText(project, ['rev-parse', '--verify', `${options.base}^{commit}`]);
   if (base === undefined || base === '')
-    throw fail('base-not-found', 'the base ref does not resolve; pass --base <ref>');
+    throw fail(
+      'base-not-found',
+      `the base ref does not resolve; pass --base <ref>, or name the base branch with \`${BASE_SETTING}\``,
+    );
   // The checks are read at the base, so the candidate cannot rewrite the checks that judge it.
   let state;
   try {
@@ -367,7 +409,7 @@ function readApproved(options) {
   if (options.base !== undefined && wantsJobStamp(options) && !coversDefaultBase(project, base, baseRef)) {
     throw fail(
       'base-gives-no-stamp',
-      `--base ${options.base} gives no verification stamp: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it. To get the stamp, run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing; to run these checks without one, pass --no-stamp`,
+      `--base ${options.base} gives no verification stamp: a job stamp needs the default base (the merge base with ${baseRef}, which must resolve) or an ancestor of it. To get the stamp, run without --base, and fetch ${baseRef.replace('refs/remotes/', '')} when it is missing; to run these checks without one, pass --no-stamp. A project whose base branch is another one names it with \`${BASE_SETTING}\``,
     );
   }
   return { project, candidate, base, path, blob, state };
@@ -504,7 +546,8 @@ export function platformNotice({ selected, costs, platform }) {
 /** Runs the checks the base ref approved for this platform and returns one stamp-ready result per check. With `record`, runs every cost and writes the initiative's close record. */
 async function verify(options, warn) {
   const { project, candidate, base, path, blob, state } = readApproved(options);
-  const { checks } = parseVerification(blob.stdout);
+  const approved = parseVerification(blob.stdout, { project, base, source: AT_BASE });
+  const { checks } = approved;
   // Staleness compares the candidate's own derivedFrom, so a branch that refreshes the file is fresh; the base file falls back when the candidate has none.
   let candidateFile;
   try {
@@ -513,8 +556,9 @@ async function verify(options, warn) {
     if (error.code !== 'ENOENT')
       throw fail('verification-invalid', `${path} cannot be read: ${error.code ?? error.message}`);
   }
-  const candidateManifest = candidateFile === undefined ? undefined : parseVerification(candidateFile);
-  const { derivedFrom } = candidateManifest ?? parseVerification(blob.stdout);
+  const candidateManifest =
+    candidateFile === undefined ? undefined : parseVerification(candidateFile, { project, base, source: '' });
+  const { derivedFrom } = candidateManifest ?? approved;
   const stale = staleEntries(derivedFrom, project);
   if (options.stale)
     return { ok: stale.length === 0, ...(stale.length ? { code: 'stale' } : {}), base, stale, results: [] };
@@ -637,8 +681,13 @@ async function verify(options, warn) {
   // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
   let stamp;
   if (wantsStamp) {
+    const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
+    const reason =
+      head === candidate
+        ? withheld
+        : `HEAD moved during the run, from ${candidate} to ${head ?? 'an unreadable commit'}; run the tier again at the commit to verify`;
     stamp =
-      withheld === undefined
+      reason === undefined
         ? writeStamp({
             project,
             candidate,
@@ -650,7 +699,7 @@ async function verify(options, warn) {
             results,
             verificationSha256,
           })
-        : { written: false, reason: withheld };
+        : { written: false, reason };
     if (!stamp.written) warn(`no verification stamp written: ${stamp.reason}`);
   }
   // Checks that passed without a stamp are not a pass: the integration gate refuses the head, so the run says so in its code and exit status. A failed check keeps its own exit 1.
@@ -698,7 +747,10 @@ export async function cliResult(argv, { warn: emit } = {}) {
   const outcome = (exitCode, stdout) => ({ exitCode, stdout, stderr: held() });
   try {
     const options = parseArguments(argv);
-    if (options.table) return outcome(0, renderTable(parseVerification(readApproved(options).blob.stdout).checks));
+    if (options.table) {
+      const { project, base, blob } = readApproved(options);
+      return outcome(0, renderTable(parseVerification(blob.stdout, { project, base, source: AT_BASE }).checks));
+    }
     const report = await verify(options, warn);
     // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone, 3 for passing checks whose stamp was withheld.
     const unrun = report.record === undefined ? [] : report.results.filter((result) => result.status === 'not run');

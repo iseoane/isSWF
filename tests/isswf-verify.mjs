@@ -37,7 +37,7 @@ try {
     check('exe-npm', ['C:/x/npm.exe']),
     check('batch', ['tool.cmd']),
     check('missing', ['isswf-no-such-executable-xyz']),
-    check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['plan9'] }),
+    check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['aix'] }),
   ]);
   const ran = verifyProcess(all.repo, '--base', all.head, '--tier', 'job', '--no-stamp');
   assert.equal(ran.out.ok, true);
@@ -511,7 +511,7 @@ try {
   const skippedRun = makeRepo('exclusive-skipped', [
     check('first', rendezvous(skippedA, skippedB), { timeoutSeconds: 30 }),
     check('other-tier', node('-e', ''), { timeoutSeconds: 30, exclusive: true, cost: 'initiative' }),
-    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['plan9'] }),
+    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['aix'] }),
     check('unselected', node('-e', ''), { timeoutSeconds: 30, exclusive: true, covers: ['docs/not-changed.md'] }),
     check('later', rendezvous(skippedB, skippedA), { timeoutSeconds: 30 }),
   ]);

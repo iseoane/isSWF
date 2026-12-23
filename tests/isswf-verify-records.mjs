@@ -27,7 +27,7 @@ try {
       check('job-one', node('-e', '')),
       check('init-one', node('-e', ''), { cost: 'initiative' }),
       check('ci-one', node('-e', ''), { cost: 'ci' }),
-      check('elsewhere', node('-e', ''), { platforms: ['plan9'] }),
+      check('elsewhere', node('-e', ''), { platforms: ['aix'] }),
     ],
     [],
     { '.factory/initiatives/I0001/plan.md': '# I0001: x\n' },
@@ -190,7 +190,7 @@ try {
   };
   const stamped = makeRepo('stamp', [
     check('ok', node('-e', '')),
-    check('elsewhere', node('-e', 'process.exit(1)'), { platforms: ['plan9'] }),
+    check('elsewhere', node('-e', 'process.exit(1)'), { platforms: ['aix'] }),
     check('ci-only', node('-e', 'process.exit(1)'), { cost: 'ci' }),
   ]);
   git(stamped.repo, 'update-ref', 'refs/remotes/origin/main', stamped.head);
@@ -416,7 +416,7 @@ try {
 
   // Through the CLI: a platform-limited initiative check puts the notice on stderr on win32 only, and stdout stays one JSON document.
   const limited = makeRepo('platform-limited', [
-    check('only-elsewhere', node('-e', '0'), { platforms: ['plan9'], cost: 'initiative' }),
+    check('only-elsewhere', node('-e', '0'), { platforms: ['aix'], cost: 'initiative' }),
   ]);
   const cli = verifyProcess(limited.repo, '--base', limited.head, '--tier', 'initiative');
   if (process.platform === 'win32') {
@@ -430,7 +430,7 @@ try {
   // The notice is written while the checks still run, not held until the end: with a check that takes a while, it arrives well before the process exits.
   if (process.platform === 'win32') {
     const slow = makeRepo('platform-limited-slow', [
-      check('only-elsewhere', node('-e', '0'), { platforms: ['plan9'], cost: 'initiative' }),
+      check('only-elsewhere', node('-e', '0'), { platforms: ['aix'], cost: 'initiative' }),
       check('slow', node('-e', 'setTimeout(() => {}, 2000)'), { cost: 'initiative' }),
     ]);
     const child = spawn(
