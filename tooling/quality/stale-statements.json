@@ -193,13 +193,13 @@
     },
     {
       "phrase": "A check that shares state with another must not rely on running alone.",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
       "since": "I0090/J003"
     },
     {
       "phrase": "Una comprobación que comparta estado con otra no debe depender de ejecutarse sola.",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "an exclusive check in the verification manifest now runs alone; other checks may overlap",
       "since": "I0090/J003"
     },
@@ -244,25 +244,25 @@
     },
     {
       "phrase": "`--report <absolute file>`",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from resolves a relative --report against the working directory",
       "since": "I0096/J001"
     },
     {
       "phrase": "`--report` value that is not an absolute path",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
       "since": "I0096/J001"
     },
     {
       "phrase": "`--report <fichero absoluto>`",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from resolves a relative --report against the working directory",
       "since": "I0096/J001"
     },
     {
       "phrase": "`--report` que no sea una ruta absoluta",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "review-from accepts a relative --report, so invalid-report no longer names a path form",
       "since": "I0096/J001"
     },
@@ -335,25 +335,25 @@
     },
     {
       "phrase": "An optional `routes` object records a host's route for one role",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "Un objeto `routes` opcional registra la vía de un host para un rol",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "routes entries are obsolete and ignored with a note; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "Running the researcher or worker as a Pi child from Claude Code",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "Ejecutar al investigador o al trabajador como hijo de Pi desde Claude Code",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
@@ -371,13 +371,13 @@
     },
     {
       "phrase": "`tools/isswf-pi-launch.mjs` runs the isSWF researcher (the default), the worker or the reviewer",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
     {
       "phrase": "`tools/isswf-pi-launch.mjs` ejecuta al investigador de isSWF (por defecto), al trabajador o al revisor",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "tools/isswf-pi-launch.mjs is retired and refused; isswf dispatch is the single route",
       "since": "I0103/J006"
     },
@@ -413,25 +413,25 @@
     },
     {
       "phrase": "A worker dispatch is counted against a limit",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
       "since": "I0103/J006 correction 1"
     },
     {
       "phrase": "Un despacho de worker se cuenta contra un límite",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "isswf dispatch runs are neither counted nor remembered; the ledger is scheduled for removal in J007",
       "since": "I0103/J006 correction 1"
     },
     {
       "phrase": "the envelope for a reviewer that has no bound git-evidence tools",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
       "since": "I0103/J006 correction 1"
     },
     {
       "phrase": "el sobre para un revisor que no tiene herramientas de evidencia de Git vinculadas",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the handoff serves every reviewer; the binding limit decides bound or unbound",
       "since": "I0103/J006 correction 1"
     },
@@ -449,13 +449,13 @@
     },
     {
       "phrase": "el revisor lee el archivo de diff del handoff, que la guarda verificó",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
       "since": "I0103/J006 correction 2"
     },
     {
       "phrase": "the reviewer reads the handoff diff file, which the guard verified",
-      "scope": "docs/*/operations.md",
+      "scope": "docs/*/*.md",
       "reason": "the unbound reviewer reads the handoff files the envelope names; the guard verifies the envelope and its diff by digest",
       "since": "I0103/J006 correction 2"
     },
@@ -550,12 +550,14 @@
       "since": "I0103/J007"
     },
     {
-      "phrase": "Assignment memory (both hosts)",
+      "phrase": "(?<!No )Assignment memory \\(both hosts\\)",
+      "regex": true,
       "reason": "no dispatch is remembered since the single delegation route",
       "since": "I0103/J007"
     },
     {
-      "phrase": "Memoria de asignaciones (ambos hosts)",
+      "phrase": "(?<!Sin )Memoria de asignaciones \\(ambos hosts\\)",
+      "regex": true,
       "reason": "no dispatch is remembered since the single delegation route",
       "since": "I0103/J007"
     },

@@ -8,7 +8,7 @@ Before the first native dispatch for new work, resolve `docs/durable-work.md` fr
 
 Select `<selected-state>` through the existing `tools/project-state.mjs` contract: preserve a sole existing `.isswf` or `.factory`; when neither exists, use the contract's new-project default. If both exist or the selected entry is unsafe, stop and reconcile; do not create another active root. The source `tools/isswf-plan.mjs` is optional: use its guarded recorder only when explicitly selected and its external plan-only grant/checkpoint conditions are satisfied. Native Markdown preparation does not require that CLI, legacy executor, runtime pin, grants, or installed source tooling.
 
-Before a launch, run `node <factory-root>/tools/isswf-record-new.mjs next --project ... --initiative ... --job ... --kind ...` for the job's next record ID; after it, run `create` with the launch data, and when the candidate is known, `complete` (`docs/en/operations.md`, Record creation).
+Before a launch, run `node <factory-root>/tools/isswf-record-new.mjs next --project ... --initiative ... --job ... --kind ...` for the job's next record ID; after it, run `create` with the launch data, and when the candidate is known, `complete` (`docs/en/records.md`, "Record creation").
 
 For a worker's attempt, run `create` with `--project <the worker's checkout>`, so the skeleton sits in the checkout the worker writes in and the record guard allows its edits (the command reads the brief and the in-progress plan at `--checkpoint` when that checkout lacks them, so neither is copied onto the branch); the coordinator writes a reviewer's record in that same job checkout, so every record of the job travels on its branch.
 
@@ -51,9 +51,9 @@ Each job needs `Status`, `Objective`, `Depends on`, `Brief` (exactly one link), 
 
 Two status terms differ: the plan job `Status` is the field this plan records, and the status-command result is what `isswf-status` reports after parsing the plan (its own `status` field, such as `observed`, `unknown` or `absent`).
 
-Prefer the plan edit command `tools/isswf-plan-edit.mjs` (`docs/en/operations.md`, Plan edit) for these field changes; hand edits remain valid.
+Prefer the plan edit command `tools/isswf-plan-edit.mjs` (`docs/en/records.md`, "Plan edit") for these field changes; hand edits remain valid.
 
-An automatic check reports plan and record violations right after each write (`docs/en/operations.md`, Automatic check after a write); act on what it reports. Create files without replacing unrelated existing records; inspect the target and refuse conflicts.
+An automatic check reports plan and record violations right after each write (`docs/en/records.md`, "Automatic check after a write"); act on what it reports. Create files without replacing unrelated existing records; inspect the target and refuse conflicts.
 
 State is evidence only, not process liveness, execution authority, acceptance, or authorization. Keep the changed-candidate delta rule and operator authority/budget rules: identify affected deltas, rerun affected checks, retain adverse/inconclusive evidence and obtain affected independent judgment only when risk or an explicit requirement calls for it.
 

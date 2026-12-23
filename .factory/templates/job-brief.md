@@ -42,7 +42,7 @@
 
 ## Flow
 
-Optional; delete this section unless the job may skip the independent review. `isswf-flow` reads only one fenced `json` block here: `{ "review": "light", "paths": [<exact repository-relative files>], "coverage": [{ "criterion": <n>, "command": "node tests/<file>.mjs ." }] }` (docs/en/operations.md, "Job flow"). Any other content gives the full flow.
+Optional; delete this section unless the job may skip the independent review. `isswf-flow` reads only one fenced `json` block here: `{ "review": "light", "paths": [<exact repository-relative files>], "coverage": [{ "criterion": <n>, "command": "node tests/<file>.mjs ." }] }` (docs/en/integration.md, "Job flow"). Any other content gives the full flow.
 
 ## Inputs and bases
 

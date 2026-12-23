@@ -20,7 +20,7 @@ import {
   temp,
 } from './support/integrate-fixture.mjs';
 
-// The initiative-branch flow (docs/en/operations.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
+// The initiative-branch flow (docs/en/integration.md, "Initiative-branch integration (default)"): a reviewed, stamped job merges into `initiative/<ID>` without a PR; one PR then carries the branch to main.
 const tools = (name) => import(pathToFileURL(join(source, 'tools', name)).href);
 const { integrateInitiative, close, wslCloseCommand } = await tools('isswf-integrate.mjs');
 const { coverage } = await tools('isswf-handoff.mjs');

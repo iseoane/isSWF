@@ -98,7 +98,7 @@ const declaredNote = ({ installs, problem, branch, ref }) => {
     return `The installs this project declares could not be read, so none is allowed: ${problem}.`;
   if (installs.length)
     return `The installs this project declares in ${ref} are ${installs.map((command) => `\`${command}\``).join(', ')}: run one exactly as written, at the root of a checkout of this repository.`;
-  return `This project declares no locked install. To declare one, add \`"lockedInstalls": ["<exact command>"]\` to \`${PROJECT_GUARDS_FILE}\` in its state directory (\`.isswf/\` or \`.factory/\`) on the base branch \`${branch}\` (<factory-root>/docs/en/operations.md, Declared locked installs).`;
+  return `This project declares no locked install. To declare one, add \`"lockedInstalls": ["<exact command>"]\` to \`${PROJECT_GUARDS_FILE}\` in its state directory (\`.isswf/\` or \`.factory/\`) on the base branch \`${branch}\` (<factory-root>/docs/en/guards.md, "Declared locked installs").`;
 };
 
 // A command of the line that hides the directory is why a declared command, typed exactly, is still refused.
@@ -108,7 +108,7 @@ const untrackedNote = (command, { installs }) => {
     : undefined;
   return hiding === undefined
     ? ''
-    : ` This line has \`${hiding}\`, which hides the directory it runs in, so no declared command is allowed in it: run a declared command without it, and declare the program by its path instead of activating an environment (<factory-root>/docs/en/operations.md, Declared locked installs).`;
+    : ` This line has \`${hiding}\`, which hides the directory it runs in, so no declared command is allowed in it: run a declared command without it, and declare the program by its path instead of activating an environment (<factory-root>/docs/en/guards.md, "Declared locked installs").`;
 };
 
 const toolingNote = (tooling) =>

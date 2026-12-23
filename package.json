@@ -47,7 +47,17 @@
     "docs/durable-work.md",
     "docs/host-portability.md",
     "docs/source-activation.md",
-    "docs/issue-intake.md"
+    "docs/issue-intake.md",
+    "docs/en/operations.md",
+    "docs/en/guards.md",
+    "docs/en/dispatch.md",
+    "docs/en/review.md",
+    "docs/en/verification.md",
+    "docs/en/integration.md",
+    "docs/en/records.md",
+    "docs/en/status-and-usage.md",
+    "docs/en/projects.md",
+    "docs/en/session-reminders.md"
   ],
   "pi": {
     "extensions": [

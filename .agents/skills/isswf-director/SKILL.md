@@ -9,7 +9,7 @@ The director gives the operator one view across the projects on this machine. It
 
 ## 1. Run the portfolio command
 
-Run `portfolio` with the launcher of the distribution actually in use: `node <factory-root>/tools/isswf-projects.mjs portfolio`, where `<factory-root>` is the trusted root resolved from the loaded package. The command is read-only: it reads the per-user project inventory and each project's plans and records through the same shared reader as the director pane (`tools/isswf-snapshot-core.mjs`), and it runs no `claude`, `pi`, network call or write. It starts no process. The operations guide, "Project inventory", describes its fields and limits.
+Run `portfolio` with the launcher of the distribution actually in use: `node <factory-root>/tools/isswf-projects.mjs portfolio`, where `<factory-root>` is the trusted root resolved from the loaded package. The command is read-only: it reads the per-user project inventory and each project's plans and records through the same shared reader as the director pane (`tools/isswf-snapshot-core.mjs`), and it runs no `claude`, `pi`, network call or write. It starts no process. `docs/en/projects.md`, "Project inventory", describes its fields and limits.
 
 If it refuses (`ok: false`), report the `code` and stop. Do not repair the inventory or any project.
 

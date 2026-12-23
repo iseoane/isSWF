@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Prints which flow applies to a job and its next step as one JSON object (docs/en/operations.md, "Job flow"). It reads the plan, the brief,
+// Prints which flow applies to a job and its next step as one JSON object (docs/en/integration.md, "Job flow"). It reads the plan, the brief,
 // the records and Git, writes nothing and calls no model; the rules are in tools/isswf-flow-core.mjs. `isswf dispatch` calls `flowOf` too.
 import { spawnSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';

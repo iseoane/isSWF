@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Integrates a reviewed job: checks review coverage and exact-head CI, merges with the head pinned, records the close in the plan, pushes that
-// records-only commit and removes the job worktree and branch (docs/en/operations.md, "Job integration"). It never judges risk or acceptance itself.
+// records-only commit and removes the job worktree and branch (docs/en/integration.md, "Job integration"). It never judges risk or acceptance itself.
 // A job of an initiative in the initiative-branch flow (`Integration: initiative-branch`, or no line) merges into `initiative/<ID>` on its
 // job-tier stamp instead, and `integrateInitiative` merges that branch's one PR. A job the flow tool computes as `light` needs its evidence in
 // place of a review. `close` is the one command for such a job: a preflight that lists every missing step, then the job tier, the records
