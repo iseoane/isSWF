@@ -769,6 +769,85 @@ try {
   // A project without `.factory/visual-surfaces.json` gets no visual field or line (the exact prompt lines above show it).
   assert.equal(envelope.visualSurfaces, undefined);
 
+  // Floors read the content of the change and the paths the project declares, both from a real Git range.
+  {
+    const GUARDS = '.factory/project-guards.json';
+    const commit = async (files, message) => {
+      for (const [path, content] of Object.entries(files))
+        if (content === null) await rm(join(root, path));
+        else await write(path, content);
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', message);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    // A stamped candidate, so the Verification floor is the one the change itself sets.
+    const stamp = async (sha) => {
+      git(root, 'update-ref', 'refs/remotes/origin/main', sha);
+      await write(
+        `.git/isswf/verification-stamps/${sha}.json`,
+        JSON.stringify({ candidate: sha, tier: 'job', base: sha, checks: [] }),
+      );
+    };
+    const floorReview = (from, to, name) =>
+      review([], { '--base': from, '--candidate': to, '--checkpoint': to, '--out': join(temp, `out-floors-${name}`) });
+    const lineOf = async (from, to, name) => {
+      await stamp(to);
+      const result = await floorReview(from, to, name);
+      assert.equal(result.ok, true, JSON.stringify(result));
+      return result.envelope.riskFloors.line;
+    };
+    const twoChecks = 'assert.ok(first);\nassert.ok(second);\n';
+
+    const testsBase = await commit(
+      { 'tests/gone.mjs': twoChecks, 'tests/kept.mjs': twoChecks, 'tests/grows.mjs': twoChecks },
+      'tests',
+    );
+    const weakened = await commit(
+      {
+        'tests/gone.mjs': null,
+        'tests/kept.mjs': "assert.ok(first);\ntest.skip('later');\n",
+        'tests/grows.mjs': `${twoChecks}assert.ok(third);\n`,
+      },
+      'weaken tests',
+    );
+    const weakenedLine = await lineOf(testsBase, weakened, 'weakened');
+    assert.match(weakenedLine, /^Mechanical floors: verification:medium \(/u);
+    for (const part of [
+      'tests/gone.mjs is flagged test-deleted',
+      'tests/kept.mjs is flagged test-skip',
+      'tests/kept.mjs is flagged test-assertions-removed',
+    ])
+      assert.ok(weakenedLine.includes(part), weakenedLine);
+    assert.ok(!weakenedLine.includes('tests/grows.mjs'), weakenedLine);
+
+    // The declaration is read at the base: the candidate that drops its own entry is still flagged by it, and is flagged for the edit.
+    const declaredBase = await commit(
+      { [GUARDS]: JSON.stringify({ schemaVersion: 1, ciPaths: ['pipelines\\**'] }) },
+      'declare guards',
+    );
+    const narrowed = await commit(
+      { [GUARDS]: '{"schemaVersion":1}', 'pipelines/release.yml': 'steps: []\n' },
+      'change a pipeline and drop its declaration',
+    );
+    const declaredLine = await lineOf(declaredBase, narrowed, 'declared');
+    for (const part of [`${GUARDS} is flagged quality`, 'pipelines/release.yml is flagged workflow'])
+      assert.ok(declaredLine.includes(part), declaredLine);
+
+    // A malformed file refuses, at the base and at a candidate that touches it, before anything is written.
+    const broken = await commit({ [GUARDS]: '{' }, 'break the declaration');
+    const later = await commit({ 'pipelines/release.yml': 'steps: [a]\n' }, 'change after the broken file');
+    for (const [from, to, name, fix] of [
+      [narrowed, broken, 'broken-candidate', /correct it in the job/u],
+      [broken, later, 'broken-base', /not valid JSON.*correct it on the base branch, outside the job/u],
+    ]) {
+      const result = await floorReview(from, to, name);
+      refuses(result, 'project-guards-invalid');
+      assert.match(result.detail ?? '', fix, name);
+      await assert.rejects(stat(join(temp, `out-floors-${name}`)), { code: 'ENOENT' }, name);
+    }
+    await commit({ [GUARDS]: null }, 'remove the declaration');
+  }
+
   // Visual surfaces: the record at the base names the surfaces; a candidate that changes one states it, and whether the latest attempt at the candidate carries captures.
   {
     const SURFACES = '.factory/visual-surfaces.json';

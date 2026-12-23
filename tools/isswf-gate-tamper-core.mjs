@@ -1,14 +1,16 @@
 // The gate-tamper check: from a diff's paths and content alone, whether a change touches the checks that judge it or weakens a test.
 // No Node imports. `isswf-integrate` refuses a flagged job without a review that names each flag or an operator approval; a risk floor
 // (I0108 J015) can read the same flags. Paths are matched in lower case with `/` separators, so a Windows or case-insensitive spelling is flagged too;
-// only the Java, Kotlin and C# test names are matched in their own case.
+// only the Java, Kotlin and C# test names are matched in their own case. A project adds CI and quality paths in `<state>/project-guards.json`.
+
+import { matchPersonPaths } from './isswf-person-paths-core.mjs';
 
 const CHECK_TOOLS = [
   /^tools\/check-[^/]+\.mjs$/u,
   /^tools\/[^/]*guard[^/]*\.mjs$/u,
   /^tools\/isswf-(?:verify|verification|integration-gate|record-check|review-checks|flow|integrate|delivery|acceptance|handoff|gate-tamper)[^/]*\.mjs$/u,
 ];
-const QUALITY_FILES = [/^\.(?:factory|isswf)\/verification\.json$/u];
+const QUALITY_FILES = [/^\.(?:factory|isswf)\/(?:verification|project-guards)\.json$/u];
 const WORKFLOWS = [
   /^\.(?:github\/(?:workflows|actions)|circleci|azure-pipelines|buildkite|woodpecker)\//u,
   /^(?:\.gitlab-ci\.yml|bitbucket-pipelines\.yml|\.travis\.yml|\.drone\.yml|\.woodpecker\.yml|appveyor\.yml)$/u,
@@ -134,19 +136,52 @@ export function patchLines(patch) {
   return { added, removed };
 }
 
+export const PROJECT_GUARDS_FILE = 'project-guards.json';
+const GUARD_LISTS = ['ciPaths', 'qualityPaths'];
+const NO_GUARDS = { ciPaths: [], qualityPaths: [] };
+
+/**
+ * The `{ ciPaths, qualityPaths }` a project declares; both empty when there is no file (`source` undefined). A file that does not parse
+ * or breaks the schema throws code `project-guards-invalid` with the reason in `detail`, so it is never read as absent.
+ */
+export function parseProjectGuards(source) {
+  if (source === undefined) return NO_GUARDS;
+  const invalid = (detail) =>
+    Object.assign(new Error(`${PROJECT_GUARDS_FILE}: ${detail}`), { code: 'project-guards-invalid', detail });
+  let record;
+  try {
+    record = JSON.parse(source.replace(/^\uFEFF/u, ''));
+  } catch {
+    throw invalid('the file is not valid JSON');
+  }
+  if (record?.schemaVersion !== 1) throw invalid('"schemaVersion" must be 1');
+  const unknown = Object.keys(record).find((key) => key !== 'schemaVersion' && !GUARD_LISTS.includes(key));
+  if (unknown !== undefined) throw invalid(`unknown key "${unknown}"`);
+  return Object.fromEntries(
+    GUARD_LISTS.map((key) => {
+      const list = Object.hasOwn(record, key) ? record[key] : [];
+      if (!Array.isArray(list) || !list.every((glob) => typeof glob === 'string' && glob.trim() !== ''))
+        throw invalid(`"${key}" must be an array of non-empty strings`);
+      return [key, list];
+    }),
+  );
+}
+
 /**
  * The flags of a change set: `[{ flag, path }]`, in change order. `changes` is `[{ path, deleted, added, removed }]`, `added` and `removed` the content
  * lines (only a test's are read). Flags: `workflow`, `quality`, `check-tool`, `hook`, and for a test `test-deleted`, `test-skip` (an added line that skips tests)
- * and `test-assertions-removed` (more assertion calls removed than added back).
+ * and `test-assertions-removed` (more assertion calls removed than added back). `guards` are the project's declared paths, which only add flags.
  */
-export function gateTamperFlags(changes) {
+export function gateTamperFlags(changes, { ciPaths = [], qualityPaths = [] } = {}) {
+  const declared = (path, globs) => matchPersonPaths([path], globs).length > 0;
   const flags = [];
   for (const change of changes) {
     const path = normal(change.path),
       lower = path.toLowerCase();
     const flag = (name) => flags.push({ flag: name, path });
-    if (matches(lower, WORKFLOWS)) flag('workflow');
-    if (lower.startsWith('tooling/quality/') || matches(lower, QUALITY_FILES)) flag('quality');
+    if (matches(lower, WORKFLOWS) || declared(path, ciPaths)) flag('workflow');
+    if (lower.startsWith('tooling/quality/') || matches(lower, QUALITY_FILES) || declared(path, qualityPaths))
+      flag('quality');
     if (matches(lower, CHECK_TOOLS)) flag('check-tool');
     if (matches(lower, HOOKS)) flag('hook');
     if (!isTestPath(path)) continue;

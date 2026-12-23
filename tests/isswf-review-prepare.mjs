@@ -1247,6 +1247,33 @@ try {
     Object.fromEntries(Array.from({ length: 12 }, (_, n) => [`tools/check-many-${10 + n}.mjs`, 'export {};\n'])),
   );
   assert.match(tokenLines(await taskOf({ '--candidate': many })).at(-1), /check-many-18\.mjs, and 3 more$/u);
+
+  // A path the project declares at the merge base is named too, and a malformed declaration refuses with no review record.
+  const GUARDS = '.factory/project-guards.json';
+  const declare = async (text) => {
+    const tip = await commitFiles('declare guards', { [GUARDS]: text });
+    git(flagged.root, 'update-ref', 'refs/remotes/origin/initiative/I0001', tip);
+    return tip;
+  };
+  await declare('{"schemaVersion":1,"ciPaths":["pipelines\\\\**"]}');
+  const piped = await commitFiles('change a pipeline', { 'pipelines/release.yml': 'steps: []\n' });
+  assert.deepEqual(tokenLines(await taskOf({ '--candidate': piped })), [
+    '- gate-tamper:workflow: pipelines/release.yml',
+  ]);
+  const refused = (candidate, fix) => {
+    preparations += 1;
+    const result = flagged.prepare({ '--candidate': candidate, '--out': join(temp, `out-flags-${preparations}`) });
+    assert.equal(result.code, 'project-guards-invalid', JSON.stringify(result));
+    assert.equal(result.record, undefined);
+    assert.match(result.detail, fix);
+    git(flagged.root, 'checkout', '-q', '--', flagged.roundAttemptPath);
+  };
+  refused(await commitFiles('break it in the job', { [GUARDS]: '{' }), /correct it in the job/u);
+  await declare('{"schemaVersion":2}');
+  refused(
+    await commitFiles('work over a broken base', { 'src/a.txt': 'again\n' }),
+    /schemaVersion.*correct it on the base branch, outside the job/u,
+  );
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

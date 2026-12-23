@@ -335,6 +335,7 @@ try {
   await copyFile(join(source, 'tools/git-evidence.mjs'), join(root, 'git-evidence.mjs'));
   await copyFile(join(source, 'tools/isswf-handoff-core.mjs'), join(root, 'isswf-handoff-core.mjs'));
   await copyFile(join(source, 'tools/isswf-gate-tamper-core.mjs'), join(root, 'isswf-gate-tamper-core.mjs'));
+  await copyFile(join(source, 'tools/isswf-person-paths-core.mjs'), join(root, 'isswf-person-paths-core.mjs'));
   const missingLoader = new sdk.DefaultResourceLoader({
     cwd: workspace,
     agentDir: profile,

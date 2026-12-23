@@ -17,7 +17,7 @@ import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base
 import { deriveState, refusalFor } from './isswf-delivery-core.mjs';
 import { flowFacts } from './isswf-flow.mjs';
 import { lightEvidence } from './isswf-flow-core.mjs';
-import { initiativeTarget, integrationTarget, jobChanges } from './isswf-gate-tamper-changes.mjs';
+import { initiativeTarget, integrationTarget, judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { gateTamperFlags, unnamedFlags } from './isswf-gate-tamper-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
@@ -181,7 +181,8 @@ function checkRequest({ project, initiative, job, branch, head, pr, repo, remote
 
 // The gate-tamper flags of the job's diff against `into` that no V record of the job at `records` names: `{ flags, paths }`, both empty when nothing is unnamed.
 function unnamedTamper({ git, root, head, into, records, stateDir, initiative, job }) {
-  const flagged = gateTamperFlags(jobChanges({ git: (args) => git(root, args).stdout, head, into }));
+  const { changes, guards } = judgedChanges({ git: (args) => git(root, args).stdout, head, into, stateDir });
+  const flagged = gateTamperFlags(changes, guards);
   if (!flagged.length) return { flags: [], paths: [] };
   const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
   const reviews = git(root, ['ls-tree', '--name-only', records, dir])
@@ -485,7 +486,8 @@ export async function integrate(request) {
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
     if (diverged) return refuse('primary-diverged', diverged);
-    if (!resuming && gateTamperApproval === undefined) {
+    if (!resuming) {
+      // Read with an approval too: the approval covers flagged paths, not a declaration that cannot be read.
       const tamper = unnamedTamper({
         git,
         root,
@@ -496,7 +498,8 @@ export async function integrate(request) {
         initiative,
         job,
       });
-      if (tamper.flags.length) return refuse('gate-tamper-flagged', { state: found.state, ...tamper });
+      if (gateTamperApproval === undefined && tamper.flags.length)
+        return refuse('gate-tamper-flagged', { state: found.state, ...tamper });
     }
     // The push below bypasses the shell guard, so the records-only grant the guard reads is checked here on the remote's base, before anything is merged.
     const setup = git(root, ['show', `${upstream}:${found.stateDir}/project-setup.md`], { check: false });
@@ -633,7 +636,10 @@ export async function integrate(request) {
       ...(warning ? { warning } : {}),
     };
   } catch (error) {
-    return refuse(error.code ?? 'integration-failed', { message: error.message });
+    return refuse(error.code ?? 'integration-failed', {
+      message: error.message,
+      ...(error.detail && { detail: error.detail }),
+    });
   }
 }
 
@@ -897,7 +903,7 @@ export async function close(request) {
     } else if (!facts.reviews.length) need('no-review');
     else if (!facts.uncovered || facts.uncovered.length) need('not-covered', { uncovered: facts.uncovered ?? null });
 
-    if (gateTamperApproval === undefined) {
+    {
       const tamper = unnamedTamper({
         git,
         root,
@@ -908,7 +914,7 @@ export async function close(request) {
         initiative,
         job,
       });
-      if (tamper.flags.length) need('gate-tamper-flagged', tamper);
+      if (gateTamperApproval === undefined && tamper.flags.length) need('gate-tamper-flagged', tamper);
     }
 
     const worktree = worktreeOf(git, root, branch);
@@ -968,7 +974,10 @@ export async function close(request) {
     const result = await integrate(forward);
     return publish.length ? { ...result, published: publish } : result;
   } catch (error) {
-    return refuse(error.code ?? 'close-failed', { message: error.message });
+    return refuse(error.code ?? 'close-failed', {
+      message: error.message,
+      ...(error.detail && { detail: error.detail }),
+    });
   }
 }
 

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
 import { rm } from 'node:fs/promises';
-import { addBranch, expectRefusal, fakeGh, fixture, integrate, request, temp } from './support/integrate-fixture.mjs';
+import {
+  addBranch,
+  expectRefusal,
+  fakeGh,
+  fixture,
+  forgeCommit,
+  git,
+  integrate,
+  request,
+  temp,
+} from './support/integrate-fixture.mjs';
 
 try {
   {
@@ -47,6 +57,32 @@ try {
       reviewNote: '\ngate-tamper:workflow gate-tamper:test-skip\n',
     });
     assert.equal((await integrate(request(named, fakeGh(named).gh))).ok, true, 'a review naming each flag integrates');
+  }
+  {
+    // Paths the project declares are flagged too, read at the merge base, so the job's own declaration changes nothing for itself.
+    const f = await fixture();
+    const GUARDS = '.factory/project-guards.json';
+    // A branch off a new base that holds `text` as the declaration.
+    const onBase = async (name, text, options) => {
+      forgeCommit(f, { [GUARDS]: text }, `declare ${name}`);
+      git(f.project, 'pull', '-q', '--ff-only', 'origin', 'main');
+      return addBranch({ ...f, base: git(f.project, 'rev-parse', 'HEAD') }, name, options);
+    };
+    const declared = await onBase('declared', '{"schemaVersion":1,"ciPaths":["pipelines\\\\**"]}', {
+      files: { 'pipelines/release.yml': 'steps: []\n', [GUARDS]: '{"schemaVersion":1}\n' },
+    });
+    const flagged = await integrate(request(declared, fakeGh(declared).gh));
+    assert.deepEqual(
+      flagged.paths,
+      [`${GUARDS} (quality)`, 'pipelines/release.yml (workflow)'],
+      JSON.stringify(flagged),
+    );
+    const broken = await onBase('broken', '{"schemaVersion":1,"extra":[]}');
+    for (const approval of [undefined, 'approved by the operator']) {
+      await expectRefusal(broken, fakeGh(broken), 'project-guards-invalid', { gateTamperApproval: approval });
+      const refused = await integrate(request(broken, fakeGh(broken).gh, { gateTamperApproval: approval }));
+      assert.match(refused.detail, /unknown key "extra".*correct it on the base branch, outside the job/u);
+    }
   }
   console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
 } finally {
