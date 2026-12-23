@@ -984,6 +984,36 @@
       "phrase": "la cabeza está en el historial de `<remote>/<base>`, como la deja un commit de fusión",
       "reason": "the Spanish guide says the same",
       "since": "I0127/J013"
+    },
+    {
+      "phrase": "Pushes to other branches, deletes, `--tags`, `--all`",
+      "reason": "a push with --tags that names a refspec is judged by its refspecs",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "No se comprueban los pushes a otras ramas, los borrados, `--tags`, `--all`",
+      "reason": "the Spanish guide also judges a push with --tags and a refspec",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "and a plan is not checked",
+      "reason": "a plan is refused for a home path on a line its base version does not hold",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "y un plan no se comprueba",
+      "reason": "the Spanish records guide also states the plan rule",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "Its reading of quotes and comments is simple",
+      "reason": "the guard reads quotes, comments and heredocs in one pass in the shell's order",
+      "since": "I0127/J014"
+    },
+    {
+      "phrase": "Su lectura de comillas y comentarios es sencilla",
+      "reason": "the Spanish guide also describes the one-pass reading",
+      "since": "I0127/J014"
     }
   ]
 }

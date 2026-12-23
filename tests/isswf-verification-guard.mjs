@@ -59,6 +59,14 @@ try {
     assert.match(refused.deny, /tools\/check\.mjs/u);
     assert.match(refused.deny, /isswf-verify/u);
     // Staging the manifest with a hash that is still stale is refused, naming the path and the fix.
+    for (const message of ['"fix \\"x\\" bug"', '"Revert \\"add x\\""'])
+      assert.equal(
+        (await check(`git commit -m ${message}`)).deny?.split('is stale').length,
+        2,
+        `a stale index is refused once with ${message}`,
+      );
+    // A commit that only the PowerShell reading finds is still judged.
+    assert.ok((await check('cd "tools\\" ; git commit -m "x"')).deny, 'a commit after a path that ends in a backslash');
     write(repo, `${state}/verification.json`, manifest('unrefreshed'));
     run(repo, 'add', '-A');
     const stale = await check('git commit -m unrefreshed');
@@ -81,6 +89,16 @@ try {
     assert.ok((await check('git commit -am all')).deny, '-a commits the working tree');
     assert.ok((await check('git commit -m path tools/check.mjs')).deny, 'a pathspec commits the working tree');
     assert.ok((await check('git add -A && git commit -m chained')).deny, 'a chained add commits the working tree');
+    // Escaped quotes in a message are read both ways, and neither reading makes the commit record the working tree or a later add.
+    for (const message of ['"fix \\"x\\" bug"', '"Revert \\"add x\\""']) {
+      assert.equal((await check(`git commit -m ${message}`)).deny, undefined, `only the index counts for ${message}`);
+      assert.equal(
+        (await check(`git commit -m ${message} && git add -A`)).deny,
+        undefined,
+        `an add after the commit does not count for ${message}`,
+      );
+      assert.ok((await check(`git commit -a -m ${message}`)).deny, `-a still commits the working tree with ${message}`);
+    }
     // A deleted derivedFrom path changes what the manifest derives from.
     run(repo, 'checkout', '-q', '--', 'tools/check.mjs');
     run(repo, 'rm', '-q', 'tools/check.mjs');

@@ -1,6 +1,6 @@
 // No Node imports, like isswf-records-push-guard-core.mjs: the caller passes a `git` runner and a `read` function.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { basename, stripPrefixes, tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
@@ -381,7 +381,7 @@ async function integrationsIn(command, cwd, git) {
     const top = await git(['rev-parse', '--show-toplevel'], dir);
     if (top.exitCode !== 0) continue;
     const root = top.stdout.trim();
-    const base = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+    const base = await resolveBaseBranch((argv) => git(argv, root), remote);
     const current = await git(['symbolic-ref', '--short', '-q', 'HEAD'], root);
     const branch = current.exitCode === 0 ? current.stdout.trim() : undefined;
     let refs = operands;
@@ -520,7 +520,7 @@ async function storedStamp(store, sha, read) {
 // The commit `isswf-verify --tier job` without `--base` selects checks against at `sha`: the merge base with the configured base branch's ref, which is also what a stamp records as its `base`. Undefined when it does not resolve or a fault answers; a stamp cannot be checked for admission without it.
 async function admitBaseOf(root, sha, git) {
   try {
-    const branch = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root));
+    const branch = await resolveBaseBranch((argv) => git(argv, root));
     const merged = await git(['merge-base', sha, baseBranchRef(branch)], root);
     const base = merged.stdout.trim();
     return merged.exitCode === 0 && COMMIT_SHA.test(base) ? base : undefined;

@@ -31,6 +31,17 @@ try {
   assert.match(refused.deny ?? '', /plan commit guard/u);
   assert.match(refused.deny, /\.factory\/initiatives\/I0001\/plan\.md/u);
   assert.match(refused.deny, /unsafe-brief-reference/u);
+  for (const message of ['"fix \\"x\\" bug"', '"Revert \\"add x\\""'])
+    assert.equal(
+      (await check(`git commit -m ${message}`)).deny?.split('unsafe-brief-reference').length,
+      refused.deny.split('unsafe-brief-reference').length,
+      `a broken staged plan is refused once with ${message}`,
+    );
+  // A commit that only the PowerShell reading finds is still judged.
+  assert.ok(
+    (await check('cd ".factory\\" ; git commit -m "x"')).deny,
+    'a commit after a path that ends in a backslash',
+  );
   // The index is what the commit records: a fixed working tree with the broken plan still staged is refused, and a fixed index passes.
   writeFileSync(planPath, good);
   assert.ok((await check('git commit -m bad')).deny);
@@ -42,6 +53,16 @@ try {
   assert.equal((await check('git commit -m unstaged')).deny, undefined, 'an unstaged change is not committed');
   assert.ok((await check('git commit -qam all')).deny, '-am commits the working tree');
   assert.ok((await check('git commit --all -m all')).deny);
+  // Escaped quotes in a message are read both ways, and neither reading makes the commit record the working tree or a later add.
+  const quoted = ['"fix \\"x\\" bug"', '"Revert \\"add x\\""'];
+  for (const message of quoted) {
+    assert.equal((await check(`git commit -m ${message}`)).deny, undefined, `only the index counts for ${message}`);
+    assert.equal(
+      (await check(`git commit -m ${message} && git add -A`)).deny,
+      undefined,
+      `an add after the commit does not count for ${message}`,
+    );
+  }
   // Before the command runs, a chained `git add` has not staged the plan yet, and a pathspec commits the working-tree file.
   assert.ok((await check('git add -A && git commit -m chained')).deny, 'a chained add commits the working tree');
   assert.ok(

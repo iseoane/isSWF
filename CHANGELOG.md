@@ -8,6 +8,11 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - `integrate` and `close` refuse a job whose last review failed, and both count the reviews of the job branch and of the base.
 - The CI state counts every run of a head, so a passing run no longer hides a failed one of the same workflow.
 - `isswf-verify` refuses `covers` and `platforms` values that would never select their check (the branch that corrects them verifies itself), writes no stamp or close record when `HEAD` moved during the run, and names `git config isswf.baseBranch` when the base does not resolve.
+- The guards read quotes, comments, here-strings and shifts as the shell does, so a command after one of them is checked.
+- The package refusal covers the usual install and update commands of each package manager it names, such as `composer require`, `cargo add`, `yarn global add` and `gem update`.
+- `git push <remote> <branch> --tags` is checked like a push of that branch.
+- In a project whose remote has no `main`, the guards protect the branch of the remote's `HEAD`, such as `master`, without `isswf.baseBranch`.
+- Weakened tests are flagged also with an external diff tool, colored diffs, a text conversion or a `-diff` attribute, `**/` matches files in the root, and a home path is found after a CI runner's path. A plan is refused for a home path on a line it adds.
 - The check for weakened tests and changed CI covers both state directories, the usual test frameworks of JavaScript, Python, Go, Java, Kotlin, Ruby and C#, and the usual CI systems.
 - The merge-risk floor reads the content of a change to tests. A project can declare more CI and quality paths in `<state>/project-guards.json`.
 - The delegation packages are updated for published security fixes. `isswf dispatch` notes a prefix installed from another release, so repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages).
