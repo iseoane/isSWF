@@ -18,6 +18,7 @@ Integration: initiative-branch
 - 2026-12-23: Corrections of the full audit. The coordinator reported the findings of J011 ([A001](jobs/J011/A001.md)) and recommended three correction jobs: integration and verification with the blocking finding, guards, and guides in both languages. It asked "¿Apruebas los tres trabajos, incluidos los cambios en guardas y en el código de integración?". The operator answered "Apruebo!!". This adds and starts J013, J014 and J015. It covers the refusal of a job whose last review says `fail` (B-F5). The minor code findings A-F5, A-F6, B-F9, B-F10 and B-F11 are not corrected. The operator also agreed to run the performance audit after the corrections ("Mejor dejamos la auditoría de performance para cuando esté ok"), so J012 now depends on them. J013 and J014 change different files and run at the same time, each in its own worktree; J015 follows, because its guides describe the result.
 - 2026-12-23: Unused historical files. The operator wrote "Si antes de la auditoría de performance, quizás deberíamos auditar y quitar lo histórico que ya no se usa..". This adds J016 between J015 and J012, so the performance audit measures what stays. J016 first reports the list of candidates with who uses each one, and removes nothing until the operator approves the list. A change to `REVIEW.md`, which names the Python prototype, needs its own approval.
 - 2026-12-23: Files that J016 removes. The coordinator listed the candidates in two groups and the operator answered "Ok y ok, los diagramas solo uso los actuales los antiguos ya no". Approved: the Python prototype (`isswf/`, `tests/test_u1.py` and `examples/` except `examples/u1/proposal.json`, which other tests use) with its line in `REVIEW.md`; `tools/pi-jsonl-projection.mjs`; `tooling/maintenance/archive-audit.mjs`; the tests and fixtures of the two skill splits; `tests/git-evidence.md`; each with its test. Also `.factory/models.json`, the reading of the traces of the old Pi launcher, and the copy of the old methodology in each release if nothing needs it. Kept: the warning about open work of the old executor in `tools/isswf.mjs`, the state migration, the Windows measurement workflow and the records. The coordinator had listed the diagram workflow as old, but it publishes the current diagrams that the README links, so it stays and only the sentence of `docs/workflow-index.html` that calls them legacy is corrected.
+- 2026-12-23: Performance proposals. The coordinator reported the three proposals of J012 ([A001](jobs/J012/A001.md)). The operator first wrote "No primero quitaría el trabajo de más" about a rewrite in Go or Rust, so no rewrite and no prototype is planned, and then "Quiero todas las propuestas". This adds and starts J017 (proposals 1 and 2, which change the same code) and J018 (proposal 3). They run one after the other, because a second worker would disturb the timings. In proposal 2 each check keeps running as itself and also counts its processes, instead of taking its result from the budget run, so no evidence is weakened.
 
 ## J001
 
@@ -246,13 +247,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: in-progress
+- Status: completed
 - Size: S, one measurement session and one report
 - Objective: The operator can choose, from measured proposals, how isSWF uses less time, memory and CPU
 - Depends on: J011, J013, J014, J015, J016
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on `i0127-j012-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -261,7 +262,9 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- A001 complete at edfb53b2, measured at d4561ec6, with three proposals; it changes no code, so it has no review
+- Repeated by the coordinator on a quiet machine: job tier 330 s to 273 s with proposal 1, 72 passed in both; the 74 rows that ran twice pass once with the counter and all fit their budgets; Stop hook reader 0.75 s and 465 MB to 0.47 s and 107 MB
+- The operator chose all three proposals (Decisions 2026-12-23)
 
 ## J013
 
@@ -347,6 +350,46 @@ Integration: initiative-branch
 
 - V002 pass on e9faa277; job tier exit 0 at 009abf3e (73 passed); check-quality exit 0
 - merge risk: high (V002)
+
+## J017
+
+- Status: in-progress
+- Size: M, an optional field of the verification runner, its consumer, the order of the rows and two tests
+- Objective: The job tier takes less time with the same checks and the same evidence
+- Depends on: J012, J016
+- Brief: [brief-r1.md](jobs/J017/brief-r1.md)
+- Blocker: None.
+- Next step: Worker attempt A001 on `i0127-j017-a001`.
+
+### Acceptance
+
+- Base and candidate compared back to back: the tier is faster and the same checks pass.
+- No budgeted script that passed as its own row runs again in the same tier. A row that fails, times out or exceeds its budget still fails, and a missing count runs the script again.
+- A project that does not use the new field sees no difference.
+
+### Evidence
+
+- None.
+
+## J018
+
+- Status: pending
+- Size: M, two readers of transcripts with one rule for lines
+- Objective: A long session no longer pays half a gigabyte of memory at the end of a turn or at a record check
+- Depends on: J012, J017
+- Brief: [brief-r1.md](jobs/J018/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief after J017 is integrated.
+
+### Acceptance
+
+- Old and new readers return identical results on the same fixtures, limits and torn lines included.
+- The Stop hook needs under half of the memory on a transcript of about 100 MB and is not slower. The usage reader changes only if a prototype saves at least a third.
+- A host that cannot read by lines works as before.
+
+### Evidence
+
+- None.
 
 ## Proposals
 
