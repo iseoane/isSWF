@@ -140,13 +140,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: M, public pages in two languages and one build message
 - Objective: A new reader can download, try, report and contribute from the public pages
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -156,7 +156,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- review V002 pass, coverage complete and job tier passed on 36d63f17; the two quality flags are justified by name in V002
+- merge risk: high (V002)
 
 ## J007
 
