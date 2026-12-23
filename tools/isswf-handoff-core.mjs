@@ -1,6 +1,8 @@
 // No Node imports and no `process` access, like tools/isswf-dispatch-guard-core.mjs: the Claude hooks module and the Pi extension both
 // call it with an injected `readBytes`. tools/isswf-handoff.mjs is the Node wrapper that runs Git and writes the files.
 
+import { isTestPath } from './isswf-gate-tamper-core.mjs';
+
 export const HANDOFF_SCHEMA = 'isswf.handoff/1';
 // The Claude hook cannot read a file over 4 MiB, so a diff above it could not be verified there and is refused when it is written.
 export const MAX_DIFF_BYTES = 4 * 1024 * 1024;
@@ -326,10 +328,8 @@ const DECLARATION =
   /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|def|fn|func|type|interface|enum|struct|trait)\s+([A-Za-z_$][\w$]{2,})/u;
 // Paths whose symbols and consumers a reviewer does not trace: documentation, isSWF state and lock or data files.
 const NOT_CODE_PATH = /(?:^|\/)(?:\.factory|\.isswf|docs)\/|\.(?:md|json|lock|txt|ya?ml)$/iu;
-const TEST_PATH = /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[a-z]+$/iu;
 
-/** Whether a repository path is a test file. */
-export const isTestPath = (path) => TEST_PATH.test(path);
+export { isTestPath };
 
 /** Whether a repository path is source code a consumer search may name: not documentation, isSWF state or a data file. */
 export const isCodePath = (path) => !NOT_CODE_PATH.test(path);

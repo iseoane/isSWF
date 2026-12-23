@@ -182,11 +182,7 @@ for (const [path, line] of [
   ['spec/a_spec.rb', '    a.must_equal 1'],
   ['tests/run.sh', '  assertEquals 1 "$a"; assertTrue(x)'],
 ]) {
-  assert.deepEqual(
-    flagsOf(change(path, { removed: [line] })),
-    [`test-assertions-removed ${path}`],
-    `${path}: ${line}`,
-  );
+  assert.deepEqual(flagsOf(change(path, { removed: [line] })), [`test-assertions-removed ${path}`], `${path}: ${line}`);
   assert.deepEqual(flagsOf(change(path, { removed: [line], added: [line] })), [], `${path} keeps: ${line}`);
 }
 
@@ -199,6 +195,8 @@ for (const [path, line] of [
   ['pkg/a_test.go', '\tpending := 1'],
   ['spec/a_spec.rb', '    skip = false'],
   ['spec/a_spec.rb', '    order.pending'],
+  ['spec/a_spec.rb', '    order = create(:order, :pending)'],
+  ['spec/a_spec.rb', "  it 'runs', skip: false do"],
   ['spec/a_spec.rb', '  # skip nothing'],
   ['src/ATest.cs', '    var q = new Query { Skip = 10 };'],
   ['src/ATest.cs', '    var x = items.Skip(1);'],
