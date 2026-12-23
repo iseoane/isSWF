@@ -209,6 +209,7 @@ Integration: initiative-branch
 ### Acceptance
 
 - `docs/en/operations.md` covers the daily use, and the detail of each tool is in its own reference pages. Every link and quoted section name in the repository resolves. No rule is lost: each paragraph of the old page is in one of the new ones. The Spanish mirror matches. Audit finding 7.
+- An installed release holds each guide page that its own files name. Today the package ships instructions and messages that name `docs/en/operations.md`, but not the page.
 
 ### Evidence
 
