@@ -398,13 +398,13 @@ Integration: initiative-branch
 
 ## J019
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one more use of an existing check, the scope of 29 list entries and one sentence in two guides
 - Objective: A retired sentence cannot return to a current guide in either language without a failed check
 - Depends on: J018
 - Brief: [brief-r1.md](jobs/J019/brief-r1.md)
 - Blocker: None.
-- Next step: Write the failing test and the change on the job branch.
+- Next step: None.
 
 ### Acceptance
 
@@ -413,7 +413,10 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Review V002 pass, job tier passed, merged into initiative/I0127
+- merge risk: medium (V002)
+- PR #104 merged into main as 7abe76fb515e360d2cca14b36f930608d71ffb2b; CI green on Linux and Windows at its head acce13769506216e3781d6e27b3c8e334efef4d7 (runs 51460658599 and 51460658452)
+- Initiative tier at that head: 89 checks passed in 476 s; close verification on main in `close-verification.json`
 
 ## J020
 
