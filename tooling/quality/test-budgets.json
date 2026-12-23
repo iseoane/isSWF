@@ -7,7 +7,7 @@
   "tests/check-budgets.mjs": 1,
   "tests/check-coverage-mode.mjs": 1,
   "tests/check-quality-tools.mjs": 0,
-  "tests/isswf-worktree.mjs": 124,
+  "tests/isswf-worktree.mjs": 204,
   "tests/check-test-budgets.mjs": 70,
   "tests/checkout-line-endings.mjs": 22,
   "tests/audit-dependencies.mjs": 102,
@@ -43,7 +43,7 @@
     "win32": 3,
     "linux": 9
   },
-  "tests/isswf-command-guard.mjs": 518,
+  "tests/isswf-command-guard.mjs": 974,
   "tests/isswf-wait.mjs": 3,
   "tests/isswf-compaction.mjs": 18,
   "tests/isswf-director.mjs": {

@@ -1123,7 +1123,11 @@
         "tools/isswf-worktree-core.mjs",
         "tools/isswf-worktree.mjs",
         "tools/isswf-locked-installs-core.mjs",
-        "tools/isswf-command-core.mjs"
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
+        "tools/isswf-person-paths-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2357,7 +2361,9 @@
         "tools/review-checks.mjs",
         "tests/review-checks.mjs",
         "tools/isswf-locked-installs-core.mjs",
-        "tools/isswf-command-core.mjs"
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs"
       ],
       "timeoutSeconds": 120
     },
