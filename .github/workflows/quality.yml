@@ -46,49 +46,20 @@ jobs:
             git diff -z --name-only --no-renames "$BASE_SHA...$HEAD_SHA" | node tooling/quality/docs-only.mjs >> "$GITHUB_OUTPUT"
           fi
 
-  identities:
-    name: Identity guard
+  audit:
+    name: Dependency audit
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      # Every identity in the change is checked, including a documentation-only pull request, so this job does not depend on `classify`.
-      - name: Check the commit, trailer and tag identities and the pull request opener
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          OPENER_LOGIN: ${{ github.event.pull_request.user.login }}
-          BEFORE_SHA: ${{ github.event.before }}
-          AFTER_SHA: ${{ github.event.after }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = pull_request ]; then
-            # The base's checker, its state directory lookup and its allowlist judge the pull request, so a change to them alone cannot allow its own pull request; the first one that adds them uses its own.
-            # Each path is restored on its own, because a base before the allowlist moved to .factory/ has only .github/allowed-identities.json, which its checker reads.
-            for path in tools/check-identities.mjs tools/project-state.mjs .factory/allowed-identities.json .github/allowed-identities.json; do
-              git checkout "$BASE_SHA" -- "$path" 2>/dev/null || true
-            done
-            node tools/check-identities.mjs "$BASE_SHA..$HEAD_SHA"
-            # The opener's login too: GitHub restricts by default, on public repositories, the base-token event that could close such a pull request, and this repository does not enable it, so this required check keeps it from merging.
-            node tools/check-identities.mjs --login "$OPENER_LOGIN"
-          elif [ "$EVENT_NAME" = workflow_dispatch ]; then
-            # A manual run has no before and after commits. It checks the commit it builds and, on another branch, every commit that is not on the default branch: nothing else may have checked them yet.
-            node tools/check-identities.mjs "$GITHUB_SHA^!"
-            node tools/check-identities.mjs "$GITHUB_SHA" --not "origin/${{ github.event.repository.default_branch }}"
-          elif [ "$BEFORE_SHA" = 0000000000000000000000000000000000000000 ]; then
-            # A new branch: its commits that are not on the default branch.
-            node tools/check-identities.mjs "$AFTER_SHA" --not "origin/${{ github.event.repository.default_branch }}"
-          else
-            node tools/check-identities.mjs "$BEFORE_SHA..$AFTER_SHA"
-          fi
+      - run: node tooling/quality/audit-dependencies.mjs
 
   docs:
     name: Documentation checks

@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "419122eff55e87d61b1d54e51d4eb12eb8a5e592035ba6b0f1598cd1b017b360"
+      "sha256": "843f056e76b2ec14fba0e7480d5f1cdc4643396954cdb2650aa8d6634210f8d9"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "0d40b89ded35725089a58651f318d2ab62964558666d8b0d36a2dc82b5034233"
+      "sha256": "9021ff2e104668821050c964c529f058b1db8fbd9546bc390cd3f6286bd403ff"
     }
   ],
   "checks": [
@@ -65,6 +65,7 @@
       "covers": [
         ".factory/allowed-identities.json",
         ".githooks/",
+        ".github/workflows/",
         "package.json",
         "tests/check-identities.mjs",
         "tests/support/git-fixture.mjs",
@@ -1109,6 +1110,24 @@
         "tests/support/git-fixture.mjs",
         "tools/isswf-worktree-core.mjs",
         "tools/isswf-worktree.mjs"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "audit-dependencies",
+      "argv": [
+        "node",
+        "tests/audit-dependencies.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tooling/quality/audit-dependencies.mjs",
+        "tests/audit-dependencies.mjs"
       ],
       "timeoutSeconds": 120
     },
