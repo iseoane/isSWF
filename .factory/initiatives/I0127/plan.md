@@ -329,13 +329,13 @@ Integration: initiative-branch
 
 ## J016
 
-- Status: pending
-- Size: M, one read-only audit of the repository and the removal of the files that the operator approves
+- Status: in-progress
+- Size: M, the removal of the files that the operator approved in `## Decisions`
 - Objective: The repository holds only files that something uses or that the operator decided to keep
 - Depends on: J015
 - Brief: [brief-r1.md](jobs/J016/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J015.
+- Next step: Worker attempt A001 on `i0127-j016-a001`.
 
 ### Acceptance
 
