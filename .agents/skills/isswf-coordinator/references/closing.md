@@ -2,7 +2,7 @@
 
 Read this reference from the [coordinator skill](../SKILL.md) before closing an initiative, that is, before the last job's close commit. The contracts stay in their canonical sources: [integration](integration.md) for the flows and `docs/en/guards.md`, "Plan commit guard", for the plan commit guard and its close gate; this page only orders the steps.
 
-The last job is the one whose close would complete every job. `isswf-integrate integrate` refuses it with `initiative-close-required` and changes nothing else, so the coordinator closes it by hand.
+The last job is the one whose close would complete every job. `isswf-integrate integrate` refuses it with `initiative-close-required` and changes nothing else, so the coordinator closes it by hand. A job refused as `no-own-commits` or `merged-without-records` after a merge made outside the command names in `next` the steps to close it by hand.
 
 ## Steps
 

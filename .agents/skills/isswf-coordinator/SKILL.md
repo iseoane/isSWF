@@ -195,7 +195,7 @@ On a safety stop, denial/no-retry, timeout, cancellation, or exhausted budget, s
 
 A plan, partial commit, agent response, or `ready-for-agent` state does not prove verified implementation. If execution or review is unavailable, state that and leave it pending. Do not promise integration, acceptance, merge, or deployment. For a feature-to-PR assignment, do not treat successful implementation or a delivery draft as the endpoint: complete the covered publication/CI steps, then record the specific human integration decision with the observed PR and exact candidate.
 
-To integrate a reviewed job, judge risk and acceptance yourself against the current grants; the command never does. When they allow the merge, run `node <factory-root>/tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --pr <n> --evidence "<one line>"` instead of merging by hand.
+To integrate a reviewed job, judge risk and acceptance yourself against the current grants; the command never does. It refuses a branch with no commit of its own, a merged job without its records and a job whose last review failed; follow the refusal's `next` and `missing`. When they allow the merge, run `node <factory-root>/tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --pr <n> --evidence "<one line>"` instead of merging by hand.
 
 At the end, return the brief or result, blockers, observed evidence, and the next verifiable boundary. Keep unrelated legacy workflows and unauthorized work outside this unit.
 
