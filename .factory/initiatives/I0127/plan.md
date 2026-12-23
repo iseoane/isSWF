@@ -162,13 +162,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M, one check, the writers of records and every reader of a run directory on two hosts
 - Objective: New records hold no personal home path
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -176,7 +176,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V003 pass at 000bbc65 after V001 pass and V002 fail, both corrected; job tier 65 passed at a8c7fbd9; operator pre-approval 2026-12-23
+- merge risk: high (V003)
 
 ## J010
 
