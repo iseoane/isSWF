@@ -417,13 +417,13 @@ Integration: initiative-branch
 
 ## J020
 
-- Status: in-progress
+- Status: completed
 - Size: S, one expression in the dispatch launch and three test corrections, with a review
 - Objective: The pull request of the initiative passes CI on Linux and Windows, and a dispatch on Windows writes no home path in the `Run:` line
 - Depends on: J019
 - Brief: [brief-r1.md](jobs/J020/brief-r1.md)
 - Blocker: None.
-- Next step: Write the failing test and the corrections on the job branch.
+- Next step: None.
 
 ### Acceptance
 
@@ -433,7 +433,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Review V001 pass, job tier passed, merged into initiative/I0127
+- merge risk: medium (V001)
 
 ## Proposals
 
