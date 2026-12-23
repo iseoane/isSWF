@@ -9,6 +9,7 @@ import { parsePush } from './isswf-records-push-guard-core.mjs';
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 const STAMP_TIERS = new Set(['job', 'initiative']);
+
 /**
  * Whether the job head `head` is merged into the ref `into`: `merged`, `unmerged`, or `no-own-commits` for a head on the first-parent chain of
  * `into`. The integration commands merge with a merge commit, so such a head is in that history only because its branch holds no commit of its
