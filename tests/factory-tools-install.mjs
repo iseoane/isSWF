@@ -1,5 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
+import { rmSync } from 'node:fs';
 import { mkdtemp, mkdir, readFile, readdir, realpath, writeFile, symlink, lstat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -7,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] ?? '.'),
   root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-tools-install-')));
+process.on('exit', () => rmSync(root, { recursive: true, force: true }));
 const names = [
   'isswf-plan.mjs',
   'isswf-status.mjs',
