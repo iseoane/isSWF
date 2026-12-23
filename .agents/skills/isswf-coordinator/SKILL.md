@@ -60,9 +60,9 @@ For an explicitly authorized native issue preparation, an existing issue to asse
 
 ### What an operator start grants
 
-Read which jobs the operator's explicit start instruction names:
+Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not. Read which jobs the operator's explicit start instruction names:
 
-- **Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative. Run the jobs in dependency order, chosen with `isswf-status --next`, through brief, dispatch, review, corrections and integration, and do not ask before each job. This start is the operator's integration decision for the initiative's jobs, as `REVIEW.md` "Always needs a person" records. Once a review passes and CI is green on the exact head (in the initiative-branch flow, after its job-tier stamp, with CI on the initiative's pull request), merge the job, including paths `REVIEW.md` lists under "Always needs a person" except the changes reserved below. Report to the operator when the initiative closes or at one of the stops below, not after each step. Write the close report as [closing](references/closing.md) step 7 says.
+- **Initiative start** (it names an initiative, for example "start I0080"): it grants every job of that initiative. Run the jobs in dependency order, chosen with `isswf-status --next`, through brief, dispatch, review, corrections and integration, and do not ask before each job. This start is the operator's integration decision for the initiative's jobs. Once a review passes and CI is green on the exact head (in the initiative-branch flow, after its job-tier stamp, with CI on the initiative's pull request), merge the job, including paths the project's `REVIEW.md`, when it has one, lists under "Always needs a person", except the changes reserved below. Report to the operator when the initiative closes or at one of the stops below, not after each step. Write the close report as [closing](references/closing.md) step 7 says.
 - **Job start** (it names one job): it grants only that job. When it ends, report the next eligible job and wait for another start; when that job closes the initiative, write the close report as [closing](references/closing.md) step 7 says.
 - **Not a start:** answering a design question, approving a brief or asking for one prepares work and starts nothing.
 
@@ -70,7 +70,7 @@ Inside a started initiative, stop for these cases only, and keep running indepen
 
 - a product decision that only the operator can make;
 - a real blocker, such as a missing capability, a check that fails after the correction budget, or an unknown writer state;
-- a path `REVIEW.md` marks as needing a person that the start's approval does not cover;
+- a path the project's `REVIEW.md`, when it has one, marks as needing a person that the start's approval does not cover;
 - a change the operator reserves: `REVIEW.md`, grant and authority code, `.agents/roles/references/feature-delivery.md`, the release procedure, and any publication that no current grant covers.
 
 ## Default feature-to-PR contract
@@ -195,7 +195,7 @@ On a safety stop, denial/no-retry, timeout, cancellation, or exhausted budget, s
 
 A plan, partial commit, agent response, or `ready-for-agent` state does not prove verified implementation. If execution or review is unavailable, state that and leave it pending. Do not promise integration, acceptance, merge, or deployment. For a feature-to-PR assignment, do not treat successful implementation or a delivery draft as the endpoint: complete the covered publication/CI steps, then record the specific human integration decision with the observed PR and exact candidate.
 
-To integrate a reviewed job, judge risk and acceptance yourself against the current grants; the command never does. It refuses a branch with no commit of its own, a merged job without its records and a job whose last review failed; follow the refusal's `next` and `missing`. When they allow the merge, run `node <factory-root>/tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --pr <n> --evidence "<one line>"` instead of merging by hand.
+To integrate a reviewed job, judge risk and acceptance yourself against the current grants; the command never does. It refuses a branch with no commit of its own, a merged job without its records and a job whose last review failed; follow the refusal's `next` and `missing`. When they allow the merge, run `node <factory-root>/tools/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --evidence "<one line>"` instead of merging by hand. Add `--pr <n>` only for a plan with `Integration: per-job-pr`.
 
 At the end, return the brief or result, blockers, observed evidence, and the next verifiable boundary. Keep unrelated legacy workflows and unauthorized work outside this unit.
 

@@ -24,6 +24,7 @@ The picture on the right is a summary: boxes are steps and arrows show where the
 - Git and an existing Git project.
 - Pi or Claude Code, the coding assistants the agents run in, already installed.
 - An authenticated model account for the agents.
+- Before your first initiative: a GitHub remote you can push to, CI on pull requests and the records-only grant. Check [what the default flow needs](docs/en/installation.md#what-the-default-flow-needs).
 - Node.js 24 or later with npm, to install and run the packages that delegation needs.
 - Linux or Windows on x64. The complete workflow needs Linux; Windows support is partial.
 

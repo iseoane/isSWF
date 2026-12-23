@@ -10,7 +10,6 @@ New project work lives under one stable initiative ID. Keep the type (bug, enhan
 
 ```text
 <state>/
-  templates/
   initiatives/
     I0042/
       plan.md

@@ -17,6 +17,27 @@ You need:
 
 Engram and Codegraph are not required; when installed and available, roles use them (Codegraph first for code questions, Engram for project context). The historical Python and SQLite prototypes are not required.
 
+Before your first initiative, check [what the default flow needs](#what-the-default-flow-needs).
+
+## What the default flow needs
+
+In the default flow, the coordinator merges each job of an initiative into `initiative/<ID>`, opens one pull request to the base branch, waits for continuous integration (CI), merges, and pushes the closing records directly to the base branch. Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not.
+
+Check these before you start your first initiative. A project without a remote or without CI cannot finish an initiative in this flow.
+
+| What it needs | Without it | What to do |
+| --- | --- | --- |
+| A GitHub remote named `origin` that you can push to, and the GitHub CLI `gh` signed in | `isswf-integrate` stops with `git fetch failed`, and no pull request can be opened or merged | Add the remote, push the base branch and run `gh auth login` |
+| A CI workflow that runs on pull requests | The pull request has no checks, which counts as pending, and the merge is refused with `ci-not-green` | Add the workflow and commit it to the base branch |
+| The records-only grant: the line `- Records-only direct push: granted` in `project-setup.md`, committed and pushed to the base branch | `integrate` and `close` refuse with `records-push-not-granted` | Say yes when setup offers it. It is your decision, and with a no this flow cannot record or close an initiative's work. The remote must also accept that direct push: a branch protection that requires a pull request rejects it |
+| The base branch named to the tools, when it is not `main` | `integrate` and `close` refuse with `primary-not-on-base`, and `isswf-verify` looks for `origin/main` | Setup sets it when you accept the setup, or run the command below |
+
+The base branch key is local to each clone and is never committed, so set it again in every other clone. For a base branch named `master`:
+
+```sh
+git config isswf.baseBranch master
+```
+
 ## Download a release
 
 Each [published release](https://github.com/iseoane/isSWF/releases/latest) has one archive for each system, and `SHA256SUMS.txt` with their checksums:
@@ -64,11 +85,27 @@ The archive unpacks into a `package` folder. That is the release folder: keep it
 
 ## Install the delegation packages
 
-Delegation through `isswf dispatch` uses acpx and the pi-acp, claude-agent-acp and codex-acp adapters at the exact versions pinned by the release in `tools/isswf-acpx-pins.mjs`. They are not package dependencies; create a pinned prefix whose absolute path ends in `/isswf/acpx`, with no `npm-shrinkwrap.json` (npm would use it instead of `package-lock.json`), copy the release's `delegation/package.json` and `delegation/package-lock.json` into it, and install them with the locked command described in the [guards page](guards.md#shell-command-guard) (the guard refuses the install unless both prefix files match the release's copies byte for byte and no `npm-shrinkwrap.json` overrides them; quote the prefix when its path contains spaces or other literal path characters such as parentheses or `&`). The standard pinned prefix is the one under the user data directory: `$XDG_DATA_HOME/isswf/acpx`, or `~/.local/share/isswf/acpx` when `$XDG_DATA_HOME` is unset or relative, on Linux, and `%LOCALAPPDATA%\isswf\acpx` on Windows; a dispatch without `--acpx` uses that prefix's `<prefix>/node_modules/acpx/dist/cli.js` and refuses with `default-acpx-missing` naming those install steps when it holds no acpx CLI. After you update isSWF, repeat those copy and install steps when a dispatch result's `note` says that the prefix was installed from another release: the dispatch still runs, but with the packages of the earlier release. Any other prefix is passed as the `--acpx` path to `isswf dispatch`.
+Delegation through `isswf dispatch` uses acpx and the pi-acp, claude-agent-acp and codex-acp adapters at the exact versions pinned by the release in `tools/isswf-acpx-pins.mjs`. They are not package dependencies; create a pinned prefix whose absolute path ends in `/isswf/acpx`, with no `npm-shrinkwrap.json` (npm would use it instead of `package-lock.json`), copy the release's `delegation/package.json` and `delegation/package-lock.json` into it, and install them with `npm ci`, the locked command described in the [guards page](guards.md#shell-command-guard) (the guard refuses the install unless both prefix files match the release's copies byte for byte and no `npm-shrinkwrap.json` overrides them; quote the prefix when its path contains spaces or other literal path characters such as parentheses or `&`). The standard pinned prefix is the one under the user data directory: `$XDG_DATA_HOME/isswf/acpx`, or `~/.local/share/isswf/acpx` when `$XDG_DATA_HOME` is unset or relative, on Linux, and `%LOCALAPPDATA%\isswf\acpx` on Windows; a dispatch without `--acpx` uses that prefix's `<prefix>/node_modules/acpx/dist/cli.js` and refuses with `default-acpx-missing` naming those install steps when it holds no acpx CLI. After you update isSWF, repeat those copy and install steps when a dispatch result's `note` says that the prefix was installed from another release: the dispatch still runs, but with the packages of the earlier release. Any other prefix is passed as the `--acpx` path to `isswf dispatch`.
+
+Replace `/path/to/isswf-release` in the commands on this page with the absolute path of your release folder. For the standard pinned prefix, run these in your own terminal. Linux:
+
+```bash
+PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/isswf/acpx"
+mkdir -p "$PREFIX"
+cp /path/to/isswf-release/delegation/package.json /path/to/isswf-release/delegation/package-lock.json "$PREFIX"/
+npm ci --prefix "$PREFIX" --ignore-scripts
+```
+
+Windows, with PowerShell:
+
+```powershell
+$prefix = "$env:LOCALAPPDATA\isswf\acpx"
+New-Item -ItemType Directory -Force $prefix | Out-Null
+Copy-Item /path/to/isswf-release/delegation/package.json, /path/to/isswf-release/delegation/package-lock.json $prefix
+npm ci --prefix $prefix --ignore-scripts
+```
 
 OpenCode as a delegation target (`isswf dispatch --agent opencode`) uses the OpenCode you have installed, not a pinned adapter: install OpenCode 2.5.1 or later (the dispatch refuses an older version, read from `opencode --version`) and sign in with `opencode auth login`; the sign-in stays yours, in OpenCode's own data directory. The dispatch finds `opencode` on `PATH`; set `OPENCODE_PATH` to the absolute path of the executable to use another one. Its guards run in a plugin the dispatch writes for each run, as the [guards page](guards.md#shell-command-guard) describes.
-
-Replace `/path/to/isswf-release` in the commands below with the absolute path of your release folder.
 
 ## Install in Pi
 
@@ -203,15 +240,15 @@ Choose local tracking or GitHub tracking if no choice is recorded. Setup also sh
 
 The installed resources include a [portable setup preset](../../.agents/skills/isswf-setup/SKILL.md#confirm-portable-factory-defaults) for Linux and Windows. Setup asks you to accept it, retain existing choices or customize roles before changing configuration. It proposes Opus/Sonnet for Claude Code and GPT-6.1 Sol/GPT-6 Luna for Pi, with role-specific effort. The default allows up to three review rounds and two correction cycles per functional unit; it does not require three reviews or grant unlimited actors. Unsupported models or efforts remain pending, never silently substituted. Installation alone does not change host defaults or call a model.
 
-Setup resolves the stable execution/correction limits, supported runtime/isolation, checks and feature delivery policy before normal feature work. For GitHub delivery it records the repository/remote, integration base and feature-branch policy. A later trusted feature start selects the covered commit/push/PR/CI path, not merge or release; the setup record alone grants none of those actions. Missing required choices or capability evidence leave setup partial. Initialization defaults are not proof of readiness, and later preflight still checks conditions that can change. Existing settled choices are reused without another setup interview per feature.
+Setup resolves the stable execution/correction limits, supported runtime/isolation, checks and feature delivery policy before normal feature work. For GitHub delivery it records the repository/remote, integration base and feature-branch policy. A later trusted feature start selects the covered commit/push/PR/CI path, not merge or release. An initiative start also covers merging its work into the base branch on green CI. The setup record alone grants none of those actions. As part of the setup you accept, setup also sets `isswf.baseBranch` when the remote's default branch is not `main`, and offers the records-only grant ([what the default flow needs](#what-the-default-flow-needs)). Missing required choices or capability evidence leave setup partial. Initialization defaults are not proof of readiness, and later preflight still checks conditions that can change. Existing settled choices are reused without another setup interview per feature.
 
 When the project already holds closed initiatives and has no `<state>/retrospective.json`, setup asks once for the first initiative number the closing retrospective rule applies to. It offers the number after the highest existing initiative, with which no earlier closure warns, and writes `{ "schemaVersion": 1, "from": <n> }` only from your answer; answering that every closure counts writes nothing. Setup never infers the number and keeps an existing file unless you ask to change it.
 
 Setup also offers an external directory for Git worktrees when no local choice exists. Accept the sibling layout `../<repo>-worktrees/<feature>` or choose another external directory. Setup derives the absolute root from the primary repository using native paths on Linux and Windows. The choice uses repository-local Git configuration (`isswf.worktreeRoot`), so your personal path is not committed or shared with GitHub. Existing choices are preserved unless you explicitly request replacing them. Coordinators use that location for future authorized worktrees; existing checkouts are not moved automatically. Native Pi task snapshots keep their runs-store layout. This is an agent procedure, not an automatic host hook. During Claude Code setup, record whether its native child interface is verified to bind parallel workers to the approved prepared checkout; an external-root choice or host-managed worktree alone does not prove it. If unavailable or unverified, sequential work can use the assigned checkout, but an explicitly parallel assignment is blocked rather than silently serialized. Do not install/configure hooks or change the approved root to claim support.
 
-Setup creates `.isswf/` and records the project's selected factory version. New Bun pins identify the shared source and engine version, while each machine retains and verifies its own platform artifact. The pin does not embed a native binary hash that collaborators must change for another platform. It preserves existing model settings and setup decisions unless you explicitly approve changes. Authentication and execution permissions still need to be valid for the work you later request.
+Setup creates `.isswf/` when the project has no state directory, and uses an existing `.isswf/` or `.factory/` as it is. A normal setup needs no project runtime pin. It preserves existing model settings and setup decisions unless you explicitly approve changes. Authentication and execution permissions still need to be valid for the work you later request.
 
-If the repository already uses `.factory/`, ask to inspect and migrate that existing state. Do not create a second factory directory beside it. The normal migration path preserves file bytes and supported modes, and refuses dirty state or two active roots. Windows omits directory flushes and therefore does not promise Linux-equivalent directory-entry persistence after power loss; regular-file write, sync, and close failures remain fatal. If a move is interrupted, the project keeps an `.isswf-transition` claim and the setup reports an interrupted operation. Do not delete the claim. Stop other writers, inspect the project and ask to recover the state; recovery proceeds only when the original migration process is provably gone, its claim and journal agree, exactly one state directory exists and its contents are unchanged. It refuses and keeps every file when the process may still be running, the claim is malformed, the directory changed or both directories exist; there is no force-unlock. The [technical installation guide](../installation.md#move-an-existing-factory-to-isswf) lists the steps and results. Recovery is tested with a real terminated migration process through the Node release launcher; the compiled Bun executable is tested on the same interrupted states, not by terminating a Bun process. When a move stopped after the claim was moved aside, a leftover `.isswf-transition-retired-*` directory is removed by `recover-state` if the journal phase is `swapped` or `retired`. For a journal without `phase.json`, or at `done`, the directory is harmless: `recover-state` finds no claim and fails without changing any file, and once you have checked that `.isswf` and the journal are as expected, you may remove it yourself.
+A project that already uses `.factory/` keeps it: do not create a second state directory beside it. Moving `.factory/` to `.isswf/` belongs to the legacy path, is needed only before its initialization and happens only on your explicit request. The normal migration path preserves file bytes and supported modes, and refuses dirty state or two active roots. Windows omits directory flushes and therefore does not promise Linux-equivalent directory-entry persistence after power loss; regular-file write, sync, and close failures remain fatal. If a move is interrupted, the project keeps an `.isswf-transition` claim and the setup reports an interrupted operation. Do not delete the claim. Stop other writers, inspect the project and ask to recover the state; recovery proceeds only when the original migration process is provably gone, its claim and journal agree, exactly one state directory exists and its contents are unchanged. It refuses and keeps every file when the process may still be running, the claim is malformed, the directory changed or both directories exist; there is no force-unlock. The [technical installation guide](../installation.md#move-an-existing-factory-to-isswf) lists the steps and results. Recovery is tested with a real terminated migration process through the Node release launcher; the compiled Bun executable is tested on the same interrupted states, not by terminating a Bun process. When a move stopped after the claim was moved aside, a leftover `.isswf-transition-retired-*` directory is removed by `recover-state` if the journal phase is `swapped` or `retired`. For a journal without `phase.json`, or at `done`, the directory is harmless: `recover-state` finds no claim and fails without changing any file, and once you have checked that `.isswf` and the journal are as expected, you may remove it yourself.
 
 ## Bound Git evidence for Pi reviews
 

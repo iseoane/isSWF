@@ -23,7 +23,7 @@ node tools/factory-package.mjs materialize \
 
 The command reads committed Git blobs at that exact SHA. It does not inspect `HEAD`, resolve a branch or tag, fetch, or use the working tree. It resolves the source and the store's existing path components before checking that their canonical trees do not overlap. The resulting package directory is `/absolute/path/to/shared-iswf-store/<full-commit-sha>`. It contains the package manifest, exactly the selected regular resource files, and a receipt containing the revision and SHA-256 payload hashes. A repeat verifies the receipt and every payload hash before returning without rewriting. Missing blobs, non-regular selected entries, an invalid manifest, tampering, or a conflicting destination fail without replacing it.
 
-The package manifest exposes exactly the `isswf-coordinator` and `isswf-setup` skills. Their supporting role instructions, references, durable-work guide, and three templates are included. Other skills, extensions, prompts, themes, audit material, Python code, and project files are not exported. The package does not configure current Pi or Claude choices.
+The package manifest declares isSWF skills under `pi.skills` and Pi extensions under `pi.extensions`. The package contains those skills and extensions, the tool modules the extensions import, the supporting role instructions and references, the Pi host guide, the shared guides and the record templates. Tests, initiative records, audit material and other project files are not exported. The package does not configure current Pi or Claude choices.
 
 ## Activate in one project
 
@@ -50,7 +50,7 @@ node /absolute/path/to/project/.factory/tools/isswf-status.mjs \
   --project /absolute/path/to/project --initiative I0001
 ```
 
-The sixteen-file import closure supports plan, intake, status and response operations, including the shared project-state resolver. Existing legacy targets retain `.factory`; explicitly initialized current targets use `.isswf`. It lives only under the selected state directory's `tools/` with a separate revision/hash receipt. No dependency, test, development tooling or audit archive is installed. Resource activation and `.pi/settings.json` are unchanged. Plan and intake writes still require their existing explicit external authority.
+The command copies the planning and observation tools together with the modules they import, such as plan, native issue intake, status, snapshot, response, verification and the shared project-state resolver. Existing legacy targets retain `.factory`; explicitly initialized current targets use `.isswf`. It lives only under the selected state directory's `tools/` with a separate revision/hash receipt. No dependency, test, development tooling or audit archive is installed. Resource activation and `.pi/settings.json` are unchanged. Plan and intake writes still require their existing explicit external authority.
 
 An identical repeat verifies the exact receipt and committed bytes without rewriting. A conflicting version, tampered file, unexpected entry or symlink blocks. Publication uses a cooperative `<state>/.tools-install` claim and staged directory. Interrupted claims remain for explicit inspection; the installer does not repair or upgrade them automatically. The target directory is trusted and must not have concurrent hostile writers.
 
@@ -58,7 +58,7 @@ This subset does not install the SDK role callers or job runtime. Those still re
 
 ## Git checkpoint boundary
 
-A materialized resource package is not a Git checkout. Its full-SHA directory name and receipt identify the packaged resource version; neither is the target job's document-input checkpoint. When a trusted grant requires checkpoint-pinned reads, it must still name the source checkout and full Git SHA. Read checkpoint files from that source with the existing Git workflow (for example, `git show <full-sha>:<path>`). Do not treat the extracted package as a Git source. The resource package contains no executable files and starts no coordinator model.
+A materialized resource package is not a Git checkout. Its full-SHA directory name and receipt identify the packaged resource version; neither is the target job's document-input checkpoint. When a trusted grant requires checkpoint-pinned reads, it must still name the source checkout and full Git SHA. Read checkpoint files from that source with the existing Git workflow (for example, `git show <full-sha>:<path>`). Do not treat the extracted package as a Git source. The package files are written read-only and without execute permission. It does contain JavaScript modules that Pi loads as extensions once the project is trusted. Materializing and activating it start no coordinator model.
 
 ## Operational limits
 

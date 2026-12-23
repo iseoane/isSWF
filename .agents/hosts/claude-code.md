@@ -17,7 +17,7 @@ During explicit setup:
 
 ## Verify the dispatch tool is available
 
-During setup, and before the first delegation in a session, verify that `<factory-root>/tools/isswf-dispatch.mjs` exists, that the pinned acpx installation described in [installation](../../docs/installation.md) is available, and that the plugin's role definitions and Git evidence server are present. Missing capability leaves delegation readiness partial; do not dispatch a generic agent in place of an isSWF role.
+During setup, and before the first delegation in a session, verify that `<factory-root>/tools/isswf-dispatch.mjs` exists, that the pinned acpx installation described in [installation](../../docs/en/installation.md#install-the-delegation-packages) is available, and that the plugin's role definitions and Git evidence server are present. Missing capability leaves delegation readiness partial; do not dispatch a generic agent in place of an isSWF role.
 
 ## Parallel-writer capability disclosure
 

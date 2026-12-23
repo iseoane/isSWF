@@ -1014,6 +1014,56 @@
       "phrase": "Su lectura de comillas y comentarios es sencilla",
       "reason": "the Spanish guide also describes the one-pass reading",
       "since": "I0127/J014"
+    },
+    {
+      "phrase": "records take the pull request path",
+      "reason": "the default flow has no pull request path for records: integrate and close refuse without the grant",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "The merge into the base branch waits for your decision",
+      "reason": "an initiative start covers the merge on green CI",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "La fusión en la rama base espera tu decisión",
+      "reason": "the Spanish operations guide also states the merge rule",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "before you decide to merge",
+      "reason": "an initiative start covers the merge on green CI",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "antes de que decidas fusionar",
+      "reason": "the Spanish flow data also states the merge rule",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "No public release is assumed",
+      "reason": "releases are published",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "No se presupone que exista una release pública",
+      "reason": "the Spanish guide also points to published releases",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "exposes exactly the `isswf-coordinator` and `isswf-setup` skills",
+      "reason": "the package declares more skills and extensions",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "sixteen-file",
+      "reason": "install-tools copies a list that grows with the tools",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "The resource package contains no executable files",
+      "reason": "the package ships modules that Pi loads as extensions",
+      "since": "I0127/J015"
     }
   ]
 }

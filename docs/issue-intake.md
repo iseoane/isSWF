@@ -45,4 +45,4 @@ For new initiative jobs, pass `--initiative I0042 --job J001 --type enhancement`
 
 `tools/project-state.mjs` selects `.isswf/` for explicitly initialised new projects and `.factory/` for existing legacy source projects. Both active directories are refused. Read [installation](installation.md) before migration; the issue tool does not migrate state.
 
-Run `node tests/issue-intake.mjs .` for portable prepare/read/reconcile/duplicate controls. These tests use supplied observations and grants; they do not prove live GitHub access or authorise dispatch.
+In the isSWF repository only (the tests are not packaged), run `node tests/issue-intake.mjs .` for portable prepare/read/reconcile/duplicate controls. These tests use supplied observations and grants; they do not prove live GitHub access or authorise dispatch.

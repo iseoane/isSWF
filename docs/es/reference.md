@@ -91,13 +91,13 @@ Esto se observó con workers en segundo plano de Claude Code en Windows. No se o
 
 ## Cómo llegan los cambios a main
 
-Lo que ocurre con un cambio terminado depende de la opción de entrega registrada en la configuración. Iniciar una iniciativa autoriza al coordinador a fusionar sus trabajos en la rama base (`main` por defecto) cuando pasan su revisión y sus comprobaciones. Iniciar un solo trabajo o una sola funcionalidad nunca incluye esa integración, salvo por la autorización opcional de abajo.
+Lo que ocurre con un cambio terminado depende de la opción de entrega registrada en la configuración. Iniciar una iniciativa cubre fusionar su trabajo en la rama base con la CI en verde; iniciar un solo trabajo o una sola funcionalidad no. La rama base es `main` por defecto, y el coordinador fusiona cada trabajo de una iniciativa iniciada cuando pasan su revisión y sus comprobaciones. La autorización de solo registros de abajo cubre únicamente registros. El recorrido por defecto la necesita, junto con un remoto y CI: consulta [qué necesita el recorrido por defecto](installation.md#qué-necesita-el-recorrido-por-defecto).
 
 | Modo | Qué ocurre |
 | --- | --- |
 | Predeterminado, con GitHub | El coordinador sube la rama de la funcionalidad y abre una pull request (PR). La integración continua (CI) debe superarse en la cabeza exacta. Si iniciaste una iniciativa, el coordinador fusiona entonces; si no, tú decides si se fusiona. |
-| Push directo de solo registros (opcional) | La configuración lo ofrece como una autorización aparte y registra `- Records-only direct push: granted` en `project-setup.md` solo si respondes que sí. Los registros de cierre de trabajos e iniciativas, y otros cambios solo bajo `initiatives/`, en un archivo Markdown de retrospectiva directamente bajo `retrospectives/` o en la página de propuestas `docs/en/future-actions.md` y su espejo en español, van entonces directamente a la rama base. El código, el resto de la documentación, las instrucciones, las plantillas y las pruebas siguen siempre el camino de PR y CI. |
-| Modo local, sin remoto | La configuración registra el seguimiento local: no hace falta cuenta de GitHub, repositorio, etiquetas ni llamadas remotas. Los planes y los trabajos siguen en `initiatives/`, y nada sale de tu equipo hasta que lo publiques. |
+| Push directo de solo registros (lo necesita el recorrido por defecto) | La configuración lo ofrece como una autorización aparte y registra `- Records-only direct push: granted` en `project-setup.md` solo si respondes que sí. Los registros de cierre de trabajos e iniciativas, y otros cambios solo bajo `initiatives/`, en un archivo Markdown de retrospectiva directamente bajo `retrospectives/` o en la página de propuestas `docs/en/future-actions.md` y su espejo en español, van entonces directamente a la rama base. El código, el resto de la documentación, las instrucciones, las plantillas y las pruebas siguen siempre el camino de PR y CI. |
+| Modo local, sin remoto | La configuración registra el seguimiento local: no hace falta cuenta de GitHub, repositorio, etiquetas ni llamadas remotas. Los planes y los trabajos siguen en `initiatives/`, y nada sale de tu equipo hasta que lo publiques. Sin remoto, el recorrido por defecto no puede terminar una iniciativa. |
 
 La guarda de pushes de registros hace cumplir la segunda fila: rechaza un push a la rama base que lleve cualquier otra ruta o carezca de la autorización. Como las demás guardas, es una regla de proceso, no una autoridad. Consulta [entrega](../../.agents/roles/references/delivery.md), [configuración](../../.agents/skills/isswf-setup/SKILL.md) y la [guarda de pushes de registros](guards.md#guarda-de-pushes-de-registros), en inglés salvo la última.
 
@@ -208,7 +208,6 @@ Una iniciativa es una pieza de trabajo con seguimiento y un ID estable, como `I0
 
 ```text
 <state>/
-  templates/
   initiatives/
     I0042/
       plan.md
@@ -232,7 +231,7 @@ Una iniciativa es una pieza de trabajo con seguimiento y un ID estable, como `I0
 | `V001.md` | Un registro de revisión: el veredicto y los hallazgos de una ronda de revisión. Lo escribe el revisor, o el coordinador cuando el revisor no tiene herramienta para escribir archivos. |
 | `delivery.md` | Un resumen local del trabajo entregado, para el panel y para ti. No publica nada. |
 
-Las plantillas de `.factory/templates/` (en un proyecto, `<state>/templates/`) definen dos tipos más de registro, que se escriben solo cuando hacen falta: una bandeja de correcciones `C001.md` en la carpeta del trabajo, para una corrección que envías a un coordinador en ejecución, y una retrospectiva en `<state>/retrospectives/`. Un trabajo preparado desde una issue tiene además un `intake.json`. Los estados son `pending`, `in-progress`, `blocked`, `awaiting-human` y `completed`; `isswf-status` informa `in-review` para un trabajo cuyos intentos tienen todos un registro de revisión, `ready` (listo para integrar) cuando la última de esas revisiones aprobó, y un plan heredado que contenga `in-review` sigue siendo válido. El coordinador es responsable del plan y de los briefs, el worker de su intento, el revisor de su revisión (el coordinador la deja por escrito cuando el revisor no puede), y tú registras la aceptación en el plan a través del coordinador. Consulta [planes, registros y conservación de evidencias](../durable-work.md#project-records) y la [guía de planificación](../../.agents/roles/references/planning.md), en inglés.
+Las plantillas que isSWF trae en su propio `.factory/templates/` definen dos tipos más de registro, que se escriben solo cuando hacen falta: una bandeja de correcciones `C001.md` en la carpeta del trabajo, para una corrección que envías a un coordinador en ejecución, y una retrospectiva en `<state>/retrospectives/`. Un trabajo preparado desde una issue tiene además un `intake.json`. Los estados son `pending`, `in-progress`, `blocked`, `awaiting-human` y `completed`; `isswf-status` informa `in-review` para un trabajo cuyos intentos tienen todos un registro de revisión, `ready` (listo para integrar) cuando la última de esas revisiones aprobó, y un plan heredado que contenga `in-review` sigue siendo válido. El coordinador es responsable del plan y de los briefs, el worker de su intento, el revisor de su revisión (el coordinador la deja por escrito cuando el revisor no puede), y tú registras la aceptación en el plan a través del coordinador. Consulta [planes, registros y conservación de evidencias](../durable-work.md#project-records) y la [guía de planificación](../../.agents/roles/references/planning.md), en inglés.
 
 ## Abrir issues en otros repositorios
 

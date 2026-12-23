@@ -961,8 +961,8 @@
             "es": "¿Este cambio llega a la rama base mediante una PR?"
           },
           "yes": {
-            "en": "With GitHub delivery, yes. The feature branch is pushed and a PR is opened, and continuous integration must pass on the exact head before you decide to merge. Code, docs, instructions, templates and tests always take this path.",
-            "es": "Con entrega mediante GitHub, sí. Se sube la rama de la funcionalidad y se abre una PR, y la integración continua debe superarse en la cabeza exacta antes de que decidas fusionar. El código, la documentación, las instrucciones, las plantillas y las pruebas siempre siguen este camino."
+            "en": "With GitHub delivery, yes. The feature branch is pushed and a PR is opened, and continuous integration must pass on the exact head before any merge. Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not. Code, docs, instructions, templates and tests always take this path.",
+            "es": "Con entrega mediante GitHub, sí. Se sube la rama de la funcionalidad y se abre una PR, y la integración continua debe superarse en la cabeza exacta antes de cualquier fusión. Iniciar una iniciativa cubre fusionar su trabajo en la rama base con la CI en verde; iniciar un solo trabajo o una sola funcionalidad no. El código, la documentación, las instrucciones, las plantillas y las pruebas siempre siguen este camino."
           },
           "no": {
             "en": "Two cases have no PR. With records-only direct push, which you grant at setup, a change under initiatives/ only goes straight to the base branch. In local mode, with no remote, nothing leaves your machine until you publish it.",
