@@ -74,7 +74,7 @@ async function notesFor(project, path, text) {
     const claudeDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude');
     const piDir = process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent');
     const piAcpMap = join(homedir(), '.pi', 'pi-acp', 'session-map.json');
-    const usages = await attemptUsages(text, { fs: nodeFs, claudeDir, piDir, piAcpMap, project });
+    const usages = await attemptUsages(text, { fs: nodeFs, claudeDir, piDir, piAcpMap, project, home: homedir() });
     const briefText = round
       ? await readFile(join(dirname(path), `brief-r${round}.md`), 'utf8').catch(() => undefined)
       : undefined;

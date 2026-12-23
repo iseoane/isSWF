@@ -1,7 +1,9 @@
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
 import { configuredBaseBranch } from './isswf-base-branch.mjs';
+import { portablePath } from './isswf-home-path-core.mjs';
 import { integrationTarget, judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
@@ -870,6 +872,9 @@ export async function prepareReview({
   };
 }
 
+const writtenDir = (recordDir, project) =>
+  typeof recordDir === 'string' ? portablePath(recordDir, { home: homedir(), project: resolve(project) }) : recordDir;
+
 /**
  * Writes the prepared review record `record` from the `result.json` of the reviewer's dispatch: the report is its `finalText`, the Run line
  * names its `sessionId` on the host its `agent` names (the dispatch id and directory when the host returned no session), the review timestamp
@@ -890,7 +895,7 @@ export async function recordReview({ project, initiative, job, record, result })
   const run =
     typeof dispatch.sessionId === 'string' && dispatch.sessionId !== ''
       ? `${['pi', 'codex', 'opencode'].includes(dispatch.agent) ? dispatch.agent : 'claude'} session=${dispatch.sessionId}`
-      : `dispatch id=${dispatch.dispatchId} dir=${dispatch.recordDir}`;
+      : `dispatch id=${dispatch.dispatchId} dir=${writtenDir(dispatch.recordDir, project)}`;
   const written = await writeReviewFromReport({
     project,
     initiative,

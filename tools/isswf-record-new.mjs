@@ -1,7 +1,9 @@
 import { lstat, mkdir, readdir, readFile, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runGit } from './git-evidence.mjs';
+import { portablePath, portableText } from './isswf-home-path-core.mjs';
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { createExclusive, editFile } from './isswf-plan-edit.mjs';
 import { isIdentifier } from './isswf-plan-edit-core.mjs';
@@ -256,7 +258,7 @@ export async function createRecord(input) {
     plan: `${target.state}/initiatives/${initiative}/plan.md`,
     profile: { path: profilePath, blob: blobAt(git, checkpoint, profilePath) },
     selection: { path: selectionPath, blob: blobAt(git, checkpoint, selectionPath) },
-    checkout: workDir,
+    checkout: portablePath(workDir, { home: homedir(), project: target.root }),
     branch: currentBranch,
     reviewGuide: candidate === undefined ? undefined : blobAt(git, base, 'REVIEW.md'),
     priorReviews: reviewIds(names),
@@ -361,7 +363,8 @@ export async function writeReviewFromReport(input) {
     '\n',
   );
   const text = reviewRecordText({
-    report: extractReport(reportSource),
+    // The reviewer quotes what it read, which may name somebody's home directory.
+    report: portableText(extractReport(reportSource), { project: target.root }),
     template,
     run,
     now: new Date().toISOString(),
@@ -424,7 +427,7 @@ function parseArgs([command, ...parts]) {
 }
 
 /** The Run value from an isswf-dispatch result file, so the coordinator copies no identity by hand. */
-async function launchRun(file) {
+async function launchRun(file, project) {
   let result;
   try {
     result = JSON.parse(await readFile(file, 'utf8'));
@@ -435,7 +438,7 @@ async function launchRun(file) {
   const recordDir = result?.recordDir;
   const run =
     typeof id === 'string' && typeof recordDir === 'string' && isAbsolute(recordDir)
-      ? `dispatch id=${id} dir=${recordDir}`
+      ? `dispatch id=${id} dir=${portablePath(recordDir, { home: homedir(), project: resolve(project) })}`
       : '';
   if (!run || !parseRunLine(`- Run: ${run}`)) throw recordError('launch-result-invalid', { file });
   return run;
@@ -445,7 +448,7 @@ async function run(argv) {
   const { command, args } = parseArgs(argv);
   if (args['--launch-result'] !== undefined) {
     if (args['--run'] !== undefined) throw recordError('usage');
-    args['--run'] = await launchRun(args['--launch-result']);
+    args['--run'] = await launchRun(args['--launch-result'], args['--project']);
   }
   const location = { project: args['--project'], initiative: args['--initiative'], job: args['--job'] };
   if (command === 'review-from')
