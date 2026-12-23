@@ -685,7 +685,15 @@ try {
     { 'src/a.js': 'a\n', 'app/[id]/page.js': 'p\n' },
   );
   assert.equal((await verify(usable.repo, '--base', usable.head, '--tier', 'job', '--no-stamp')).status, 0);
-  const own = await verify(resolve(process.argv[2] || '.'), '--base', 'HEAD', '--tier', 'job', '--only', 'no-such-check');
+  const own = await verify(
+    resolve(process.argv[2] || '.'),
+    '--base',
+    'HEAD',
+    '--tier',
+    'job',
+    '--only',
+    'no-such-check',
+  );
   assert.equal(own.out.code, 'check-not-found', `this repository's verification file is accepted: ${own.out.message}`);
 
   // A run that ends on another commit than it started on vouches for neither: no stamp, and both commits named.

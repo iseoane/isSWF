@@ -217,7 +217,8 @@ function reviewsOf({ git, root, refs, stateDir, initiative, job }) {
   for (const ref of new Set(refs)) {
     for (const path of git(root, ['ls-tree', '--name-only', ref, dir]).stdout.split(/\r?\n/u)) {
       const name = path.split('/').pop();
-      if (/^V\d{3}\.md$/u.test(name) && !reviews.has(name)) reviews.set(name, git(root, ['show', `${ref}:${path}`]).stdout);
+      if (/^V\d{3}\.md$/u.test(name) && !reviews.has(name))
+        reviews.set(name, git(root, ['show', `${ref}:${path}`]).stdout);
     }
   }
   return reviews;

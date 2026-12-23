@@ -107,7 +107,19 @@ const isPrimaryRootUse = (element) =>
 const isStrings = (value) => Array.isArray(value) && value.every((item) => typeof item === 'string');
 
 // Every value `process.platform` can take.
-const PLATFORMS = ['aix', 'android', 'cygwin', 'darwin', 'freebsd', 'haiku', 'linux', 'netbsd', 'openbsd', 'sunos', 'win32'];
+const PLATFORMS = [
+  'aix',
+  'android',
+  'cygwin',
+  'darwin',
+  'freebsd',
+  'haiku',
+  'linux',
+  'netbsd',
+  'openbsd',
+  'sunos',
+  'win32',
+];
 const GLOB = /[*?[\]{}]/u;
 
 /**

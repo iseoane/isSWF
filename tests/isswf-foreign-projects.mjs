@@ -341,7 +341,14 @@ async function refusalTextProblems(kind) {
   const origin = join(root, `${project.name}.git`);
   initRepository(origin, ['--bare', '-b', 'main']);
   git(project.dir, 'remote', 'add', 'origin', origin);
-  git(project.dir, 'push', '-q', 'origin', `${project.base}:refs/heads/main`, `${project.base}:refs/heads/initiative/I0001`);
+  git(
+    project.dir,
+    'push',
+    '-q',
+    'origin',
+    `${project.base}:refs/heads/main`,
+    `${project.base}:refs/heads/initiative/I0001`,
+  );
   git(project.dir, 'branch', 'empty', project.base);
   const expect = (tool, args, code) => {
     const result = spawnSync(process.execPath, [join(source, 'tools', tool), ...args], {
@@ -358,12 +365,23 @@ async function refusalTextProblems(kind) {
     ['covers', { covers: ['src/**'] }],
     ['platforms', { platforms: ['ubuntu'] }],
   ]) {
-    const check = { id: name, argv: ['git', '--version'], platforms: ['linux'], cost: 'job', covers: [], timeoutSeconds: 9 };
+    const check = {
+      id: name,
+      argv: ['git', '--version'],
+      platforms: ['linux'],
+      cost: 'job',
+      covers: [],
+      timeoutSeconds: 9,
+    };
     await write(project.dir, {
       '.isswf/verification.json': JSON.stringify({ schemaVersion: 1, derivedFrom: [], checks: [{ ...check, ...row }] }),
     });
     const head = commit(project.dir, name);
-    expect('isswf-verify.mjs', ['--project', project.dir, '--base', head, '--tier', 'job', '--no-stamp'], 'verification-invalid');
+    expect(
+      'isswf-verify.mjs',
+      ['--project', project.dir, '--base', head, '--tier', 'job', '--no-stamp'],
+      'verification-invalid',
+    );
   }
   return problems;
 }

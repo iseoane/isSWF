@@ -15,7 +15,8 @@ const STAMP_TIERS = new Set(['job', 'initiative']);
  * own, or because it was merged by fast-forward. `git(argv, cwd)` answers `{ exitCode, stdout }`; a Git fault throws `merge-state-unreadable`.
  */
 export async function mergeStateOf(root, head, into, git) {
-  const unreadable = () => Object.assign(Error(`git cannot say whether ${head} is merged into ${into}`), { code: 'merge-state-unreadable' });
+  const unreadable = () =>
+    Object.assign(Error(`git cannot say whether ${head} is merged into ${into}`), { code: 'merge-state-unreadable' });
   const ancestor = await git(['merge-base', '--is-ancestor', head, into], root);
   if (ancestor.exitCode === 1) return 'unmerged';
   if (ancestor.exitCode !== 0) throw unreadable();

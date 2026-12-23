@@ -197,11 +197,19 @@ try {
       ['at-older', f.base],
     ]) {
       const empty = emptyBranch(f, name, at);
-      const [refused] = await refusedByBoth(empty, 'no-own-commits', [INITIATIVE], [
-        ['integrate', integrateInto],
-        ['close', closeJob],
-      ]);
-      assert.ok(refused.missing.some((item) => item.includes('commit')), JSON.stringify(refused));
+      const [refused] = await refusedByBoth(
+        empty,
+        'no-own-commits',
+        [INITIATIVE],
+        [
+          ['integrate', integrateInto],
+          ['close', closeJob],
+        ],
+      );
+      assert.ok(
+        refused.missing.some((item) => item.includes('commit')),
+        JSON.stringify(refused),
+      );
       const flow = await flowOf({ project: f.project, initiative: 'I0001', job: 'J001', branch: empty.branch });
       assert.notEqual(flow.step.name, 'integrate', JSON.stringify(flow.step));
     }
@@ -209,19 +217,27 @@ try {
   {
     const f = await fixture();
     const empty = emptyBranch(f, 'per-job', 'origin/main');
-    await refusedByBoth(empty, 'no-own-commits', ['main'], [
-      ['integrate', (job) => integrate(request(job, fakeGh(job).gh))],
-    ]);
+    await refusedByBoth(
+      empty,
+      'no-own-commits',
+      ['main'],
+      [['integrate', (job) => integrate(request(job, fakeGh(job).gh))]],
+    );
   }
   // A branch with records of its own, merged by hand with a fast-forward, is refused with the steps that close it by hand.
   {
     const f = await fixture({ recordsOnBase: true });
     initiativeFlow(f);
     git(f.project, 'push', '-q', '-f', 'origin', `${f.head}:refs/heads/${INITIATIVE}`);
-    const [refused] = await refusedByBoth(f, 'no-own-commits', [INITIATIVE], [
-      ['integrate', integrateInto],
-      ['close', closeJob],
-    ]);
+    const [refused] = await refusedByBoth(
+      f,
+      'no-own-commits',
+      [INITIATIVE],
+      [
+        ['integrate', integrateInto],
+        ['close', closeJob],
+      ],
+    );
     assert.match(refused.next, /isswf-plan-edit\.mjs"? set /u);
     assert.match(refused.next, /worktree remove/u);
   }
@@ -230,10 +246,15 @@ try {
     const f = await fixture({ attempt: false, review: false });
     initiativeFlow(f);
     mergeByHand(f);
-    const [refused] = await refusedByBoth(f, 'merged-without-records', [INITIATIVE], [
-      ['integrate', integrateInto],
-      ['close', closeJob],
-    ]);
+    const [refused] = await refusedByBoth(
+      f,
+      'merged-without-records',
+      [INITIATIVE],
+      [
+        ['integrate', integrateInto],
+        ['close', closeJob],
+      ],
+    );
     assert.deepEqual(
       refused.missing.map((item) => /\/([AV])<nnn>\.md/u.exec(item)?.[1]),
       ['A', 'V'],

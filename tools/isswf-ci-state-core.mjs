@@ -65,7 +65,11 @@ function summarize(view) {
   const all = [...latest.values()];
   const checks = all.filter(
     (check) =>
-      !(check.run && check.conclusion === 'cancelled' && all.some((other) => other.id === check.id && other.run > check.run)),
+      !(
+        check.run &&
+        check.conclusion === 'cancelled' &&
+        all.some((other) => other.id === check.id && other.run > check.run)
+      ),
   );
   const state = checks.some((check) => check.outcome === 'failure')
     ? 'failure'

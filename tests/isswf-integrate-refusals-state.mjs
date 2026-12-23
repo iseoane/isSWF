@@ -43,7 +43,11 @@ try {
     git(f.project, 'checkout', '-q', '-b', 'other');
     await expectRefusal(f, fakeGh(f), 'primary-not-on-base');
     const off = await integrate(request(f, fakeGh(f).gh));
-    assert.match(off.next, /git config isswf\.baseBranch <branch>/u, 'the refusal names the setting of the base branch');
+    assert.match(
+      off.next,
+      /git config isswf\.baseBranch <branch>/u,
+      'the refusal names the setting of the base branch',
+    );
     git(f.project, 'checkout', '-q', 'main');
     // The push bypasses the shell guard, so the grant is read from origin/main: a setup record without it refuses.
     forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'drop grant');

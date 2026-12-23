@@ -90,7 +90,11 @@ const at = (entry, startedAt, workflowName = 'Quality') => ({ ...entry, startedA
     [failed, passed],
     [passed, failed],
   ]) {
-    assert.equal((await summarize(view(...order))).state, 'failure', 'a failed run counts beside a later one that passed');
+    assert.equal(
+      (await summarize(view(...order))).state,
+      'failure',
+      'a failed run counts beside a later one that passed',
+    );
   }
   assert.equal(
     (await summarize(view(failed, inRun(run('test', 'SUCCESS'), 100, '2026-11-21T11:00:00Z')))).state,
