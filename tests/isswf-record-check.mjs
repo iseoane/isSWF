@@ -2917,6 +2917,9 @@ assert.deepEqual(
     ['-LC:\\Users\\alice\\lib', '~/lib'],
     ['one\\n/home/alice/Work', '~/Work'],
     ['/home/alice', '~'],
+    // An accepted path before a person's path on the same line does not cover it.
+    ['/home/runner/work=/home/alice/x', '~/x'],
+    ['/Users/runner/a:/Users/alice/x', '~/x'],
   ];
   for (const name of ['A001.md', 'V001.md', 'brief-r1.md'])
     for (const [form, portable] of forms) {
@@ -2931,6 +2934,14 @@ assert.deepEqual(
       assert.deepEqual(homeViolations(name, line, false), [], `${name} present at the base keeps ${form}`);
       assert.deepEqual(homeViolations(name, line, null), [], `${name} without a base keeps ${form}`);
     }
+  // A plan is refused only for a home path on a line that its version at the base does not hold.
+  const old = '# Plan\n\n- Note: `/home/alice/Work`\n';
+  const planViolationsOf = (text, extra) =>
+    checkRecord({ path: paths('plan.md')[0], text, ...extra }).violations.filter(({ code }) => code === 'home-path');
+  assert.deepEqual(planViolationsOf(`${old}- More\n`, { basePlan: old, newRecord: false }), []);
+  assert.equal(planViolationsOf(`${old}- Note: \`/home/bob/x\`\n`, { basePlan: old, newRecord: false }).length, 1);
+  assert.equal(planViolationsOf(old, { newRecord: true }).length, 1, 'a new plan is judged whole');
+  assert.deepEqual(planViolationsOf(old, {}), [], 'without a base nothing tells an old line from a new one');
   for (const near of [
     '/home/<user>/x',
     '/Users/<name>',
