@@ -224,13 +224,13 @@ Integration: initiative-branch
 
 ## J011
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M, one read-only audit in three areas and the reproduction of its findings
 - Objective: The operator has an independent assessment of the whole of isSWF at the closing head
 - Depends on: J008
 - Brief: [brief-r1.md](jobs/J011/brief-r1.md)
-- Blocker: None.
-- Next step: Dispatch the three researchers.
+- Blocker: The operator decides which findings of [A001](jobs/J011/A001.md) are corrected in this initiative: the blocking one alone, or also the important ones.
+- Next step: Add the correction jobs that the operator approves.
 
 ### Acceptance
 
@@ -239,7 +239,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- [A001](jobs/J011/A001.md): three independent reports, the verdicts on the external findings and the reproduction of each finding. One finding is blocking (B-F1).
 
 ## J012
 
