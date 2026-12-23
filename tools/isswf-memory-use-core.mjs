@@ -1,7 +1,7 @@
 // No Node imports and no `process` access, like tools/isswf-compaction-core.mjs. The Claude settings hook
 // (isswf-memory-use-claude-hook.mjs) and the Pi extension supply the availability report and the session's calls.
 // The note is advice in observe mode (the default); in enforce mode the Claude hook sends it as the reason of one block per stop sequence.
-import { lineSplitter } from './isswf-lines-core.mjs';
+import { lineSplitter } from './token-native-transcript-core.mjs';
 
 const ENGRAM_TOOL = /^(?:mcp__(?:plugin_engram_)?engram__|mem_)/u;
 const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;

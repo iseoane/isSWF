@@ -1,13 +1,13 @@
 // No Node imports and no Node globals: hook runtimes that only offer an injected fs (the Claude Code
 // pane's `$.fs`) load this module. tools/isswf-snapshot.mjs --usage is the Node entry point.
 import { resolveRecordedPath } from './isswf-home-path-core.mjs';
-import { lineSplitter } from './isswf-lines-core.mjs';
 import { joiner, parseRunLine, roleOfAgent } from './isswf-snapshot-core.mjs';
 import { PRICES } from './isswf-prices.mjs';
 import {
   LIMITS,
   USAGE_KEYS,
   integer,
+  lineSplitter,
   piUsage,
   safe,
   single,

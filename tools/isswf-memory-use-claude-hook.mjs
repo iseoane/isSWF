@@ -11,7 +11,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { noteFileName, NOTE_DIR } from './isswf-compaction-core.mjs';
-import { lineSplitter } from './isswf-lines-core.mjs';
+import { lineSplitter } from './token-native-transcript-core.mjs';
 import { checkMemoryTools } from './isswf-memory-check-core.mjs';
 import {
   callCollector,

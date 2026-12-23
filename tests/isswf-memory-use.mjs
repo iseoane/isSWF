@@ -10,7 +10,7 @@ const source = resolve(process.argv[2] || '.');
 const load = (file) => import(pathToFileURL(join(source, file)));
 const { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput } =
   await load('tools/isswf-memory-use-core.mjs');
-const { lineSplitter } = await load('tools/isswf-lines-core.mjs');
+const { lineSplitter } = await load('tools/token-native-transcript-core.mjs');
 const unusedMemoryTools = (args) => memoryUseGaps(args).unused;
 const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
 

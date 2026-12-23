@@ -720,7 +720,6 @@ try {
     'isswf-snapshot-core.mjs',
     'isswf-plan-core.mjs',
     'isswf-run-usage-core.mjs',
-    'isswf-lines-core.mjs',
     'isswf-prices.mjs',
     'token-native-transcript-core.mjs',
   ]) {
