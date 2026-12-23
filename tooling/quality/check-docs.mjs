@@ -12,6 +12,8 @@ const pairs = [
   ['README.md', 'README.es.md'],
   ['GLOSSARY.md', 'GLOSSARY.es.md'],
   ['docs/README.md', 'docs/README.es.md'],
+  ['SECURITY.md', 'SECURITY.es.md'],
+  ['CONTRIBUTING.md', 'CONTRIBUTING.es.md'],
   ...english.map((name) => [`docs/en/${name}`, `docs/es/${name}`]),
 ];
 let links = 0;

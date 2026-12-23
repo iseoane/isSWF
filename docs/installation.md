@@ -6,10 +6,10 @@ This guide describes the complete release package. The older Markdown-only mater
 
 ## Build a release before publication
 
-From the development checkout, use a full committed revision:
+From the development checkout, use a full committed revision, and replace `VERSION` in the paths below with the version of that revision's `package.json`:
 
 ```sh
-node tools/build-release.mjs --source /absolute/isSWF --revision FULL_COMMIT_SHA --output /absolute/releases/isswf-1.4.0 --runtime bun
+node tools/build-release.mjs --source /absolute/isSWF --revision FULL_COMMIT_SHA --output /absolute/releases/isswf-VERSION --runtime bun
 ```
 
 The builder defaults to `--runtime bun`. Building needs Node.js, Git, and a trusted Bun compiler on PATH. Bun 1.4.3 is the locally tested compiler; `--bun /absolute/bun` selects it explicitly. The installed core executable needs neither Node.js nor Bun on PATH. The compiler enables `--compile-autoload-package-json` so generated tasks can resolve the existing host SDK and its transitive dependencies. Host applications, project checks, SDKs, Git, and isolation tools retain their own prerequisites. The output must not exist and must be outside the source repository. The builder reads committed blobs, not dirty working files. The output includes the runtime, English shared instructions, Claude entry points, selected guides, templates, model defaults, and preserved historical methodology sources. New releases set `methodologySha` to their committed source revision, so new installed jobs consume the English profiles and references. Historical sources remain pinned to their original bytes for provenance; existing attempts and retained releases are not rewritten. It excludes Git history, project initiatives, tests, development dependencies, audit archives, and credentials.
@@ -21,7 +21,7 @@ Pinned source batches perform one fresh, complete release verification, then che
 To produce a local npm tarball, run:
 
 ```sh
-npm pack /absolute/releases/isswf-1.4.0 --ignore-scripts --pack-destination /absolute/releases
+npm pack /absolute/releases/isswf-VERSION --ignore-scripts --pack-destination /absolute/releases
 ```
 
 No public npm package or remote marketplace is published by these commands. The package retains the name `isswf-pi-resources`; the executable is `isswf` when an npm installation exposes its bin. Pi and Claude users invoke the bundled executable directly without a second npm installation. The generated package manifest records its operating system, architecture, Bun version, and target. The same package version is used by the core and both integrations.
@@ -39,8 +39,8 @@ The examples below use a Bun release. On Windows, use `bin/isswf.exe` instead of
 Install the trusted built directory globally or for the current project:
 
 ```sh
-pi install /absolute/releases/isswf-1.4.0
-pi install /absolute/releases/isswf-1.4.0 --local
+pi install /absolute/releases/isswf-VERSION
+pi install /absolute/releases/isswf-VERSION --local
 ```
 
 Choose one scope. Project scope changes `.pi/settings.json` and requires Pi project trust. Global scope makes the skills available across repositories but creates no project `.isswf`.
@@ -54,7 +54,7 @@ Invoke `/skill:isswf-setup` in the target repository. The skill resolves its bun
 The built release contains a local marketplace and plugin. Register and install it with Claude's own manager:
 
 ```sh
-claude plugin marketplace add /absolute/releases/isswf-1.4.0
+claude plugin marketplace add /absolute/releases/isswf-VERSION
 claude plugin install isswf@isswf --scope user
 ```
 
@@ -63,7 +63,7 @@ Use `--scope project` instead of `user` for shared project settings, or `--scope
 For a one-session evaluation without installation:
 
 ```sh
-claude --plugin-dir /absolute/releases/isswf-1.4.0
+claude --plugin-dir /absolute/releases/isswf-VERSION
 ```
 
 These commands do not configure Pi models as Claude models. Both hosts delegate roles through `isswf dispatch`; see [host portability](host-portability.md).

@@ -16,19 +16,58 @@ Necesitas:
 
 Engram y Codegraph no son obligatorios; cuando están instalados y disponibles, los roles los usan (Codegraph primero para preguntas sobre el código, Engram para el contexto del proyecto). Los prototipos históricos de Python y SQLite no son necesarios.
 
-## Conseguir una carpeta de versión preparada
+## Descargar una versión publicada
 
-El paquete completo se distribuye actualmente de forma local. Esta guía no anuncia una versión publicada en npm ni un marketplace público del plugin.
+Cada [versión publicada](https://github.com/iseoane/isSWF/releases/latest) trae un archivo comprimido por sistema y `SHA256SUMS.txt` con sus sumas de comprobación:
 
-Utiliza una carpeta de versión de confianza facilitada por quien mantiene el proyecto o sigue los pasos para [preparar una versión local](development.md#preparar-una-versión-local). Clonar el repositorio no prepara por sí solo el paquete instalado completo.
+| Sistema | Archivo |
+| --- | --- |
+| Linux x64 | `isswf-VERSION-bun-linux-x64.tgz` |
+| Windows x64 | `isswf-VERSION-bun-windows-x64.tgz` |
 
-El paquete incluye `bin/isswf`, o `bin/isswf.exe` en Windows, y los recursos de ambos hosts. Los archivos fuente se conservan para procedencia y snapshots de tareas. Se ha verificado Linux x64 nativo; el flujo instalado completo de mutaciones y workers sigue necesitando Linux. Construir otros destinos no demuestra compatibilidad equivalente.
+No hay paquete npm ni marketplace público del plugin.
+
+En los comandos siguientes, sustituye `VERSION` por el número de la versión, sin la `v`. Descargan el archivo en su propia carpeta, lo comprueban y lo descomprimen.
+
+En Linux, la comprobación debe mostrar `OK` tras el nombre del archivo:
+
+```bash
+V=VERSION
+mkdir -p ~/isswf/$V && cd ~/isswf/$V
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
+tar -xzf isswf-$V-bun-linux-x64.tgz
+```
+
+En Windows, con PowerShell, la comparación debe mostrar `True`:
+
+```powershell
+$V = "VERSION"
+New-Item -ItemType Directory -Force "$HOME\isswf\$V" | Out-Null
+Set-Location "$HOME\isswf\$V"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
+$published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
+(Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash -eq $published
+tar -xzf "isswf-$V-bun-windows-x64.tgz"
+```
+
+Si la comprobación falla, no sigas. Que la suma coincida indica que el archivo ha llegado sin cambios. No es una firma ni demuestra quién lo publicó.
+
+El archivo se descomprime en una carpeta `package`. Esa es la carpeta de la versión: déjala donde está, porque el host apunta a esa ruta. Incluye `bin/isswf`, o `bin/isswf.exe` en Windows, y los recursos de ambos hosts. Se ha verificado Linux x64 nativo; el flujo instalado completo de mutaciones y workers sigue necesitando Linux.
+
+### Compilar desde el código fuente
+
+[Prepara una versión local](development.md#preparar-una-versión-local) a partir de un clon completo y usa como carpeta de la versión la que hayas generado. Clonar el repositorio no prepara por sí solo el paquete instalado completo.
+
+## Instalar los paquetes de delegación
 
 La delegación mediante `isswf dispatch` usa acpx y los adaptadores pi-acp, claude-agent-acp y codex-acp en las versiones exactas que fija la release en `tools/isswf-acpx-pins.mjs`. No son dependencias del paquete; crea un prefijo fijado cuya ruta absoluta termine en `/isswf/acpx`, sin `npm-shrinkwrap.json` (npm lo usaría en lugar de `package-lock.json`), copia en él `delegation/package.json` y `delegation/package-lock.json` de la release, e instálalos con el comando bloqueado que describe la [guía de operaciones](operations.md#guarda-de-comandos-de-shell) (la guarda rechaza la instalación si ambos archivos del prefijo no coinciden byte a byte con las copias de la release o si un `npm-shrinkwrap.json` los sustituye; entrecomilla el prefijo cuando su ruta contenga espacios u otros caracteres literales como paréntesis o `&`). El prefijo fijado estándar es el que hay bajo el directorio de datos del usuario: `$XDG_DATA_HOME/isswf/acpx`, o `~/.local/share/isswf/acpx` cuando `$XDG_DATA_HOME` no está definido o es relativo, en Linux, y `%LOCALAPPDATA%\isswf\acpx` en Windows; un dispatch sin `--acpx` usa el `<prefijo>/node_modules/acpx/dist/cli.js` de ese prefijo y se rechaza con `default-acpx-missing` nombrando esos pasos de instalación cuando no contiene ningún CLI de acpx. Tras actualizar isSWF, repite esos pasos de copia e instalación cuando el campo `note` del resultado de un dispatch diga que el prefijo se instaló desde otra release: el dispatch se ejecuta igualmente, pero con los paquetes de la release anterior. Cualquier otro prefijo se pasa como ruta `--acpx` a `isswf dispatch`.
 
 OpenCode como destino de delegación (`isswf dispatch --agent opencode`) usa el OpenCode que tienes instalado, no un adaptador fijado: instala OpenCode 2.5.1 o posterior (el despacho rechaza una versión anterior, leída con `opencode --version`) e inicia sesión con `opencode auth login`; el inicio de sesión sigue siendo tuyo, en el directorio de datos propio de OpenCode. El despacho busca `opencode` en `PATH`; define `OPENCODE_PATH` con la ruta absoluta del ejecutable para usar otro. Sus guardas se ejecutan en un plugin que el despacho escribe para cada ejecución, como describe la [guía de operaciones](operations.md#guarda-de-comandos-de-shell).
 
-Sustituye `/path/to/isswf-release` en los comandos siguientes por la ruta absoluta de esa carpeta.
+Sustituye `/path/to/isswf-release` en los comandos siguientes por la ruta absoluta de tu carpeta de la versión.
 
 ## Instalar en Pi
 

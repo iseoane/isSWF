@@ -2,11 +2,11 @@
 
 English | [Español](README.es.md)
 
-isSWF is an AI-assisted software factory: AI agents do the work and you make the decisions. It splits a request into small jobs that are easy to check, picks the checks that match the risk, and keeps evidence for what was done, so nothing is merged or published unless you say so.
+isSWF is an AI-assisted software factory: AI agents do the work and you make the decisions. It splits a request into small jobs that are easy to check, picks the checks that match the risk, and keeps evidence for what was done, so nothing is merged or published without your authorization.
 
 - **Who it is for:** developers who already use Pi or Claude Code and want planned, reviewed changes with a record of what was checked.
-- **What it does not do on its own:** start on an ordinary request, merge, publish, or install tools. You decide each of those.
-- **How work is shaped:** your request becomes an *initiative* (a tracked piece of work), split into *jobs*. Each job has a *brief* (its instructions), a *worker* (an agent that changes and checks the code) and, when the risk calls for it, a reviewer. You approve the result.
+- **What it does not do on its own:** start on an ordinary request, merge, publish, or install tools. You authorize each of those. Starting an initiative authorizes merging its jobs once their review and checks pass; starting one job does not. A release or publication outside that start needs its own approval.
+- **How work is shaped:** your request becomes an *initiative* (a tracked piece of work), split into *jobs*. Each job has a *brief* (its instructions), a *worker* (an agent that changes and checks the code) and, when the risk calls for it, a reviewer. What you start decides who merges the result.
 
 <table>
 <tr>
@@ -24,11 +24,63 @@ The picture on the right is a summary: boxes are steps and arrows show where the
 - Git and an existing Git project.
 - Pi or Claude Code, the coding assistants the agents run in, already installed.
 - An authenticated model account for the agents.
-- A prepared release folder. isSWF is currently distributed as a local release folder; there is no npm package or public marketplace. The [installation guide](docs/en/installation.md#get-a-prepared-release-folder) says how to get one.
+- Linux or Windows on x64. The complete workflow needs Linux; Windows support is partial.
+
+## Quick start
+
+Download the [latest release](https://github.com/iseoane/isSWF/releases/latest): `isswf-VERSION-bun-linux-x64.tgz` or `isswf-VERSION-bun-windows-x64.tgz`. Replace `VERSION` with the number of the release, without the `v`.
+
+Linux (the check must print `OK`):
+
+```bash
+V=VERSION
+mkdir -p ~/isswf/$V && cd ~/isswf/$V
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
+tar -xzf isswf-$V-bun-linux-x64.tgz
+```
+
+Windows, in PowerShell (the comparison must print `True`):
+
+```powershell
+$V = "VERSION"
+New-Item -ItemType Directory -Force "$HOME\isswf\$V" | Out-Null
+Set-Location "$HOME\isswf\$V"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
+$published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
+(Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash -eq $published
+tar -xzf "isswf-$V-bun-windows-x64.tgz"
+```
+
+Stop if the check fails. A checksum is not a signature: it shows that the file arrived unchanged, not who published it.
+
+Install the `package` folder that you unpacked, and keep it in place. For Claude Code:
+
+```bash
+claude plugin marketplace add "$HOME/isswf/$V/package"
+claude plugin install isswf@isswf --scope user
+```
+
+Or for Pi:
+
+```bash
+pi install "$HOME/isswf/$V/package"
+```
+
+Before your first request, [install the pinned acpx packages](docs/en/installation.md#install-the-delegation-packages): delegation to agents needs them. Then restart your host, open your Git project and run:
+
+| Step | Claude Code | Pi |
+| --- | --- | --- |
+| Set up the project | `/isswf:isswf-setup` | `/skill:isswf-setup` |
+| Make a first request | `/isswf:isswf-coordinator` and your request | `/skill:isswf-coordinator` and your request |
+
+The [installation guide](docs/en/installation.md) covers project scope, updates and building from source.
 
 ## A first complete session
 
-1. **Install it.** Follow the [installation guide](docs/en/installation.md) for your host. The complete installed workflow currently requires Linux; Windows support is partial, and [host support](docs/host-portability.md) lists what each host can do on each system. Every delegation runs through `isswf dispatch`; no separate Pi extension is a prerequisite. Installing does not start any agent.
+1. **Install it.** Follow the [quick start](#quick-start) or the [installation guide](docs/en/installation.md) for your host. The complete installed workflow currently requires Linux; Windows support is partial, and [host support](docs/host-portability.md) lists what each host can do on each system. Every delegation runs through `isswf dispatch`; no separate Pi extension is a prerequisite. Installing does not start any agent.
 2. **Set up your project.** In the repository where you want to work, run `/skill:isswf-setup` in Pi or `/isswf:isswf-setup` in Claude Code. Setup asks which models to use, where to keep the work and what the checks are, and it prepares a small entry in the project's `AGENTS.md`.
 3. **Make a first request.** Address the coordinator, the agent that plans the work and calls the others, for example: `/isswf:isswf-coordinator Add a clear-filter button that restores the full list.` Use `/skill:isswf-coordinator` in Pi. An ordinary request does not start the factory; only an explicit one does. See [your first request](docs/en/getting-started.md).
 4. **Not sure what to ask?** Run `/skill:isswf-howto` in Pi or `/isswf:isswf-howto` in Claude Code. It tells you which skill (a ready-made task you can ask for by name) or flow fits, links its source, and ends with a prompt you can send to the coordinator. It never starts work. For instance (illustrative):
@@ -49,7 +101,7 @@ The picture on the right is a summary: boxes are steps and arrows show where the
    The panel animation is simulated, with demo data. It shows only fields and states that the panel renders.
 
    If you turn it on, the Claude Code panel can also schedule one resume prompt when the usage window runs low; see the [initiatives pane](docs/en/installation.md#initiatives-pane).
-7. **Review, PR and your approval.** When the risk calls for it, a reviewer, a separate agent, checks the change; this also applies to small fixes the coordinator makes directly. In a project that uses GitHub, the coordinator then opens a pull request (PR) and waits for continuous integration (CI), the automatic checks, to pass; a project with no remote keeps the work local. You decide whether to merge. Nothing is merged or published without you. See [how changes reach main](docs/en/reference.md#how-changes-reach-main).
+7. **Review, PR and your approval.** When the risk calls for it, a reviewer, a separate agent, checks the change; this also applies to small fixes the coordinator makes directly. In a project that uses GitHub, the coordinator then opens a pull request (PR) and waits for continuous integration (CI), the automatic checks, to pass; a project with no remote keeps the work local. Who decides the merge depends on what you started. If you started an initiative, that start authorizes the coordinator to merge each of its jobs once its review and checks pass. If you started one job or one feature, you decide whether to merge. A release or publication outside that start needs its own approval. See [how changes reach main](docs/en/reference.md#how-changes-reach-main).
 8. **Close with a retrospective.** When an initiative closes, the coordinator proposes the `isswf-retrospective` skill in one line and runs it only if you accept; it looks back at what happened and proposes improvements as drafts. You decide which to keep.
 
 ## Coordinator or director
@@ -66,7 +118,7 @@ The inventory lists only projects set up after it existed; see [Project inventor
 - **Small, verifiable jobs.** Each job is sized by how hard it is to check, and a large one is split. [Splitting work into jobs](docs/en/reference.md#splitting-work-into-jobs-by-size).
 - **Tests chosen by risk.** Each job runs the tests that match its change; the full check runs at the end and, with GitHub, in CI for every PR. [Which tests run and when](docs/en/reference.md#which-tests-run-and-when).
 - **Three ways to verify.** Mechanical (also called deterministic) checks by tools, empirical checks by running tests, and semantic review by a reviewer who reads the change. [Three ways to verify](docs/en/reference.md#three-ways-to-verify).
-- **Nothing is published without you.** With GitHub delivery, the factory opens a PR and you approve the merge; without a remote, nothing leaves your machine until you publish it. [Who decides what](docs/en/reference.md#how-work-is-decided-and-who-decides-it).
+- **Nothing is published without you.** With GitHub delivery, the factory opens a PR; starting an initiative authorizes merging its jobs after their review and checks pass, starting one job does not, and a release or publication outside that start needs your approval. Without a remote, nothing leaves your machine until you publish it. [Who decides what](docs/en/reference.md#how-work-is-decided-and-who-decides-it).
 - **Guards, not memory.** Automatic checks refuse risky commands, such as a commit on the wrong branch or a command that downloads packages, and check that the project's checks passed before a merge, push or PR. [More safeguards and reports](docs/en/reference.md#more-safeguards-and-reports).
 
 ## What it builds on
@@ -82,6 +134,9 @@ Thanks to the Gentleman-Programming organization, which builds Engram, and to co
 
 - [How the factory works](docs/en/reference.md)
 - [Documentation index](docs/en/index.md)
+- [Changelog](CHANGELOG.md)
+- [Report a security problem](SECURITY.md)
 - [Glossary](GLOSSARY.md)
-- [Contributing](docs/en/development.md)
+- [Report a bug or propose a change](https://github.com/iseoane/isSWF/issues/new/choose)
+- [Contributing](CONTRIBUTING.md)
 - License: MIT.

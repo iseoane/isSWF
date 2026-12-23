@@ -16,19 +16,58 @@ You need:
 
 Engram and Codegraph are not required; when installed and available, roles use them (Codegraph first for code questions, Engram for project context). The historical Python and SQLite prototypes are not required.
 
-## Get a prepared release folder
+## Download a release
 
-The complete package currently uses local distribution. This guide does not announce an npm release or a public plugin marketplace.
+Each [published release](https://github.com/iseoane/isSWF/releases/latest) has one archive for each system, and `SHA256SUMS.txt` with their checksums:
 
-Use a trusted release folder provided by the maintainer, or follow [build a local release](development.md#build-a-local-release). Cloning the repository alone does not prepare the complete installed package.
+| System | Archive |
+| --- | --- |
+| Linux x64 | `isswf-VERSION-bun-linux-x64.tgz` |
+| Windows x64 | `isswf-VERSION-bun-windows-x64.tgz` |
 
-The package supplies `bin/isswf`, or `bin/isswf.exe` on Windows, plus the resources for both hosts. Source files are retained for provenance and task snapshots. Native Linux x64 is verified; the complete installed mutation and worker workflow still requires Linux. Other target builds do not establish equivalent platform support.
+There is no npm package and no public plugin marketplace.
+
+In the commands below, replace `VERSION` with the number of the release, without the `v`. They download the archive into its own folder, check it and unpack it.
+
+On Linux, the check must print `OK` after the archive name:
+
+```bash
+V=VERSION
+mkdir -p ~/isswf/$V && cd ~/isswf/$V
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
+curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
+tar -xzf isswf-$V-bun-linux-x64.tgz
+```
+
+On Windows, in PowerShell, the comparison must print `True`:
+
+```powershell
+$V = "VERSION"
+New-Item -ItemType Directory -Force "$HOME\isswf\$V" | Out-Null
+Set-Location "$HOME\isswf\$V"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
+curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
+$published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
+(Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash -eq $published
+tar -xzf "isswf-$V-bun-windows-x64.tgz"
+```
+
+Stop if the check fails. A matching checksum shows that the file arrived unchanged. It is not a signature and does not prove who published it.
+
+The archive unpacks into a `package` folder. That is the release folder: keep it where it is, because the host is pointed at that path. It supplies `bin/isswf`, or `bin/isswf.exe` on Windows, plus the resources for both hosts. Native Linux x64 is verified; the complete installed mutation and worker workflow still requires Linux.
+
+### Build from source instead
+
+[Build a local release](development.md#build-a-local-release) from a full clone, and use the folder you built as the release folder. Cloning the repository alone does not prepare the complete installed package.
+
+## Install the delegation packages
 
 Delegation through `isswf dispatch` uses acpx and the pi-acp, claude-agent-acp and codex-acp adapters at the exact versions pinned by the release in `tools/isswf-acpx-pins.mjs`. They are not package dependencies; create a pinned prefix whose absolute path ends in `/isswf/acpx`, with no `npm-shrinkwrap.json` (npm would use it instead of `package-lock.json`), copy the release's `delegation/package.json` and `delegation/package-lock.json` into it, and install them with the locked command described in the [operations guide](operations.md#shell-command-guard) (the guard refuses the install unless both prefix files match the release's copies byte for byte and no `npm-shrinkwrap.json` overrides them; quote the prefix when its path contains spaces or other literal path characters such as parentheses or `&`). The standard pinned prefix is the one under the user data directory: `$XDG_DATA_HOME/isswf/acpx`, or `~/.local/share/isswf/acpx` when `$XDG_DATA_HOME` is unset or relative, on Linux, and `%LOCALAPPDATA%\isswf\acpx` on Windows; a dispatch without `--acpx` uses that prefix's `<prefix>/node_modules/acpx/dist/cli.js` and refuses with `default-acpx-missing` naming those install steps when it holds no acpx CLI. After you update isSWF, repeat those copy and install steps when a dispatch result's `note` says that the prefix was installed from another release: the dispatch still runs, but with the packages of the earlier release. Any other prefix is passed as the `--acpx` path to `isswf dispatch`.
 
 OpenCode as a delegation target (`isswf dispatch --agent opencode`) uses the OpenCode you have installed, not a pinned adapter: install OpenCode 2.5.1 or later (the dispatch refuses an older version, read from `opencode --version`) and sign in with `opencode auth login`; the sign-in stays yours, in OpenCode's own data directory. The dispatch finds `opencode` on `PATH`; set `OPENCODE_PATH` to the absolute path of the executable to use another one. Its guards run in a plugin the dispatch writes for each run, as the [operations guide](operations.md#shell-command-guard) describes.
 
-Replace `/path/to/isswf-release` in the commands below with that folder's absolute path.
+Replace `/path/to/isswf-release` in the commands below with the absolute path of your release folder.
 
 ## Install in Pi
 

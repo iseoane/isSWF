@@ -28,6 +28,11 @@
         "README.es.md",
         "GLOSSARY.md",
         "GLOSSARY.es.md",
+        "SECURITY.md",
+        "SECURITY.es.md",
+        "CONTRIBUTING.md",
+        "CONTRIBUTING.es.md",
+        "CHANGELOG.md",
         "tooling/quality/check-docs.mjs"
       ],
       "timeoutSeconds": 120
