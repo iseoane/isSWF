@@ -113,6 +113,10 @@ for (const path of [
   'src/UserTest.kt',
   'src/UserTest.cs',
   'src/UserTests.cs',
+  'src/UnitTest1.cs',
+  'shop/tests.py',
+  'src/Button.spec.vue',
+  'src/a.test.php',
 ]) {
   assert.deepEqual(flagsOf(change(path, { deleted: true })), [`test-deleted ${path}`], path);
   assert.deepEqual(flagsOf(change(path.replaceAll('/', '\\'), { deleted: true })), [`test-deleted ${path}`], path);
@@ -125,6 +129,8 @@ for (const path of [
   'src/latest.kt',
   'src/Contest.cs',
   'src/attest.go',
+  'api/openapi.spec.json',
+  'docs/login.spec.md',
 ])
   assert.deepEqual(flagsOf(change(path, { deleted: true })), [], path);
 
@@ -155,6 +161,10 @@ for (const [path, line] of [
   ['spec/a_spec.rb', "  it 'adds', skip: true do"],
   ['src/a.test.ts', "test.fixme('a', async () => {});"],
   ['src/a.test.ts', "it.only('a', () => {});"],
+  ['src/a.test.ts', "it.only.each([1])('a', () => {});"],
+  ['src/a.test.ts', "  fit('a', () => {});"],
+  ['src/a.test.ts', "fdescribe('a', () => {});"],
+  ['src/ATest.cs', '    [Theory(DisplayName = "x", Skip = Reason)]'],
   ['tests/run.sh', '  t.Skip()'],
 ])
   assert.deepEqual(flagsOf(change(path, { added: [line] })), [`test-skip ${path}`], `${path}: ${line}`);
@@ -180,6 +190,21 @@ for (const [path, line] of [
   ['test/a_test.rb', '    assert_equal 1, a'],
   ['test/a_test.rb', '    refute_nil a'],
   ['spec/a_spec.rb', '    a.must_equal 1'],
+  ['pkg/test_a.py', '    expect(page.get_by_role("heading")).to_be_visible()'],
+  ['pkg/test_a.py', '    assert_frame_equal(a, b)'],
+  ['pkg/test_a.py', '    mock.assert_called_once()'],
+  ['src/a.test.js', '  t.is(a, 1);'],
+  ['src/a.test.js', '  t.equal(a, 1);'],
+  ['src/a.test.js', '  t.ok(a);'],
+  ['src/a.test.js', '  t.strictSame(a, b);'],
+  ['src/ATest.java', '        .andExpect(status().isOk());'],
+  ['src/ATest.java', '    verifyNoMoreInteractions(mock);'],
+  ['src/ATest.cs', '    mock.Verify(m => m.Send(), Times.Once);'],
+  ['src/ATest.cs', '    a.ShouldBe(1);'],
+  ['src/ATest.kt', '    expect(1) { a }'],
+  ['pkg/a_test.go', '\tExpect(a).To(Equal(1))'],
+  ['pkg/a_test.go', '\ts.Equal(1, a)'],
+  ['pkg/a_test.go', '\ts.Require().NoError(err)'],
   ['tests/run.sh', '  assertEquals 1 "$a"; assertTrue(x)'],
 ]) {
   assert.deepEqual(flagsOf(change(path, { removed: [line] })), [`test-assertions-removed ${path}`], `${path}: ${line}`);
@@ -200,6 +225,8 @@ for (const [path, line] of [
   ['spec/a_spec.rb', '  # skip nothing'],
   ['src/ATest.cs', '    var q = new Query { Skip = 10 };'],
   ['src/ATest.cs', '    var x = items.Skip(1);'],
+  ['src/ATest.cs', '    var q = new Query { Skip = pageSize, Take = 5 };'],
+  ['src/a.test.js', '  model.fit(data);'],
 ])
   assert.deepEqual(flagsOf(change(path, { added: [line] })), [], `${path}: ${line}`);
 assert.deepEqual(flagsOf(change('pkg/test_a.py', { removed: ['    # assert nothing here'] })), []);
