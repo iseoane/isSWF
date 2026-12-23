@@ -8,7 +8,7 @@
 - Request mode: started; first attempt.
 - Repository and permitted side effects: `iseoane/isSWF`. Edits and commits on branch `i0127-j003-a001` in its worktree only. The coordinator installs the two locked directories in the job worktree with `npm ci --ignore-scripts`; no model dispatch.
 - Operation ownership: the coordinator edits and commits on the job branch, because a worker may not install packages. The review is independent.
-- Profile path and applicable skills: `.agents/roles/worker.md`; isswf-security.
+- Profile path and applicable skills: `.agents/roles/worker.md`; isswf-tdd, isswf-writing, isswf-security.
 - Coordinator-assigned ID; do not reuse it: I0127-J003-r1
 - Memory and index: Engram project `isswf`; Engram available: yes in the coordinator's session; Codegraph available: yes, indexed at `main` before the audit work.
 
@@ -16,14 +16,14 @@
 
 - Observable outcome: the delegation and host-test dependencies have no known vulnerability that a published version fixes.
 - Why this work is needed: Audit finding 3: `npm audit` reports `cross-spawn` and `zod` in `delegation/`, which every project that installs isSWF receives, and more in `tooling/host-tests`, which only CI and this repository use.
-- Size: S, two manifests with their lockfiles, and the tests and guides that name the versions
-- Indicative time: about 15 minutes, a guide and not a limit. Source: the versions were resolved and tried before this brief.
+- Size: S, two manifests with their lockfiles, one advisory note of `isswf dispatch`, and the tests and guides that name the versions
+- Indicative time: about 30 minutes, a guide and not a limit. Source: the versions were resolved and tried before this brief.
 
 ## Scope and acceptance
 
 - Impact map: read at the target base.
   - `delegation/package.json` and its lockfile ship in the package. `tools/isswf-acpx-pins.mjs` holds the acpx and adapter versions, which do not change.
-  - `isswf dispatch` compares an installed prefix with the shipped lockfile and refuses with `pinned-install-mismatch`, so an operator reinstalls the prefix after the update, as the installation guide says.
+  - `isswf dispatch` compares only the acpx and adapter versions of an installed prefix (`resolvePinnedInstall` in `tools/isswf-dispatch-core.mjs`), so a project that updates isSWF keeps the old transitive packages in its prefix and nothing says so. The result already has an advisory `note`.
   - `tooling/host-tests/package.json` and its lockfile pin the development-only hosts. `tests/host-discovery.mjs` asserts the Pi version and `docs/en/development.md` with its Spanish mirror names it.
   - `tests/token-report.mjs` and `tests/git-evidence.md` name Pi 1.4.0 as sample data and as a past observation; they stay.
 - Quality inventory:
@@ -36,11 +36,13 @@
   1. `delegation/`: `cross-spawn` 7.1.2, and `zod` 4.6.7 inside `pi-acp` by an override.
   2. `tooling/host-tests/`: the same two changes, `@earendil-works/pi-coding-agent` 1.11.0, and `semver` 7.8.6 inside it by an override.
   3. The assertion and the two development guides that name the Pi version.
+  4. When the prefix ends in `/isswf/acpx` and holds an installed package that the release's `delegation/package-lock.json` does not hold at that path and version, the dispatch result's `note` says that the prefix is from another release and names the reinstall steps. It refuses nothing, and an install without npm's own record gives no note.
+  5. Both installation guides say to reinstall the prefix after an update when that note appears.
 - Explicit exclusions: the acpx, `pi-acp` and `claude-agent-acp` versions, `tooling/quality`, an audit step in CI (J004), and install rules (J005).
 - Acceptance criteria:
   1. `npm audit` reports no alert in either directory, or each one left has a dated exception with its reason.
   2. `pi-acp` starts with the overridden `zod`: `initialize`, a refused session and a created session answer as with the current pins, without a model call.
-  3. A foreign project is covered: a prefix installed outside this repository from the shipped `delegation/` files passes the pinned-install check, and one installed from the earlier lockfile is refused with `pinned-install-mismatch`.
+  3. A foreign project is covered: a prefix installed outside this repository from the shipped `delegation/` files passes the pinned-install check, and a dispatch from a prefix installed from the earlier lockfile runs and carries the note. Shown by a dispatch test with a stand-in adapter, with a matching prefix that gives no note as the control.
   4. The dispatch and host tests pass on the new pins, and both guides name the same Pi version.
 - Checks and expected evidence: all exit 0.
   - `node tests/isswf-dispatch.mjs .`
@@ -53,9 +55,11 @@
   - `node tooling/quality/check-docs.mjs`
   - `git diff --check`
 - Selected methods and required evidence:
+  - isswf-tdd: one RED/GREEN pair with `node tests/isswf-dispatch.mjs .` for the note.
+  - isswf-writing: one sentence in both installation guides.
   - isswf-security: the attempt says what each alert was, what reaches an installed project, and what an override outside the declared range of `pi-acp` risks.
 - Methodology considered:
-  - isswf-writing: not selected: the only documentation change is a version number
+  - isswf-writing: selected: the installation guides change
   - isswf-interview: not selected: the operator approved the outcome of each audit finding (Decisions 2026-12-23)
   - researcher: not selected: the facts come from the repository and from the reproduction of the audit
   - planner: not selected: the coordinator planned the initiative and this job is one unit
@@ -63,13 +67,13 @@
   - execution principles: not selected: no parallel ownership, retries or migrations
   - verification principles: not selected: no intermittent failure or multi-phase change
   - isswf-debug: not selected: no unknown cause
-  - isswf-tdd: not selected: no cheap behavioral seam
+  - isswf-tdd: selected: the note has a cheap seam in the dispatch test
   - isswf-e2e: not selected: no critical user journey changes
   - isswf-security: selected: the job changes third-party code that every installed project runs
   - isswf-performance: not selected: no slowness
   - isswf-observability: not selected: no instrumentation
   - isswf-handoff: not selected: the coordinator prepares the review with isswf-review-prepare
-- Required engineering references and application evidence: None beyond the worker profile.
+- Required engineering references and application evidence: `.agents/roles/references/tdd.md`: the pair above.
 - Required-resource consumption evidence: the attempt's entry for the worker profile, the child context guide, the selected skills and the references.
 
 The checks follow step 5 of the worker profile: focused ones while the code changes, then the job tier once on the final commit, then only the listed checks without a passed row in it. The attempt reports the wall-clock time of each run and which checks ran twice on the same commit, if any.

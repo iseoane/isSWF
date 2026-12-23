@@ -57,7 +57,7 @@ Integration: initiative-branch
 ## J003
 
 - Status: in-progress
-- Size: S, two lockfiles with their pins and the tests that name them; coordinator inline because a worker may not install packages
+- Size: S, two lockfiles with their pins, one advisory note and the tests that name them; coordinator inline because a worker may not install packages
 - Objective: The delegation and host-test dependencies have no known vulnerability that a published version fixes
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
@@ -68,6 +68,7 @@ Integration: initiative-branch
 
 - `cross-spawn` is 7.1.1 or later in `delegation/package-lock.json`. The `zod` alert inside `pi-acp` is removed with an override that a real start of the adapter supports, or stays as a dated exception with its reason.
 - `tooling/host-tests` keeps only alerts without a published fix, each with a dated exception. The dispatch and host tests pass on the new pins. Audit finding 3.
+- `isswf dispatch` notes a delegation prefix whose installed packages are not those of the release, so the update reaches a project that already has one.
 
 ### Evidence
 
