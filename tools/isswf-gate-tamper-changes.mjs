@@ -25,7 +25,18 @@ function jobChanges({ git, head, from }) {
       const lines =
         isTestPath(path) && !deleted
           ? patchLines(
-              git(['diff', '--no-color', '--no-ext-diff', '--no-textconv', '-U0', '--no-renames', from, head, '--', path]),
+              git([
+                'diff',
+                '--no-color',
+                '--no-ext-diff',
+                '--no-textconv',
+                '-U0',
+                '--no-renames',
+                from,
+                head,
+                '--',
+                path,
+              ]),
             )
           : { added: [], removed: [] };
       return { path, deleted, ...lines };

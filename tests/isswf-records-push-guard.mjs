@@ -1,4 +1,4 @@
-import { initRepository } from './support/git-fixture.mjs';
+import { cloneRepository, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -206,7 +206,7 @@ try {
   run(masterSeed, 'config', 'user.name', 'T');
   commit(masterSeed, 'start');
   run(masterSeed, 'push', '-q', masterRemote, 'master');
-  run(temp, 'clone', '-q', masterRemote, masterClone);
+  cloneRepository(masterRemote, masterClone);
   run(masterClone, 'config', 'user.email', 't@example.invalid');
   run(masterClone, 'config', 'user.name', 'T');
   write(masterClone, 'tools/x.mjs', 'x\n');

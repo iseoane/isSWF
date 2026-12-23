@@ -623,10 +623,25 @@ const GROUPS = {
   poetry: { self: ['add', 'install', 'update', 'sync'] },
   go: { mod: ['download'] },
   npm: { audit: ['fix'] },
-  dotnet: { tool: ['install', 'update', 'restore'], new: ['install'], workload: ['install', 'update'], package: ['add'] },
+  dotnet: {
+    tool: ['install', 'update', 'restore'],
+    new: ['install'],
+    workload: ['install', 'update'],
+    package: ['add'],
+  },
 };
 // Flags of `go run` that take the next word as their value.
-const GO_RUN_VALUE_FLAGS = ['-tags', '-ldflags', '-gcflags', '-asmflags', '-exec', '-mod', '-modfile', '-overlay', '-p'];
+const GO_RUN_VALUE_FLAGS = [
+  '-tags',
+  '-ldflags',
+  '-gcflags',
+  '-asmflags',
+  '-exec',
+  '-mod',
+  '-modfile',
+  '-overlay',
+  '-p',
+];
 const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'pipx', 'corepack']);
 // A bare call of these installs; with only a version or help flag it prints and exits.
 const BARE_INSTALLERS = new Set(['yarn', 'bundle']);
@@ -653,7 +668,8 @@ export function acquires({ command, args }) {
   // `cargo +<toolchain> install` names the toolchain first.
   if (manager === 'cargo' && name?.startsWith('+')) return acquires({ command: manager, args: args.slice(next) });
   // `go run <package>@<version>` downloads the package; the words after the package are the program's own.
-  if (manager === 'go' && name === 'run') return subcommand(args, next, GO_RUN_VALUE_FLAGS).name?.includes('@') === true;
+  if (manager === 'go' && name === 'run')
+    return subcommand(args, next, GO_RUN_VALUE_FLAGS).name?.includes('@') === true;
   if (manager === 'dotnet' && name === 'add') return args.slice(next, next + 2).includes('package');
   const actions = GROUPS[manager]?.[name];
   if (actions) return actions.includes(subcommand(args, next).name);

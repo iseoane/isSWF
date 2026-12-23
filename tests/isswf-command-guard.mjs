@@ -223,7 +223,9 @@ for (const command of [
 // An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
 {
   const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
-  assert.deepEqual(pinnedInstallPrefixes('npm clean-install --prefix /x/isswf/acpx --ignore-scripts'), ['/x/isswf/acpx']);
+  assert.deepEqual(pinnedInstallPrefixes('npm clean-install --prefix /x/isswf/acpx --ignore-scripts'), [
+    '/x/isswf/acpx',
+  ]);
 }
 
 // CI waiting.

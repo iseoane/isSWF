@@ -29,11 +29,12 @@ export async function resolveBaseBranch(git, remote = 'origin') {
   const configured = await git(['config', '--get', BASE_BRANCH_CONFIG]);
   if (configured.exitCode === 0 && configured.stdout.trim() !== '') return configured.stdout.trim();
   const refs = `refs/remotes/${remote}/`;
-  if ((await git(['rev-parse', '--verify', '-q', `${refs}${DEFAULT_BASE_BRANCH}`])).exitCode === 0)
-    return DEFAULT_BASE_BRANCH;
-  const head = await git(['symbolic-ref', '-q', `${refs}HEAD`]);
-  const named = head.exitCode === 0 ? head.stdout.trim() : '';
-  return named.startsWith(refs) ? named.slice(refs.length) || DEFAULT_BASE_BRANCH : DEFAULT_BASE_BRANCH;
+  const main = `${refs}${DEFAULT_BASE_BRANCH}`;
+  // One call for both refs, each line its name and, for `HEAD`, the ref it names.
+  const listed = await git(['for-each-ref', '--format=%(refname) %(symref)', main, `${refs}HEAD`]);
+  const found = new Map((listed.exitCode === 0 ? listed.stdout : '').split('\n').map((line) => line.trim().split(' ')));
+  const named = found.get(`${refs}HEAD`) ?? '';
+  return !found.has(main) && named.startsWith(refs) ? named.slice(refs.length) : DEFAULT_BASE_BRANCH;
 }
 
 /** The origin remote-tracking ref of `branch`. */
