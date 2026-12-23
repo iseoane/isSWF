@@ -53,6 +53,18 @@ try {
   await writeFile(technical, Buffer.concat([guide, Buffer.from('\nRun `node .audit/verify-obsolete.mjs`.\n')]));
   check(/Stale statement in current guide/u);
   await writeFile(technical, guide);
+  // Every bilingual guide is searched too: an entry for `docs/**` in both languages, and one without a scope in the root.
+  for (const [path, statement] of [
+    ['docs/en/index.md', 'Run `node .audit/verify-obsolete.mjs`.'],
+    ['docs/es/index.md', 'Ejecuta `node .audit/verify-obsolete.mjs`.'],
+    ['README.md', 'Pi has no side pane.'],
+  ]) {
+    const file = join(root, path);
+    const text = await readFile(file, 'utf8');
+    await writeFile(file, `${text}\n${statement}\n`);
+    check(new RegExp(`Stale statement in current guide: ${path}`, 'u'));
+    await writeFile(file, text);
+  }
   check();
   // A file that names a guide section or page is checked against the pages and against what the release ships.
   const mutate = async (path, from, to, expected) => {
