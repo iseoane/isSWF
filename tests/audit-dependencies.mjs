@@ -80,6 +80,18 @@ process.exitCode = answer.includes('GHSA') || answer.includes('message') ? 1 : 0
   assert.equal(moderate.status, 0);
   assert.match(moderate.stdout, /below the limit: delegation: child, moderate/u);
 
+  // One advisory can name several packages: each one is reported, and the last one does not decide for the others.
+  const shared = alert('high');
+  shared.vulnerabilities.other = {
+    via: [{ ...shared.vulnerabilities.child.via[0], name: 'other', severity: 'moderate' }],
+  };
+  const sharedAdvisory = await audit({ answers: { delegation: shared } });
+  assert.equal(sharedAdvisory.status, 1, sharedAdvisory.output);
+  assert.match(
+    sharedAdvisory.stdout,
+    /^delegation: 2 alert\(s\)\nALERT: delegation: child, high, .*\nbelow the limit: delegation: other, moderate/mu,
+  );
+
   // An exception accepts one advisory in one directory until its date.
   const answers = { delegation: alert('high') };
   const accepted = await audit({ answers, exceptions: [exception] });
