@@ -263,13 +263,13 @@ Integration: initiative-branch
 
 ## J013
 
-- Status: in-progress
+- Status: completed
 - Size: M, six corrections in the integration, flow, CI state and verify tools
 - Objective: A job closes only when its own work was merged with its records, and no command reports as passed what did not run or did not pass
 - Depends on: J011
 - Brief: [brief-r1.md](jobs/J013/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -279,7 +279,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- Reviews V001 and V002 fail and corrected, V003 pass at 82d390dce718acd63818fb14a6d8939bec07d647; job tier stamped at 3e5802e01c3a8a249982de7cf369945d841933b3 on Linux; Windows pending in the initiative CI
+- merge risk: medium (V003)
 
 ## J014
 
