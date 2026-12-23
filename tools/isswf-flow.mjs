@@ -29,7 +29,7 @@ function parseArgs(argv) {
   if (!isAbsolute(project ?? '') || !/^I\d+$/u.test(initiative ?? '') || !/^[A-Z][A-Z0-9-]{0,63}$/u.test(job ?? ''))
     throw refuse(
       'usage',
-      'node tools/isswf-flow.mjs --project <absolute path> --initiative I0001 --job J001 [--branch <name>] [--remote <name>]',
+      'node <factory-root>/tools/isswf-flow.mjs --project <absolute path> --initiative I0001 --job J001 [--branch <name>] [--remote <name>]',
     );
   if (args['--branch'] !== undefined && !/^[\w][\w./-]*$/u.test(args['--branch'])) throw refuse('usage');
   if (args['--remote'] !== undefined && !/^[\w][\w.-]*$/u.test(args['--remote'])) throw refuse('usage');
@@ -81,7 +81,7 @@ export async function flowFacts({
   } catch {
     throw refuse(
       'plan-unreadable',
-      `${root}/plan.md is missing or does not parse; run node tools/isswf-status.mjs --project ${slash(project)} --initiative ${initiative}`,
+      `${root}/plan.md is missing or does not parse; run node <factory-root>/tools/isswf-status.mjs --project ${slash(project)} --initiative ${initiative}`,
     );
   }
   const entry = jobs.find((item) => item.id === job);

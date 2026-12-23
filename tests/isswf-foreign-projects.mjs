@@ -1,0 +1,355 @@
+// The guards and tools in projects of another kind: a Python project with GitLab CI and a Java project with Jenkins that use
+// isSWF, and a repository that does not. None has a folder of this repository. Declared installs run a stand-in program of the
+// fixture, so nothing is installed and nothing reads the network.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
+
+const source = resolve(process.argv[2] ?? '.');
+const load = (path) => import(pathToFileURL(join(source, path)).href);
+const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
+const { guardCommand } = await load('tools/isswf-command-core.mjs');
+const { judgedChanges } = await load('tools/isswf-gate-tamper-changes.mjs');
+const { gateTamperFlags } = await load('tools/isswf-gate-tamper-core.mjs');
+
+const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
+// The guards and tools run `git` with this process's environment: the operator's configuration stays out.
+process.env.GIT_CONFIG_GLOBAL = join(root, 'gitconfig');
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+process.env.CLAUDE_CONFIG_DIR = join(root, 'claude');
+
+const git = (dir, ...args) => execFileSync('git', gitFixtureArgs(['-C', dir, ...args]), { encoding: 'utf8' }).trim();
+const write = async (dir, files) => {
+  for (const [path, text] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, path)), { recursive: true });
+    await writeFile(join(dir, path), text);
+  }
+};
+const commit = (dir, message) => {
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', message);
+  return git(dir, 'rev-parse', 'HEAD');
+};
+
+// A program that records its arguments, under the name of the package manager it stands for.
+const standIn = (program) => ({
+  [program]: '#!/bin/sh\necho "$@" > install.log\n',
+  [`${program}.cmd`]: '@echo off\r\necho %*> install.log\r\n',
+});
+
+const PYTHON = {
+  name: 'python',
+  ci: '.gitlab-ci.yml',
+  program: 'scripts/pip',
+  install: 'scripts/pip install -r requirements.txt',
+  other: 'pip install requests',
+  test: 'tests/test_cart.py',
+  weakened: 'import pytest\nfrom shop.cart import total\n\n@pytest.mark.skip\ndef test_total():\n    total([1, 2])\n',
+  removedTest: 'tests/test_prices.py',
+  qualityPath: 'config/lint-rules.toml',
+  ciPath: 'deploy/release_stages.py',
+  files: {
+    'pyproject.toml': '[project]\nname = "shop"\nversion = "1.0"\n',
+    'requirements.txt': 'pytest==8.0.0\n',
+    'src/shop/cart.py': 'def total(prices):\n    return sum(prices)\n',
+    'tests/test_cart.py': 'from shop.cart import total\n\ndef test_total():\n    assert total([1, 2]) == 3\n',
+    'tests/test_prices.py': 'def test_price():\n    assert 1 + 1 == 2\n',
+    '.gitlab-ci.yml': 'test:\n  script:\n    - pytest\n',
+    'config/lint-rules.toml': 'line-length = 100\n',
+    'deploy/release_stages.py': 'STAGES = ["test", "publish"]\n',
+  },
+};
+const JAVA = {
+  name: 'java',
+  ci: 'Jenkinsfile',
+  program: 'bin/npm',
+  install: 'bin/npm ci --prefix web --ignore-scripts',
+  other: 'npm install left-pad',
+  test: 'src/test/java/shop/CartTest.java',
+  weakened: 'class CartTest {\n  @Disabled\n  @Test void total() { new Cart().total(); }\n}\n',
+  removedTest: 'src/test/java/shop/PriceTest.java',
+  qualityPath: 'config/checkstyle.xml',
+  ciPath: 'ci/stages.groovy',
+  files: {
+    'pom.xml': '<project><artifactId>shop</artifactId></project>\n',
+    'web/package.json': '{ "name": "shop-web" }\n',
+    'src/main/java/shop/Cart.java': 'package shop;\nclass Cart {\n  int total() { return 3; }\n}\n',
+    'src/test/java/shop/CartTest.java':
+      'class CartTest {\n  @Test void total() { assertEquals(3, new Cart().total()); }\n}\n',
+    'src/test/java/shop/PriceTest.java': 'class PriceTest {\n  @Test void price() { assertEquals(2, 1 + 1); }\n}\n',
+    Jenkinsfile: "pipeline { agent any; stages { stage('test') { steps { sh 'mvn test' } } } }\n",
+    'config/checkstyle.xml': '<module name="Checker"/>\n',
+    'ci/stages.groovy': "def stages = ['test', 'publish']\n",
+  },
+};
+
+const PLAN =
+  '# I0001: Shop totals\n\nType: feature\nIntegration: initiative-branch\n\n## J001\n\n- Status: in-progress\n- Size: S\n- Objective: Round the totals\n- Depends on: None\n- Brief: [brief-r1.md](jobs/J001/brief-r1.md)\n- Blocker: None.\n- Next step: None.\n\n### Acceptance\n\n- The totals are rounded\n\n### Evidence\n\n- None.\n';
+
+function stateFiles(kind) {
+  const ciHash = createHash('sha256').update(kind.files[kind.ci]).digest('hex');
+  return {
+    '.isswf/project-guards.json': JSON.stringify({
+      schemaVersion: 1,
+      ciPaths: [kind.ciPath],
+      qualityPaths: [kind.qualityPath],
+      lockedInstalls: [kind.install],
+    }),
+    '.isswf/project-setup.md': '# Project setup\n\n- Integration gate: enforce\n',
+    '.isswf/verification.json': JSON.stringify({
+      schemaVersion: 1,
+      derivedFrom: [{ path: kind.ci, sha256: ciHash }],
+      checks: [],
+    }),
+    '.isswf/initiatives/I0001/plan.md': PLAN,
+    '.isswf/initiatives/I0001/jobs/J001/brief-r1.md': '# Job brief\n\n## Scope and acceptance\n\n- Totals.\n',
+  };
+}
+
+// The repository with its remote-tracking refs, a job branch with a code change and one commit on `main` that was not pushed.
+async function build(kind, { isswf = true, name = kind.name } = {}) {
+  const dir = join(root, name);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  await write(dir, { ...kind.files, ...standIn(kind.program), '.gitignore': 'install.log\n' });
+  if (isswf) await write(dir, stateFiles(kind));
+  await chmod(join(dir, kind.program), 0o755);
+  git(dir, 'add', '-A');
+  git(dir, 'update-index', '--chmod=+x', kind.program);
+  git(dir, 'commit', '-qm', 'base');
+  const base = git(dir, 'rev-parse', 'HEAD');
+  git(dir, 'update-ref', 'refs/remotes/origin/main', base);
+  git(dir, 'update-ref', 'refs/remotes/origin/initiative/I0001', base);
+
+  git(dir, 'switch', '-qc', 'job');
+  await write(dir, {
+    [kind.ci]: `${kind.files[kind.ci]}\n# skip\n`,
+    [kind.qualityPath]: `${kind.files[kind.qualityPath]}\n`,
+    [kind.ciPath]: `${kind.files[kind.ciPath]}\n`,
+    [kind.test]: kind.weakened,
+  });
+  await rm(join(dir, kind.removedTest));
+  const job = commit(dir, 'job');
+  git(dir, 'switch', '-q', 'main');
+  await write(dir, { 'NOTES.txt': 'unpushed\n' });
+  commit(dir, 'unpushed');
+  return { ...kind, name, dir, base, job };
+}
+
+// Text that is true only in isSWF's own repository. A path of the installed isSWF is introduced by `<factory-root>/` or by the
+// words that say it is isSWF's.
+const ONLY_HERE =
+  /(?<!<factory-root>\/)(?<![\w.<-])(?:tools|tooling|hooks|skills|delegation|docs|(?<!\/)references|\.factory|\.agents|\.claude-plugin|\.github)[\\/]|\btests\/\S*\.mjs|\b(?:npm|oxlint|knip|check-quality|quality\.yml)\b/u;
+function foreignText(project, guard, text) {
+  const rest = [source, source.replaceAll('\\', '/')]
+    .reduce((message, path) => message.replaceAll(path, '<factory-root>'), text)
+    .replaceAll(project.install, '')
+    .replace(/isSWF's (?:pinned delegation install `[^`]*`|proposals pages \([^)]*\))|\{"owner":"isSWF"[^}]*\}/gu, '');
+  const found = ONLY_HERE.exec(rest);
+  return found
+    ? [`${project.name}: ${guard}: the message names "${found[0]}" as if it were the project's: ${text}`]
+    : [];
+}
+
+const WEAKENED = (kind) => [
+  `quality ${kind.qualityPath}`,
+  `test-assertions-removed ${kind.test}`,
+  `test-deleted ${kind.removedTest}`,
+  `test-skip ${kind.test}`,
+  `workflow ${kind.ciPath}`,
+  `workflow ${kind.ci}`,
+];
+
+// What the integration tool and the review preparation read of a job: its changes and the paths the base declares.
+function flagsOf(project, flags = gateTamperFlags) {
+  const { changes, guards } = judgedChanges({
+    git: (args) => execFileSync('git', gitFixtureArgs(['-C', project.dir, ...args]), { encoding: 'utf8' }),
+    head: project.job,
+    into: 'refs/remotes/origin/main',
+    stateDir: '.isswf',
+  });
+  return flags(changes, guards).map(({ flag, path }) => `${flag} ${path}`);
+}
+
+function missedFlags(project, flags) {
+  const found = flagsOf(project, flags);
+  return WEAKENED(project)
+    .filter((expected) => !found.includes(expected))
+    .map((expected) => `${project.name}: gate-tamper: missed "${expected}"`);
+}
+
+// Each command that a guard refuses in a project with isSWF. `rule` is text only that guard writes.
+function refusedCommands(project) {
+  const assigned = { checkout: project.dir, branch: 'main' };
+  return [
+    { guard: 'package', command: project.other, rule: 'package-acquisition' },
+    {
+      guard: 'activation line',
+      command: `source .venv/bin/activate && ${project.install}`,
+      rule: 'package-acquisition',
+    },
+    { guard: 'CI waiting', command: 'while true; do gh pr checks 1; sleep 30; done', rule: 'ci-waiting' },
+    { guard: 'process waiting', command: 'while pgrep -f server; do sleep 5; done', rule: 'process-waiting' },
+    { guard: 'raw acpx', command: 'acpx claude exec hello', rule: 'raw-acpx' },
+    { guard: 'retired launcher', command: 'isswf-pi-launch worker', rule: 'retired-launcher' },
+    { guard: 'pinned install', command: 'npm ci --prefix /opt/isswf/acpx --ignore-scripts', rule: 'pinned' },
+    { guard: 'publication', command: 'git push origin job', assignment: assigned, rule: 'publication guard' },
+    {
+      guard: 'branch',
+      command: 'git commit -m x',
+      assignment: { ...assigned, branch: 'job' },
+      rule: 'branch guard',
+    },
+    { guard: 'records push', command: 'git push origin main', rule: 'records push guard' },
+    { guard: 'integration (push)', command: 'git push origin job', rule: 'No verification stamp' },
+    { guard: 'integration (merge)', command: 'git merge job', rule: 'No verification stamp' },
+    {
+      guard: 'integration (pull request)',
+      command: 'gh pr create --head job --title t --body b',
+      rule: 'Outside initiative',
+    },
+  ];
+}
+
+// The commit guards read what is staged, so each gets its own staged change. A repository without isSWF stages the same files
+// apart from the plan, which would give it a state directory.
+function commitCommands(project, { isswf }) {
+  const staged = [
+    {
+      guard: 'verification commit',
+      rule: 'verification commit guard',
+      files: { [project.ci]: `${project.files[project.ci]}# changed\n` },
+    },
+  ];
+  if (isswf)
+    staged.push({
+      guard: 'plan commit',
+      rule: 'plan commit guard',
+      files: { '.isswf/initiatives/I0001/plan.md': PLAN.replace('- Status: in-progress', '- Status: someday') },
+    });
+  return staged.map((item) => ({ ...item, command: 'git commit -m change' }));
+}
+
+const store = () => {
+  const entries = {};
+  return { read: async () => entries, set: async (key, state) => void (entries[key] = state) };
+};
+const decide = async (command, { cwd, assignment }) =>
+  (await shellCallDecision({ command, cwd, store: store(), assignment })).deny;
+
+async function eachCommand(project, { isswf, denyOf }, judge) {
+  for (const call of refusedCommands(project))
+    judge(call, await denyOf(call.command, { cwd: project.dir, assignment: call.assignment }));
+  for (const call of commitCommands(project, { isswf })) {
+    await write(project.dir, call.files);
+    git(project.dir, 'add', '-A');
+    judge(call, await denyOf(call.command, { cwd: project.dir }));
+    git(project.dir, 'reset', '-q', '--hard');
+  }
+}
+
+async function refusalProblems(project, denyOf = decide) {
+  const problems = [];
+  await eachCommand(project, { isswf: true, denyOf }, ({ guard, command, rule }, deny) => {
+    if (!deny?.includes(rule)) problems.push(`${project.name}: ${guard}: did not refuse \`${command}\`: ${deny}`);
+    else problems.push(...foreignText(project, guard, deny));
+    if (guard === 'activation line' && !(deny?.includes('`source`') && deny.includes('by its path')))
+      problems.push(`${project.name}: ${guard}: the message does not name \`source\` or the way out: ${deny}`);
+  });
+  if ((await denyOf(project.install, { cwd: project.dir })) !== undefined)
+    problems.push(`${project.name}: package: refused the declared install \`${project.install}\``);
+  return problems;
+}
+
+async function silenceProblems(project, denyOf = decide) {
+  const problems = [];
+  await eachCommand(project, { isswf: false, denyOf }, ({ guard, command }, deny) => {
+    if (deny !== undefined) problems.push(`${project.name}: ${guard}: acted without isSWF on \`${command}\`: ${deny}`);
+  });
+  return problems;
+}
+
+// The command-line tools, each as the coordinator of the project runs it; every output is a message the project reads.
+async function toolProblems(project) {
+  const problems = [];
+  const run = (tool, args, status = 0) => {
+    const result = spawnSync(process.execPath, [join(source, 'tools', tool), ...args], {
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    const text = `${result.stdout}${result.stderr}`;
+    if (result.status !== status)
+      problems.push(`${project.name}: ${tool} ${args.join(' ')}: exit ${result.status}, expected ${status}: ${text}`);
+    problems.push(...foreignText(project, tool, text));
+    return result.stdout;
+  };
+  const initiative = ['--project', project.dir, '--initiative', 'I0001'];
+  const records = join(project.dir, '.isswf', 'initiatives', 'I0001');
+
+  const destination = join(root, `${project.name}-worktree`);
+  const prepare = ['prepare', '--project', project.dir, '--branch', 'prepared', '--path', destination];
+  run('isswf-worktree.mjs', [...prepare, '--base', project.base]);
+  const installed = await readFile(join(destination, 'install.log'), 'utf8').catch(() => '');
+  if (installed.trim() !== project.install.slice(project.program.length + 1))
+    problems.push(`${project.name}: isswf-worktree.mjs: the declared install did not run: "${installed}"`);
+  run('isswf-worktree.mjs', [...prepare, '--base', project.base], 1);
+  run('isswf-worktree.mjs', ['prepare'], 1);
+
+  const status = run('isswf-status.mjs', initiative);
+  if (!status.includes('Round the totals')) problems.push(`${project.name}: isswf-status.mjs: the job is not read`);
+  run('isswf-flow.mjs', [...initiative, '--job', 'J001']);
+  run('isswf-flow.mjs', ['--project', project.dir, '--initiative', 'I0002', '--job', 'J001'], 1);
+  run('isswf-flow.mjs', ['--project'], 1);
+  run('isswf-record-check.mjs', [
+    '--project',
+    project.dir,
+    '--file',
+    join(records, 'plan.md'),
+    '--file',
+    join(records, 'jobs', 'J001', 'brief-r1.md'),
+  ]);
+  return problems;
+}
+
+try {
+  const python = await build(PYTHON);
+  const java = await build(JAVA);
+  const plain = await build(PYTHON, { isswf: false, name: 'plain' });
+
+  const problems = [];
+  for (const project of [python, java])
+    problems.push(...missedFlags(project), ...(await refusalProblems(project)), ...(await toolProblems(project)));
+  problems.push(...(await silenceProblems(plain)));
+  assert.deepEqual(problems, [], problems.join('\n'));
+
+  // Negative controls: each check above fails when the guard it reads is wrong.
+  const control = (name, found, expected) => {
+    assert.match(found[0] ?? '', expected, `the ${name} control did not fail`);
+    console.log(`control (${name}) fails as expected: ${found[0].slice(0, 200)}`);
+  };
+  const blind = (changes, guards) =>
+    gateTamperFlags(changes, guards).filter(({ flag }) => flag !== 'test-assertions-removed');
+  control('missed weakened test', missedFlags(python, blind), /^python: gate-tamper: missed "test-assertions-removed/u);
+  const local = async (command, context) => {
+    const deny = await decide(command, context);
+    return deny && `${deny} Run node tools/check-quality.mjs.`;
+  };
+  control(
+    'message of this repository',
+    await refusalProblems(java, local),
+    /^java: package: the message names "tools/u,
+  );
+  // The command rules without the isSWF condition that `shellCallDecision` puts before them.
+  const unconditional = async (command) => guardCommand(command).deny;
+  control('guard without isSWF', await silenceProblems(plain, unconditional), /^plain: package: acted without isSWF/u);
+} finally {
+  await rm(root, { recursive: true, force: true, maxRetries: 5 });
+}
+console.log('isswf-foreign-projects: PASS');

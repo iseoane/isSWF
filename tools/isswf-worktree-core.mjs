@@ -152,7 +152,7 @@ export async function prepareWorktree({ project, branch, path: destination, base
   for (const name of LOCKED_INSTALLS) {
     const manifest = pathApi.join(target, name, 'package.json');
     if (!(await deps.exists(manifest))) {
-      installs.push({ name, status: 'not-applicable' });
+      installs.push({ owner: 'isSWF', name, status: 'not-applicable' });
       continue;
     }
     try {
@@ -163,9 +163,9 @@ export async function prepareWorktree({ project, branch, path: destination, base
         'install-failed',
         { step: name },
       );
-      installs.push({ name, status: 'installed' });
+      installs.push({ owner: 'isSWF', name, status: 'installed' });
     } catch (error) {
-      installs.push({ name, status: 'failed' });
+      installs.push({ owner: 'isSWF', name, status: 'failed' });
       throw error;
     }
   }

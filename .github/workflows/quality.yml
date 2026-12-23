@@ -282,6 +282,8 @@ jobs:
         run: node tests/git-evidence-mcp.mjs .
       - name: Verify worktree preparation and its path semantics
         run: node tests/isswf-worktree.mjs .
+      - name: Verify the guards and tools in projects of another kind
+        run: node tests/isswf-foreign-projects.mjs .
       - name: Build and install native package; test CLI, resources and worktrees
         if: github.event_name == 'workflow_dispatch'
         env:

@@ -29,7 +29,7 @@ function parseArgs([command, ...parts]) {
 const usage = () =>
   Object.assign(
     new Error(
-      'usage: node tools/isswf-worktree.mjs prepare --project <primary checkout> --branch <name> --path <absolute destination> --base <sha> [--initiative <id> [--allow-base <reason>]]',
+      'usage: node <factory-root>/tools/isswf-worktree.mjs prepare --project <primary checkout> --branch <name> --path <absolute destination> --base <sha> [--initiative <id> [--allow-base <reason>]]',
     ),
     { code: 'usage' },
   );

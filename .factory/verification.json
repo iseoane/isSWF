@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "79d4bb6e0a59e197781d6722ec067c890540b6b97638bf960f5e4be5ee82afb8"
+      "sha256": "9d9a8ee54d3a895212f86157c3837144a2895771e2856f7438f7fc35ebe8f744"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "9021ff2e104668821050c964c529f058b1db8fbd9546bc390cd3f6286bd403ff"
+      "sha256": "c51c129a50b5c65fa791e5c45a2684f83a3747c6ee692744b1078b19d62db25f"
     }
   ],
   "checks": [
@@ -1119,6 +1119,25 @@
         "tools/isswf-gate-tamper-changes.mjs"
       ],
       "timeoutSeconds": 600
+    },
+    {
+      "id": "isswf-foreign-projects",
+      "argv": [
+        "node",
+        "tests/isswf-foreign-projects.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tests/isswf-foreign-projects.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 120
     },
     {
       "id": "isswf-worktree",

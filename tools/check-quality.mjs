@@ -331,6 +331,7 @@ const testTable = [
   ['docsOnlyResult', 'tests/docs-only.mjs'],
   ['auditDependenciesResult', 'tests/audit-dependencies.mjs'],
   ['gitBlobsResult', 'tests/git-blobs.mjs'],
+  ['foreignProjectsResult', 'tests/isswf-foreign-projects.mjs'],
 ];
 runFolder = await mkdtemp(join(tmpdir(), 'isswf-quality-'));
 const tasks = [

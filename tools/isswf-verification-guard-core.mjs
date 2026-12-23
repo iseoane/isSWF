@@ -66,7 +66,7 @@ export async function checkVerificationCommit({ command, cwd, git, read }) {
     }
     if (!problems.length) return {};
     return {
-      deny: `isSWF verification commit guard: git commit refused. ${problems.map(({ manifest, path }) => `${manifest} derivedFrom hash of ${path} is stale`).join('; ')}.\nThe verification file derives its checks from ${problems.length === 1 ? 'that file' : 'those files'}. Recompute the hash (\`node tools/isswf-verify.mjs --project <project> --stale\` lists each stale path with its current hash), update the manifest's checks and derivedFrom hashes, stage it, and commit again. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+      deny: `isSWF verification commit guard: git commit refused. ${problems.map(({ manifest, path }) => `${manifest} derivedFrom hash of ${path} is stale`).join('; ')}.\nThe verification file derives its checks from ${problems.length === 1 ? 'that file' : 'those files'}. Recompute the hash (\`node <factory-root>/tools/isswf-verify.mjs --project <project> --stale\` lists each stale path with its current hash), update the manifest's checks and derivedFrom hashes, stage it, and commit again. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
     };
   } catch {
     return {};
