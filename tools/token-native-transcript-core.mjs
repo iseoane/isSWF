@@ -59,6 +59,18 @@ export function parseTranscript(content, budget = { entries: 0 }, onEntry = () =
 function parseLines(content, budget, versions, onEntry, lenient) {
   const lines = content.split('\n');
   const trailing = lines.pop();
+  const parser = transcriptParser(budget, onEntry, lenient, versions);
+  let stopped = false;
+  for (const line of lines) if ((stopped = parser.line(line, false))) break;
+  if (!stopped && trailing !== undefined) parser.line(trailing, true);
+  return parser.result();
+}
+
+/**
+ * `parseTranscript` for a caller that has one line at a time, without its `\n`: `line(text, last)`, with `last` true for an
+ * unterminated final line, returns true once no later line is to be given; `result()` is what `parseTranscript` returns.
+ */
+export function transcriptParser(budget = { entries: 0 }, onEntry = () => {}, lenient = false, versions = new Set()) {
   const requests = new Map(),
     models = new Set(),
     efforts = new Set();
@@ -112,8 +124,8 @@ function parseLines(content, budget, versions, onEntry, lenient) {
       if (error.message === 'entry-limit') return true;
     }
   };
-  let stopped = false;
-  for (const line of lines) if ((stopped = step(line, false))) break;
-  if (!stopped && trailing !== undefined) step(trailing, true);
-  return { requests, models, efforts, versions, trailingIncomplete, invalid };
+  return {
+    line: step,
+    result: () => ({ requests, models, efforts, versions, trailingIncomplete, invalid }),
+  };
 }

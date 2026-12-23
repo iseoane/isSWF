@@ -464,6 +464,10 @@ try {
       reads.push(path);
       return nodeFs.read(path);
     },
+    readChunks: (path) => {
+      reads.push(path);
+      return nodeFs.readChunks(path);
+    },
   };
   const options = {
     fs: counting,
@@ -511,6 +515,7 @@ try {
   const bigReads = [];
   const big = {
     ...nodeFs,
+    readChunks: undefined,
     stat: async (path) =>
       path === sessionPath ? { ...(await nodeFs.stat(path)), size: oversized.length } : nodeFs.stat(path),
     read: async (path) => {
@@ -541,6 +546,54 @@ try {
   assert.equal('costPartial' in priced, false);
   const partial = await resolveRunUsage({ host: 'claude', kind: 'agent', id: 'priced2' }, options);
   assert.deepEqual([partial.costUsd, partial.costPartial, partial.tokensPartial], [7.35, true, true]);
+
+  // Lines: an adapter that streams and one that only reads whole give the same usage.
+  const { readChunks: _readChunks, ...wholeOnly } = nodeFs;
+  const linesPath = join(root, 'claude/projects/-p/9d9d/subagents/agent-lines1.jsonl');
+  const line = (id, extra = []) =>
+    JSON.stringify(assistant(id, '2026-01-01T00:00:01.000Z', claudeUsage(1, 1, 1, 1), extra, 'end_turn'));
+  const separated = line('req_l1', [{ type: 'tool_use', name: 'Bash', input: { command: 'a\u2028b\u2029c' } }]);
+  // The arrow starts two bytes before the 64 KiB boundary of a file stream, so no chunk holds all of its three.
+  const prefix = `${separated}\r\n\r\n{"lone":1}\r{"torn":\nnot json\n`;
+  const resultHead = '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"b1","content":"';
+  const pad = 'x'.repeat(65536 - 2 - Buffer.byteLength(prefix + resultHead));
+  const straddle = line('req_l2', [{ type: 'tool_use', name: 'Bash', input: { command: 'ñ → done' } }]);
+  await writeFile(linesPath, `${prefix}${resultHead}${pad}→"}]}}\r\n${straddle}\n{"type":"assi`);
+  const lines = { host: 'claude', kind: 'agent', id: 'lines1' };
+  const streamed = await resolveRunUsage(lines, { ...options, cache: new Map() });
+  assert.deepEqual(streamed.commands, ['a\u2028b\u2029c', 'ñ → done']);
+  assert.deepEqual([streamed.reason, streamed.tokens.input, streamed.finished], ['malformed-line', 2, true]);
+  assert.deepEqual(await resolveRunUsage(lines, { ...options, fs: wholeOnly, cache: new Map() }), streamed);
+
+  // The cut: a line whose newline is the last unit of the first LIMITS.file is summed, one a unit longer is not.
+  const last = line('req_l3');
+  for (const [over, input] of [
+    [0, 2],
+    [1, 1],
+  ]) {
+    const filler = ' '.repeat(LIMITS.file - separated.length - last.length - 3 + over);
+    const text = `${separated}\r\n${filler}\n${last}\n`;
+    const cut = {
+      ...wholeOnly,
+      stat: async (path) => ({ ...(await nodeFs.stat(path)), size: text.length }),
+      read: async () => text,
+    };
+    const usage = await resolveRunUsage(lines, { ...options, fs: cut, cache: new Map() });
+    assert.deepEqual([usage.reason, usage.tokens.input], ['file-size-limit', input], `${over} past the cut`);
+  }
+
+  // The Pi entry limit outranks the fault of an earlier line, and the unterminated final line is still counted.
+  const counted = { input: 1, output: 1, cacheRead: 1, cacheWrite: 1 };
+  await mkdir(join(root, 'pi/sessions/limit/subagent-artifacts'), { recursive: true });
+  await writeFile(
+    join(root, 'pi/sessions/limit/subagent-artifacts/run-limit_isswf-worker_transcript.jsonl'),
+    `not json\n${'{}\n'.repeat(LIMITS.entries)}${JSON.stringify(piRecord(1, counted, []))}`,
+  );
+  const limited = await resolveRunUsage(
+    { host: 'pi', kind: 'child', id: 'run-limit' },
+    { ...options, cache: new Map() },
+  );
+  assert.deepEqual([limited.reason, limited.tokens.input], ['entry-limit', 1]);
   console.log('run usage tests passed');
 } finally {
   await rm(root, { recursive: true, force: true });

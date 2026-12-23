@@ -10,6 +10,7 @@ const source = resolve(process.argv[2] || '.');
 const load = (file) => import(pathToFileURL(join(source, file)));
 const { callsFromTranscript, hookScope, memoryAvailability, memoryUseGaps, memoryUseMode, memoryUseNote, stopOutput } =
   await load('tools/isswf-memory-use-core.mjs');
+const { lineSplitter } = await load('tools/isswf-lines-core.mjs');
 const unusedMemoryTools = (args) => memoryUseGaps(args).unused;
 const { default: registerCompaction } = await load('tools/isswf-compaction-pi-extension.mjs');
 
@@ -33,6 +34,25 @@ assert.deepEqual(calls, [
   { tool: 'mcp__engram__mem_search' },
 ]);
 assert.deepEqual(callsFromTranscript(''), []);
+// Wherever a chunk ends, only `\n` ends a line: a CRLF cut in two loses its `\r`, and a lone `\r` or U+2028 stays.
+const split = 'a\r\nb\rc\u2028d\n\ne\r';
+for (let at = 0; at <= split.length; at++) {
+  const lines = [];
+  const splitter = lineSplitter((line, last) => lines.push([line, last]));
+  splitter.push(split.slice(0, at));
+  splitter.push(split.slice(at));
+  splitter.end();
+  assert.deepEqual(
+    lines,
+    [
+      ['a', false],
+      ['b\rc\u2028d', false],
+      ['', false],
+      ['e\r', true],
+    ],
+    `chunk boundary at ${at}`,
+  );
+}
 
 // Negative controls: nothing available reports nothing, and a session that called both tools reports nothing.
 assert.deepEqual(unusedMemoryTools({ available: { engram: false, codegraph: false }, calls: [] }), []);
@@ -310,6 +330,17 @@ try {
     '',
     'an unreadable transcript fails open',
   );
+
+  // The only Codegraph call follows more than one stream chunk of text and holds a raw U+2028, which `readline` would split at.
+  const streamed = join(root, 'streamed.jsonl');
+  await writeFile(
+    streamed,
+    transcript(
+      entry({ type: 'text', text: '→'.repeat(50_000) }),
+      entry(use('Bash', { command: 'codegraph explore "a\u2028b"' })),
+    ),
+  );
+  assert.equal(hook({ ...child, agent_transcript_path: streamed }), '', 'the call is read from a streamed transcript');
 
   const stop = { hook_event_name: 'Stop', transcript_path: idle };
   assert.equal(hook(stop), '', 'no coordinator note, no report');
