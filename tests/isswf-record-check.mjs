@@ -2905,6 +2905,8 @@ assert.deepEqual(
     ['/Users/alice/Work/x', '~/Work/x'],
     ['C:\\Users\\alice\\Work\\x', '~/Work/x'],
     ['c:/users/alice/Work/x', '~/Work/x'],
+    ['C:/Users/alice/Work/x', '~/Work/x'],
+    ['file:///C:/Users/alice/Work/x', '~/Work/x'],
     ['C:\\\\Users\\\\alice\\\\Work', '~/Work'],
     ['C:\\Users\\John Smith\\Work', '~/Work'],
     ['/mnt/c/Users/alice/Work', '~/Work'],
@@ -2993,6 +2995,9 @@ const homeViolationsOf = (line) =>
     ['/home/alice', '/home/alice/p', 'GET /home/dashboard and /home/bob/x', 'GET /home/<name> and /home/<name>/x'],
     ['/home/alice', '/home/alice/p', '`C:\\Users\\Jane Doe\\y`', '`C:\\Users\\<name>\\y`'],
     ['C:\\Users\\Jane', 'D:\\p', '/c/Users/Jane/x and /mnt/c/Users/Jane/y', '~/x and ~/y'],
+    // Git writes a Windows path like this; the text after it stays whole for a name of any length.
+    ['C:\\Users\\Jane', 'D:\\p', 'see C:/Users/Jane/x, then stop', 'see ~/x, then stop'],
+    ['C:\\Users\\Jane', 'D:\\p', 'see C:/Users/Alexandra/x, then stop', 'see C:/Users/<name>/x, then stop'],
     ['/home/alice', undefined, 'a container has /home/app/src', 'a container has /home/app/src'],
   ]) {
     assert.equal(portableText(read, { home, project }), wrote, read);
