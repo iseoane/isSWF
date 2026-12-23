@@ -162,7 +162,7 @@ assert.deepEqual(trailing, {
   field: 'Run:',
   line: 6,
   message:
-    'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session|opencode session>=<id>" or "- Run: dispatch id=<uuid> dir=<absolute record directory>" alone on the line',
+    'Run: line is ignored by the pane: use "- Run: <claude agent|claude session|pi child|pi session|codex session|opencode session>=<id>" or "- Run: dispatch id=<uuid> dir=<record directory, as ~/... inside a home directory>" alone on the line',
 });
 // A template line whose `<id>` was never replaced names no launch, though the pane's parser accepts it.
 for (const path of recordPaths('A001.md'))
@@ -2921,7 +2921,7 @@ assert.deepEqual(
       assert.ok(violation.message.includes(`"${portable}"`), violation.message);
       assert.ok(!violation.message.includes('alice'), 'the refusal does not repeat the name');
       assert.deepEqual(homeViolations(name, line, false), [], `${name} present at the base keeps ${form}`);
-      assert.deepEqual(homeViolations(name, line, undefined), [], `${name} without a base keeps ${form}`);
+      assert.deepEqual(homeViolations(name, line, null), [], `${name} without a base keeps ${form}`);
     }
   for (const near of [
     '/home/<user>/x',

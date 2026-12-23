@@ -16,7 +16,7 @@ import {
   skillPathOf,
   triggerResources,
 } from './isswf-brief-methodology-core.mjs';
-import { changedPathsArgs, checkRecord, splitChangedPaths } from './isswf-record-check-core.mjs';
+import { changedPathsArgs, checkRecord, homePathViolations, splitChangedPaths } from './isswf-record-check-core.mjs';
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { openProposals } from './isswf-proposals-core.mjs';
@@ -245,7 +245,7 @@ const describe = (path, { code, job, field, line }) =>
 const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
 
 /**
- * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field.
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field, and for any new brief, a path inside a user's home directory.
  * It also refuses an `isswf-interview` decline of "acceptance is written" that cites no entry of the initiative's `## Decisions`; the plan is read as the commit would record it, and a plan that cannot be read leaves that rule unjudged.
  * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
  */
@@ -253,7 +253,7 @@ async function briefViolations({ path, text, root, git, read, all }) {
   try {
     if (text.length > MAX_RECORD_CHARS || (await carriedByMerge({ path, text, root, git }))) return [];
     const resources = triggerResources(await read(skillPathOf(import.meta.url)));
-    // The impact map and quality inventory are required of a new brief only; one already committed keeps its older form.
+    // The impact map, the quality inventory and the home path rule hold a new brief only; one already committed keeps its older form.
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
     const planPath = `${path.slice(0, path.indexOf('/jobs/'))}/plan.md`;
     const staged = all ? undefined : await git(['show', `:${planPath}`], root);
@@ -264,7 +264,9 @@ async function briefViolations({ path, text, root, git, read, all }) {
         : undefined;
     const problems = [
       ...briefMethodologyProblems(text, resources, plan),
-      ...(tracked.exitCode === 0 && !tracked.stdout.trim() ? briefSectionProblems(text) : []),
+      ...(tracked.exitCode === 0 && !tracked.stdout.trim()
+        ? [...briefSectionProblems(text), ...homePathViolations(text).map(({ code, message }) => `${code}: ${message}`)]
+        : []),
     ];
     return problems.map((problem) => `${path}: ${problem}`);
   } catch {

@@ -24,6 +24,7 @@ export const nativePiResources = [
   'tools/isswf-dispatch-guard-pi-extension.mjs',
   'tools/isswf-dispatch-guard-core.mjs',
   'tools/isswf-person-paths-core.mjs',
+  'tools/isswf-home-path-core.mjs',
   'tools/isswf-risk-floor-core.mjs',
   'tools/isswf-review-checks-core.mjs',
   'tools/isswf-gate-tamper-core.mjs',
