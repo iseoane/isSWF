@@ -1,8 +1,7 @@
 // No Node imports and no `process` access, like the other guard cores: the Claude hooks module and the Pi extensions share it.
 
-// Heredoc bodies and quoted text with spaces, such as commit messages or scripts, only mention paths;
-// a quoted single path is still an operand.
-// The rest of a heredoc's opening line, such as its output redirection, is kept.
+// The initiatives pane reads touched paths with these two patterns: heredoc bodies and quoted text with spaces only mention paths,
+// a quoted single path is still an operand, and the rest of a heredoc's opening line, such as its output redirection, is kept.
 export const HEREDOC = /<<-?\s*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?(?:\n\s*\2\s*(?:\n|$)|$)/g;
 export const QUOTED = /(["'])(?:(?!\1)[\s\S])*\1/g;
 
@@ -38,33 +37,129 @@ const maskQuoted = (quoted) => {
   return OPAQUE;
 };
 
-const wordsOnly = (command) =>
-  command
-    .replace(/\\\r?\n/gu, ' ')
-    .replace(HEREDOC, '$3\n')
-    .replace(QUOTED, maskQuoted);
+// `\"` inside double quotes is an escaped quote in Bash; PowerShell ends the string there, which a Windows path before a word break shows.
+const WINDOWS_PATH_START = /^(?:[A-Za-z]:\\|\\\\|\.{1,2}\\)/u;
+const WORD_BREAK = /^[\s;|&)]?$/u;
+// A backslash before a newline continues a Bash line; after a Windows path it is the path's last character.
+const WINDOWS_WORD = /^[A-Za-z]:|\\/u;
+const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]*))/uy;
+// Nesting past this depth reads the quote as a literal character, which keeps the scan finite.
+const MAX_NESTING = 50;
 
-// Splits masked text into words and the operators that end a segment.
-function lex(text) {
+// The index of the quote that closes the one at `start`, or -1. A `$( )` inside double quotes is read as a command of its own.
+function quoteEnd(text, start, ansi, memo, depth) {
+  const known = memo.get(start);
+  if (known !== undefined) return known;
+  const quote = text[start];
+  let end = -1;
+  for (let i = start + 1; i < text.length; i++) {
+    const c = text[i];
+    if (c === quote) {
+      end = i;
+      break;
+    }
+    if (c === '\\' && (quote === '"' || ansi)) {
+      const closes =
+        text[i + 1] === quote &&
+        !ansi &&
+        WINDOWS_PATH_START.test(text.slice(start + 1, start + 4)) &&
+        WORD_BREAK.test(text[i + 2] ?? '');
+      i++;
+      if (closes) {
+        end = i;
+        break;
+      }
+    } else if (quote === '"' && c === '$' && text[i + 1] === '(') {
+      const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1).end : -1;
+      if (close < 0) break;
+      i = close;
+    }
+  }
+  memo.set(start, end);
+  return end;
+}
+
+// The index of the newline that ends the last of the heredoc bodies that start after the newline at `at`.
+function skipBodies(text, at, delimiters) {
+  let end = at;
+  for (const delimiter of delimiters) {
+    while (end < text.length) {
+      const from = end + 1;
+      const newline = text.indexOf('\n', from);
+      end = newline < 0 ? text.length : newline;
+      if (text.slice(from, end).trim() === delimiter) break;
+    }
+  }
+  return end;
+}
+
+/**
+ * Reads quotes, escapes, comments, heredocs, here-strings and arithmetic in one pass, in the shell's order, and splits the text into
+ * words and the operators that end a segment. From the `(` at `from`, `depth > 0`, it stops at the matching `)` and returns its index
+ * as `end`, or -1 when there is none. A quote that nothing closes is a literal character, so what follows it is still read.
+ */
+function scan(text, from, memo, depth) {
   const tokens = [];
   let word = '';
+  // An empty quoted string leaves `word` empty but starts a word, so a `#` after it is no comment.
+  let inWord = false;
   let blocks = 0;
   let inline = 0;
+  let parens = 0;
+  // The open parentheses since `((`, inside which `<<` shifts and `#` is no comment.
+  let arithmetic = 0;
+  const heredocs = [];
   const flush = () => {
     if (word) tokens.push({ word: unescapeQuoted(word) });
     word = '';
+    inWord = false;
   };
   const operator = (op) => {
     flush();
     tokens.push({ op });
   };
-  for (let i = 0; i < text.length; i++) {
+  const add = (chars) => {
+    word += chars;
+    inWord = true;
+  };
+  for (let i = from; i < text.length; i++) {
     const c = text[i];
     const next = text[i + 1];
-    if (c === '#' && word === '') {
+    if (c === '\\') {
+      const newline = next === '\n' ? 1 : next === '\r' && text[i + 2] === '\n' ? 2 : 0;
+      if (newline && !WINDOWS_WORD.test(word)) {
+        flush();
+        i += newline;
+      } else if (next === '\\' || next === '"' || next === "'") {
+        add(c + next);
+        i++;
+      } else add(c);
+    } else if (c === '"' || c === "'") {
+      const end = quoteEnd(text, i, c === "'" && word.endsWith('$'), memo, depth);
+      if (end < 0) add(c);
+      else {
+        add(maskQuoted(text.slice(i, end + 1)));
+        i = end;
+      }
+    } else if (c === '#' && !inWord && !arithmetic) {
       while (i + 1 < text.length && text[i + 1] !== '\n') i++;
-    } else if (/\s/u.test(c) && c !== '\n') flush();
-    else if (c === '\n' || c === ';') operator(';');
+    } else if (c === '<' && next === '<' && !arithmetic) {
+      HEREDOC_OPEN.lastIndex = i;
+      const opened = text[i + 2] === '<' ? null : HEREDOC_OPEN.exec(text);
+      if (opened) {
+        flush();
+        heredocs.push(opened[1] ?? opened[2] ?? opened[3]);
+        i += opened[0].length - 1;
+      } else {
+        const operand = text[i + 2] === '<' ? '<<<' : '<<';
+        add(operand);
+        i += operand.length - 1;
+      }
+    } else if (c === '\n') {
+      operator(';');
+      if (heredocs.length) i = skipBodies(text, i, heredocs.splice(0)) - 1;
+    } else if (/\s/u.test(c)) flush();
+    else if (c === ';') operator(';');
     else if (c === '&' && next === '&') {
       operator('&&');
       i++;
@@ -75,24 +170,32 @@ function lex(text) {
     } else if (c === '(') {
       if (word === '$' || word === '@') word = '';
       operator('(');
-    } else if (c === ')') operator(')');
-    else if (c === '{' && word === '') {
+      parens++;
+      if (arithmetic || next === '(') arithmetic++;
+    } else if (c === ')') {
+      operator(')');
+      if (arithmetic) arithmetic--;
+      parens--;
+      if (depth && parens === 0) return { tokens, end: i };
+    } else if (c === '{' && !word) {
       operator('{');
       blocks++;
     } else if (c === '{') {
-      word += c;
+      add(c);
       inline++;
     } else if (c === '}' && inline > 0) {
-      word += c;
+      add(c);
       inline--;
     } else if (c === '}' && blocks > 0) {
       operator('}');
       blocks--;
-    } else word += c;
+    } else add(c);
   }
   flush();
-  return tokens;
+  return { tokens, end: -1 };
 }
+
+const lex = (command) => scan(command, 0, new Map(), 0).tokens;
 
 export const basename = (word) =>
   word
@@ -195,7 +298,7 @@ function parseGit(args, vars) {
 }
 
 /**
- * Splits a command into segments on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text.
+ * Splits a command into segments on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text in the order the shell reads them.
  * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
  * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`). `raw` holds its words before keywords, redirections
  * and prefixes are dropped, and `before` and `after` the operators around it (undefined at either end of the command).
@@ -285,7 +388,7 @@ export function tokenize(command) {
     segments.push(segment);
   };
 
-  for (const token of lex(wordsOnly(command))) {
+  for (const token of lex(command)) {
     if (token.word !== undefined) {
       if ((current[0] ?? token.word) !== 'do') dropAwaiting();
       current.push(token.word);
