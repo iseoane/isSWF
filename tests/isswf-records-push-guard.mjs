@@ -11,6 +11,9 @@ const { checkRecordsPush, GRANT_LINE } = await import(
   pathToFileURL(join(source, 'tools/isswf-records-push-guard-core.mjs'))
 );
 
+const { checkIntegrationGate } = await import(pathToFileURL(join(source, 'tools/isswf-integration-gate-core.mjs')));
+const { readDeclaration } = await import(pathToFileURL(join(source, 'tools/isswf-locked-installs-core.mjs')));
+
 const temp = realpathSync(mkdtempSync(join(tmpdir(), 'isswf-records-push-')));
 const run = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
 const git = async (argv, cwd) => {
@@ -88,6 +91,7 @@ try {
   ])
     assert.match((await check(command)).deny ?? '', /records push guard/u, command);
   assert.match(mixed.deny, /pull request/u);
+  assert.ok((await check('git push origin main --tags')).deny, 'a named branch is checked with --tags');
   assert.ok((await check('git push')).deny, 'a bare push from main is a push to main');
   assert.ok((await check('git push origin HEAD:refs/heads/main')).deny);
   assert.ok((await check('git push origin HEAD')).deny, 'a colon-less HEAD pushes the current branch');
@@ -187,6 +191,52 @@ try {
     'a working-tree grant is no grant',
   );
   run(ungranted, 'checkout', '--', '.factory/project-setup.md');
+
+  // Without the key, a remote with no `main` whose HEAD names another branch has that branch as the base.
+  const masterRemote = join(temp, 'master-remote.git');
+  const masterSeed = join(temp, 'master-seed');
+  const masterClone = join(temp, 'master-clone');
+  mkdirSync(masterSeed, { recursive: true });
+  initRepository(masterRemote, ['--bare', '-b', 'master']);
+  initRepository(masterSeed, ['-b', 'master']);
+  write(masterSeed, record, 'a\n');
+  write(masterSeed, '.factory/project-setup.md', '# Setup\n\n- Integration gate: enforce\n');
+  write(masterSeed, '.factory/project-guards.json', '{"lockedInstalls":["cargo fetch --locked"]}\n');
+  run(masterSeed, 'config', 'user.email', 't@example.invalid');
+  run(masterSeed, 'config', 'user.name', 'T');
+  commit(masterSeed, 'start');
+  run(masterSeed, 'push', '-q', masterRemote, 'master');
+  run(temp, 'clone', '-q', masterRemote, masterClone);
+  run(masterClone, 'config', 'user.email', 't@example.invalid');
+  run(masterClone, 'config', 'user.name', 'T');
+  write(masterClone, 'tools/x.mjs', 'x\n');
+  commit(masterClone, 'code');
+  assert.match((await checker(masterClone)('git push origin master')).deny ?? '', /tools\/x\.mjs/u);
+  assert.equal((await readDeclaration({ git, dir: masterClone })).ref, 'refs/remotes/origin/master');
+  run(masterClone, 'reset', '-q', '--hard', 'origin/master');
+  write(masterClone, record, 'b\n');
+  commit(masterClone, 'records');
+  assert.match((await checker(masterClone)('git push')).deny ?? '', /Records-only direct push: granted/u);
+  // The gate reads its mode from that base, not from the branch under review.
+  run(masterClone, 'switch', '-q', '-c', 'feat');
+  write(masterClone, '.factory/project-setup.md', '# Setup\n\n- Integration gate: off\n');
+  write(masterClone, 'tools/y.mjs', 'y\n');
+  commit(masterClone, 'gate off');
+  const gate = await checkIntegrationGate({
+    command: 'git push origin feat',
+    cwd: masterClone,
+    git,
+    read: async (path) => readFileSync(path, 'utf8'),
+  });
+  assert.match(gate.deny ?? '', /integration gate/u);
+  // A configured key wins, and a remote with a `main` keeps it.
+  run(masterClone, 'config', 'isswf.baseBranch', 'main');
+  assert.equal((await checker(masterClone)('git push origin HEAD:master')).deny, undefined);
+  run(masterClone, 'config', '--unset', 'isswf.baseBranch');
+  run(masterClone, 'push', '-q', 'origin', 'origin/master:refs/heads/main');
+  run(masterClone, 'fetch', '-q', 'origin');
+  assert.equal((await checker(masterClone)('git push origin HEAD:master')).deny, undefined);
+  assert.ok((await checker(masterClone)('git push origin HEAD:main')).deny);
 
   // isswf.baseBranch names the base branch.
   const based = makeRepo('based', GRANT);
