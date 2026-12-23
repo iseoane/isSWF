@@ -91,6 +91,8 @@ function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = fa
           run(process.execPath, [join(source, script), ...args], win32Timeout, {
             ...countingEnvironment(source, logFile, process.env),
             ...temporary,
+            // npm turns on Node's compile cache, which writes `node-compile-cache` in the temporary folder.
+            NODE_DISABLE_COMPILE_CACHE: '1',
           }),
         );
       } finally {
