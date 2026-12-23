@@ -203,13 +203,13 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: M, one page of 43,000 words divided in two languages without a change of meaning
 - Objective: The operations guide holds daily use, and a reference per tool holds the detail
 - Depends on: J005, J006, J007, J009, J010
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate.
+- Next step: None.
 
 ### Acceptance
 
@@ -219,7 +219,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V002 pass with no findings after V001 fail; job tier stamped at 71fd1705 (71 passed), only records after it; the quality and check-tool flags are justified by name in V002
+- merge risk: high (V002)
 
 ## J011
 
