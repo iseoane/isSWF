@@ -899,6 +899,42 @@ try {
     await rm(tmp, { recursive: true, force: true });
   }
 }
+// A Run line's `dir=~/...` resolves against the home directory and a relative one against the project; an absolute one is read as it is.
+{
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-recorded-dir-')));
+  try {
+    const id = '12121212-3434-4565-8787-989898989898';
+    const recordDir = join(tmp, 'run');
+    await mkdir(recordDir, { recursive: true });
+    const usage = { input: 2, output: 3, cacheRead: 4, cacheWrite: 5, total: 14, costUsd: 0.42 };
+    await writeFile(
+      join(recordDir, 'result.json'),
+      JSON.stringify({
+        version: 1,
+        kind: 'isswf.dispatch',
+        dispatchId: id,
+        recordDir,
+        agent: 'claude',
+        status: 'finished',
+        usage,
+      }),
+    );
+    const options = { fs: nodeFs, claudeDir: join(tmp, 'claude'), piDir: join(tmp, 'pi'), cache: new Map() };
+    for (const [written, home, project] of [
+      ['~/run', tmp, join(tmp, 'project')],
+      ['run', join(tmp, 'elsewhere'), tmp],
+      [recordDir, join(tmp, 'elsewhere'), join(tmp, 'project')],
+    ]) {
+      const resolved = await resolveRunUsage(
+        { host: 'dispatch', kind: 'id', id, recordDir: written },
+        { ...options, home, project, cache: new Map() },
+      );
+      assert.equal(resolved.costUsd, 0.42, `dir=${written} resolves`);
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
 // A non-blocking note on an attempt record that cites a brief: the record check names the unread methodology and still exits on its own verdict.
 {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), 'isswf-brief-note-')));
@@ -1348,7 +1384,7 @@ console.log('run usage observed tests passed');
     );
     await put(
       `${closedJob}/A001.md`,
-      `# Attempt\n\n- Brief path: I0003/jobs/J001/brief-r1.md\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Run: dispatch id=${closedId} dir=${closedRunDir}\n`,
+      `# Attempt\n\n- Brief path: I0003/jobs/J001/brief-r1.md\n- Report timestamp and timezone: 2020-01-01T00:00:00Z (UTC)\n- Run: dispatch id=${closedId} dir=~/dispatch-runs/closed-claude\n`,
     );
     await put(
       'dispatch-runs/closed-claude/result.json',
@@ -1356,7 +1392,13 @@ console.log('run usage observed tests passed');
         usage: { input: 11, output: 12, cacheRead: 13, cacheWrite: 14, total: 50, costUsd: 0.5 },
       }),
     );
-    const closedEnv = { ...process.env, CLAUDE_CONFIG_DIR: claudeDir, PI_CODING_AGENT_DIR: piDir };
+    const closedEnv = {
+      ...process.env,
+      CLAUDE_CONFIG_DIR: claudeDir,
+      PI_CODING_AGENT_DIR: piDir,
+      HOME: dir,
+      USERPROFILE: dir,
+    };
     const closedDefault = spawnSync(process.execPath, [tool, '--project', closedProject, '--usage'], {
       encoding: 'utf8',
       timeout: 15000,

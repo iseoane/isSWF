@@ -625,6 +625,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tools/isswf-dogfood.mjs",
         "tools/isswf-director-pane-core.mjs",
         "tools/isswf-director.mjs",
@@ -658,6 +659,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-misses.mjs",
         "tests/support/git-fixture.mjs",
         "tools/isswf-acceptance-core.mjs",
@@ -694,6 +696,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-ledger.mjs",
         "tools/isswf-acceptance-core.mjs",
         "tools/isswf-handoff-core.mjs",
@@ -729,6 +732,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-handoff.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/handoff-fixture.mjs",
@@ -779,6 +783,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-handoff-coverage.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/handoff-fixture.mjs",
@@ -828,6 +833,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-handoff-coverage-merges.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/handoff-fixture.mjs",
@@ -878,6 +884,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-handoff-coverage-ranges.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/handoff-fixture.mjs",
@@ -927,6 +934,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-handoff-coverage-resolutions.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/handoff-fixture.mjs",
@@ -977,6 +985,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-review-prepare.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/review-prepare-fixture.mjs",
@@ -1050,6 +1059,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/isswf-review-prepare-replay.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/review-prepare-fixture.mjs",
@@ -1377,6 +1387,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tools/git-evidence.mjs",
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
@@ -2059,6 +2070,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/support/git-fixture.mjs",
         "tools/isswf-plan-core.mjs",
         "tools/isswf-prices.mjs",
@@ -2085,6 +2097,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/plan-commit-guard-fixture.mjs",
         "tools/isswf-plan-core.mjs",
@@ -2133,6 +2146,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tools/isswf-record-check-core.mjs",
         ".factory/templates/",
         "tools/isswf-gate-tamper-core.mjs",
@@ -2159,6 +2173,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tools/isswf-base-branch.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-handoff-core.mjs",
@@ -2349,6 +2364,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-home-path-core.mjs",
         "tests/support/git-fixture.mjs",
         "tools/first-failure.mjs",
         "tools/git-evidence.mjs",

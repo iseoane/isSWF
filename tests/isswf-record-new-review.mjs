@@ -115,6 +115,24 @@ try {
     'a closed quotation before the heading is not a quote of it',
   );
 
+  // Home directory paths a report quotes are copied in the portable form, with no other change.
+  const quoting = (read, wrote) =>
+    `${report()}\nThe run read ${read}, wrote \`${wrote}\` and left /tmp/x and /home/<name> alone.\n`;
+  const homes = await put('homes.md', quoting('/home/alice/.claude/x', 'C:\\Users\\Jane Doe\\y\\z.md'));
+  const portable = await put('portable.md', quoting('/home/<name>/.claude/x', 'C:\\Users\\<name>\\y\\z.md'));
+  const stamped = { '--run': 'claude agent=a1b2c3' };
+  assert.equal((await inProcess(args('V050', homes, stamped))).status, 0);
+  assert.equal((await inProcess(args('V051', portable, stamped))).status, 0);
+  const comparable = async (id) => (await written(id)).replace(/^- Review timestamp:.*$/mu, '');
+  assert.equal(await comparable('V050'), await comparable('V051'));
+  const { checkRecord } = await load('isswf-record-check-core.mjs');
+  assert.deepEqual(
+    checkRecord({ path: join(jobDir, 'V050.md'), text: await written('V050'), newRecord: true }).violations.filter(
+      (violation) => violation.code === 'home-path',
+    ),
+    [],
+  );
+
   // A filled timestamp stays; a placeholder is replaced.
   await inProcess(args('V002', await put('stamped.md', report({ 'Review timestamp:': '2026-01-02T03:04:05Z (UTC)' }))));
   assert.match(await written('V002'), /^- Review timestamp: 2026-01-02T03:04:05Z \(UTC\)$/mu);

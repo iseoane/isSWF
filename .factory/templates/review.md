@@ -5,6 +5,7 @@
 > Rules the record check enforces, one line each; a refusal names the line to follow:
 > - `report-not-found`: the report starts with `# Review report` alone on its own line, with nothing else on that line.
 > - `trailing-whitespace`: no line of the record ends in a space or tab, which `git diff --check` refuses.
+> - `home-path`: write a path inside your home directory as `~/...` with forward slashes, relative to the project when it is inside it, and any other one as `/home/<name>/...`; a new record that names somebody's directory below `/home`, `/Users` or `C:\Users` is refused.
 > - `review-round-without-correction`: a round after a failed review follows a correction attempt that states `Review round: <n>`; a round after a pass or an inconclusive result is a delta from the earlier candidate or a re-run.
 > - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.
