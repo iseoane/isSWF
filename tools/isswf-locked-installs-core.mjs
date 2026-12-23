@@ -1,6 +1,6 @@
 // The locked installs a project declares in `<state>/project-guards.json`, and the command guard verdict that allows them.
 // No Node imports: the Claude hooks module shares it. `git(argv, cwd)` gives `{ exitCode, stdout }` and is the only way it reads the machine.
-import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { BASE_BRANCH_CONFIG, baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { resolveDir, samePath, targetDir } from './isswf-branch-guard-core.mjs';
 import { acquires, checkCommand, denyText, packageRefusal, tokenize } from './isswf-command-core.mjs';
 import { parseProjectGuards, PROJECT_GUARDS_FILE } from './isswf-gate-tamper-core.mjs';
@@ -29,7 +29,7 @@ const BEFORE = new Set([undefined, ';', '&&', '||', '|', '&', '(', '{']);
 const AFTER = new Set([undefined, ';', '&&', '||', '|', '&', ')']);
 
 /**
- * The `lockedInstalls` of the base branch of the repository that holds `dir`, read from the remote-tracking ref of `isswf.baseBranch`, else
+ * The `lockedInstalls` of the base branch of the repository that holds `dir`, read from the remote-tracking ref of the base branch (`resolveBaseBranch`), else
  * from the local branch, never from a working tree: `{ installs, tooling, branch, ref, problem, noBase }`. `tooling` lists the isSWF
  * installs whose lockfile the base holds. `problem` says why the declaration cannot be read; `installs` is then empty.
  * `noBase` marks a repository where neither ref exists.
@@ -42,7 +42,7 @@ export async function readDeclaration({ git, dir }) {
     return result.stdout;
   };
   try {
-    found.branch = configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], dir));
+    found.branch = await resolveBaseBranch((argv) => git(argv, dir));
     const refs = [baseBranchRef(found.branch), `refs/heads/${found.branch}`];
     let commit;
     for (const ref of refs) {

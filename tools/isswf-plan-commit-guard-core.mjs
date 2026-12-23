@@ -8,7 +8,7 @@ import {
   retrospectiveMissing,
   retrospectiveNearMisses,
 } from './isswf-plan-core.mjs';
-import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import {
   briefMethodologyProblems,
@@ -383,9 +383,7 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
     let chainsFrom;
     if (name[0] === 'V' && isNew) {
       chainsFrom = await (async () => {
-        const baseRef = baseBranchRef(
-          configuredBaseBranchFromResult(await git(['config', '--get', BASE_BRANCH_CONFIG], root)),
-        );
+        const baseRef = baseBranchRef(await resolveBaseBranch((argv) => git(argv, root)));
         return correctionChains({ git: (argv) => git(argv, root), text, jobRecords: siblings, baseRef });
       })().catch(() => []);
     }
