@@ -51,14 +51,16 @@ export const undeclaredPersonBullets = (review) =>
     (bullet) => bullet.globs.length === 0 && !NON_PATH_ITEMS.some((item) => bullet.text.startsWith(item.prefix)),
   );
 
-// `**` crosses directories, `*` does not, and a trailing `/` stands for everything below the directory.
+// `**` crosses directories, `*` does not, `**/` also matches no directory, and a trailing `/` stands for everything below the directory.
 const globRegex = (glob) =>
   new RegExp(
     `^${(glob.endsWith('/') ? `${glob}**` : glob)
       .replace(/[.+^${}()|[\]?]/gu, '\\$&')
+      .replace(/(?<=^|\/)\*\*\//gu, '\x01')
       .replaceAll('**', '\0')
       .replaceAll('*', '[^/]*')
-      .replaceAll('\0', '.*')}$`,
+      .replaceAll('\0', '.*')
+      .replaceAll('\x01', '(?:.*/)?')}$`,
     'iu',
   );
 

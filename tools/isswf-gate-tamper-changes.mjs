@@ -24,7 +24,21 @@ function jobChanges({ git, head, from }) {
       const deleted = dstMode === '000000';
       const lines =
         isTestPath(path) && !deleted
-          ? patchLines(git(['diff', '-U0', '--no-renames', from, head, '--', path]))
+          ? patchLines(
+              git([
+                'diff',
+                '--no-color',
+                '--no-ext-diff',
+                '--no-textconv',
+                '--text',
+                '-U0',
+                '--no-renames',
+                from,
+                head,
+                '--',
+                path,
+              ]),
+            )
           : { added: [], removed: [] };
       return { path, deleted, ...lines };
     },

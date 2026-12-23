@@ -62,7 +62,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   matchPersonPaths(['a/b/c.txt', 'a/c.txt'], ['a/**/*.txt', 'a/**']).map(({ path, glob }) => `${path} ${glob}`),
-  ['a/b/c.txt a/**/*.txt', 'a/c.txt a/**'],
+  ['a/b/c.txt a/**/*.txt', 'a/c.txt a/**/*.txt'],
 );
 // A trailing `/` covers everything below the directory, not the directory name alone.
 assert.deepEqual(hits(['docs/private/x.md', 'docs\\private\\deep\\x.md', 'docs/private', 'docs/privates/x.md']), [
@@ -92,6 +92,15 @@ assert.deepEqual(
 assert.deepEqual(
   undeclaredPersonBullets(REVIEW).map((bullet) => bullet.text),
   [],
+);
+
+// `**/` also matches no directory at all.
+assert.deepEqual(
+  matchPersonPaths(
+    ['Dockerfile', 'a/b/Dockerfile', 'xDockerfile', 'migrations/1.sql', 'a/migrations/1.sql', 'xmigrations/1.sql'],
+    ['**/Dockerfile', '**/migrations/**'],
+  ).map(({ path }) => path),
+  ['Dockerfile', 'a/b/Dockerfile', 'migrations/1.sql', 'a/migrations/1.sql'],
 );
 
 console.log('person paths: ok');

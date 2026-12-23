@@ -1,6 +1,6 @@
 // No Node imports, like isswf-plan-commit-guard-core.mjs: the caller passes a `git` runner.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { tokenize } from './isswf-command-core.mjs';
+import { commitsOf } from './isswf-command-core.mjs';
 import { sha256Hex } from './isswf-handoff-core.mjs';
 import { readsWorkingTree } from './isswf-plan-commit-guard-core.mjs';
 
@@ -18,12 +18,11 @@ const encoder = new TextEncoder();
 export async function checkVerificationCommit({ command, cwd, git, read }) {
   try {
     const problems = [];
-    for (const [position, segment] of tokenize(command).entries()) {
-      if (segment.git?.subcommand !== 'commit') continue;
+    for (const { segment, earlier } of commitsOf(command)) {
       const dir = targetDir(cwd, segment);
       if (dir === undefined) continue;
       // An earlier segment (a `git add`, an edit) has not changed the index yet, so read the working tree then too.
-      const all = position > 0 || readsWorkingTree(segment.git.args);
+      const all = earlier.length > 0 || readsWorkingTree(segment.git.args);
       const top = await git(['rev-parse', '--show-toplevel'], dir);
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();

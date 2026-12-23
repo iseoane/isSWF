@@ -1464,7 +1464,18 @@
       "covers": [
         "tools/isswf-gate-tamper-core.mjs",
         "tests/isswf-gate-tamper.mjs",
-        "tools/isswf-command-core.mjs"
+        "tools/isswf-command-core.mjs",
+        "tests/support/git-fixture.mjs",
+        "tools/isswf-flow-core.mjs",
+        "tools/isswf-gate-tamper-changes.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-home-path-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-snapshot-core.mjs"
       ],
       "timeoutSeconds": 120
     },

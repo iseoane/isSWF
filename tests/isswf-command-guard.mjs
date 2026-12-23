@@ -107,6 +107,152 @@ assert.deepEqual(
   );
 }
 
+// A quote, comment, here-string or shift does not hide the command after it.
+for (const command of [
+  "echo ok # isn't done\nnpx x\necho 'x'",
+  'echo "say \\"hi" ; npx x; echo "bye"',
+  'cat <<< value\nnpx x',
+  'echo $((1<<bits))\nnpx x',
+  '(( n = 1<<bits ))\nnpx x',
+  "echo \\' ; npx x ; echo \\'",
+  "echo $'it\\'s'; npx x; echo 'y'",
+  'echo ok # trailing \\\nnpx x',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'git commit -m "$(cat <<\'EOF\'\nfix: don\'t run "npx x"\nEOF\n)"',
+  'git commit -m "say \\"npx x\\" now"',
+  'echo a#b "npx x"',
+  'cat <<\\END\nnpx x\nEND\nls',
+])
+  allowed(command);
+// PowerShell keeps a backslash literal, also before the closing quote of a path and at the end of a line.
+for (const command of [
+  'cd "C:\\work\\"; npx x "C:\\other\\"',
+  "Get-ChildItem 'C:\\work\\'; npx x",
+  'Get-ChildItem C:\\work\\\nnpx x',
+  'Get-ChildItem "$env:USERPROFILE\\"; npx x; Write-Host "done"',
+  'cd "$repo\\"; npx x; echo "z"',
+  'cd "$($x.Path)\\"; npx x; echo "z"',
+  'cd "src\\"; npx x; echo "z"',
+  'cd "Program Files\\"; npx x; echo "z"',
+  'if ($x) {cd "C:\\a\\"}; npx x; echo "z"',
+  'dir "C:\\a\\","C:\\b"; npx x; echo "z"',
+  'dir C:\\"Program Files"; npx x; echo "z"',
+  'cd src\\\nnpx x',
+  'cd src\\\r\nnpx x',
+])
+  refused(command, 'package-acquisition');
+// Where the shells differ, the Bash reading is checked too, and a mention in an escaped quote stays a mention.
+refused('echo "say \\"C:\\"; ls" ; npx x; echo "bye"', 'package-acquisition');
+for (const command of [
+  'git commit -m "say \\"npx x\\" now"',
+  'git log \\\n  --grep "npx x"',
+  'grep "\\"npx x\\"" a.txt',
+])
+  allowed(command);
+assert.deepEqual(tokenize('git -C "C:\\work dir\\" status')[0].git.dirs, ['C:\\work dir\\']);
+
+// The usual commands that download packages, or run one just downloaded, in each manager the guard names.
+for (const command of [
+  'composer require a/b',
+  'composer update',
+  'composer global require a/b',
+  'composer create-project a/b',
+  'bundle add rake',
+  'bundle update',
+  'cargo add serde',
+  'cargo update',
+  'cargo +nightly fetch',
+  'cargo binstall ripgrep',
+  'yarn global add x',
+  'yarn workspace w add x',
+  'yarn --cwd d up x',
+  'yarn upgrade',
+  'yarn create x',
+  'pnpm update',
+  'pnpm up',
+  'pnpm create x',
+  'pnpm it',
+  'bun update',
+  'bun create x',
+  'bun ci',
+  'uv pip sync r.txt',
+  'uv tool run ruff',
+  'uv python install 3.13',
+  'poetry update',
+  'poetry self add x',
+  'gem update',
+  'gem exec x',
+  'dotnet tool install x',
+  'dotnet tool restore',
+  'dotnet package add x',
+  'dotnet new install x',
+  'dotnet workload install x',
+  'pip3.12 install x',
+  'pip download x',
+  'python3 -m pip3 install x',
+  'go run example.com/x/cmd@latest',
+  'go run -tags dev example.com/x@v1.2.3',
+  'go mod download',
+  'npm ic',
+  'npm clean-install',
+  'npm install-test',
+  'npm it',
+  'npm cit',
+  'npm dedupe',
+  'pnpm -w add x',
+  'pnpm -w update',
+  'pnpm dedupe',
+  'yarn dedupe',
+  'pip wheel x',
+  'npm audit fix',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'cargo build',
+  'cargo test',
+  'composer validate',
+  'composer global show',
+  'go run ./cmd',
+  'go run ./cmd user@example.com',
+  'go mod verify',
+  'bundle exec rake',
+  'yarn workspace w test',
+  'yarn workspace w',
+  'yarn global list',
+  'yarn run build',
+  'pnpm exec x',
+  'pnpm -w run build',
+  'npm -w add run build',
+  'pnpm run update',
+  'bun run build',
+  'bun test',
+  'poetry run pytest',
+  'uv run pytest',
+  'uv pip list',
+  'uv tool list',
+  'gem list',
+  'dotnet build',
+  'dotnet tool run x',
+  'pip3.12 list',
+  'npm run build',
+  'npm audit',
+  'mvn -q package',
+  'gradle build',
+  'npm clean-install --prefix tooling/quality --ignore-scripts',
+  'npm ic --prefix /home/me/.local/share/isswf/acpx --ignore-scripts',
+])
+  allowed(command);
+
+// An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
+{
+  const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
+  assert.deepEqual(pinnedInstallPrefixes('npm clean-install --prefix /x/isswf/acpx --ignore-scripts'), [
+    '/x/isswf/acpx',
+  ]);
+}
+
 // CI waiting.
 for (const command of [
   'watch -n 30 gh pr checks',

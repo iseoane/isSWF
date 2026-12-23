@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { initRepository } from './support/git-fixture.mjs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
+const { judgedChanges } = await import(pathToFileURL(join(source, 'tools/isswf-gate-tamper-changes.mjs')));
 const { gateTamperFlags, isTestPath, parseProjectGuards, patchLines, unnamedFlags } = await import(
   pathToFileURL(join(source, 'tools', 'isswf-gate-tamper-core.mjs'))
 );
@@ -381,5 +386,38 @@ for (const [source, reason] of [
     (error) => error.code === 'project-guards-invalid' && reason.test(error.detail),
     source,
   );
+
+// The flags are read from the committed text, whatever the user's external diff tool, color and text conversion do to a patch.
+{
+  const repo = mkdtempSync(join(tmpdir(), 'isswf-gate-tamper-'));
+  process.on('exit', () => rmSync(repo, { recursive: true, force: true }));
+  initRepository(repo, ['-b', 'main']);
+  const git = (...args) => execFileSync('git', ['-C', repo, ...args], { encoding: 'utf8' });
+  const commit = (body) => {
+    writeFileSync(join(repo, 'a.test.js'), body);
+    git('add', '-A');
+    git('-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'x');
+    return git('rev-parse', 'HEAD').trim();
+  };
+  const base = commit("test('a', () => {\n  assert.equal(1, 1);\n});\n");
+  const head = commit("test.skip('a', () => {\n});\n");
+  const flags = () => {
+    const { changes } = judgedChanges({ git: (args) => git(...args), head, into: base, stateDir: '.isswf' });
+    return gateTamperFlags(changes).map(({ flag }) => flag);
+  };
+  const expected = ['test-assertions-removed', 'test-skip'];
+  assert.deepEqual(flags().sort(), expected);
+  git('config', 'color.ui', 'always');
+  assert.deepEqual(flags().sort(), expected, 'color.ui always');
+  git('config', '--unset', 'color.ui');
+  git('config', 'diff.external', 'true');
+  assert.deepEqual(flags().sort(), expected, 'an external diff tool');
+  git('config', '--unset', 'diff.external');
+  writeFileSync(join(repo, '.git', 'info', 'attributes'), '*.js diff=blank\n');
+  git('config', 'diff.blank.textconv', 'true');
+  assert.deepEqual(flags().sort(), expected, 'a textconv attribute');
+  writeFileSync(join(repo, '.git', 'info', 'attributes'), '*.js -diff\n');
+  assert.deepEqual(flags().sort(), expected, 'a -diff attribute');
+}
 
 console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));

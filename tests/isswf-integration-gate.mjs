@@ -72,6 +72,12 @@ try {
   assert.deepEqual(await checker(enforced)('git merge feat'), {});
   run(enforced, 'switch', '-q', 'feat');
 
+  // A push that also sends tags is judged by its refspecs.
+  const tagged = makeRepo('tagged', ENFORCE);
+  edit(tagged, 'tools/a.mjs', 'a\n', 'a');
+  assert.match((await checker(tagged)('git push origin feat --tags')).deny ?? '', /integration gate/u);
+  assert.deepEqual(await checker(tagged)('git push origin --tags'), {});
+
   // An initiative-tier stamp counts as well.
   const tiers = makeRepo('tiers', ENFORCE);
   stamp(tiers, edit(tiers, 'tools/a.mjs', 'a\n', 'a'), 'initiative');
