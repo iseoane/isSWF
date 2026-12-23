@@ -99,13 +99,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: M, the command guard on every host and the worktree preparation; three correction cycles
 - Objective: A project declares its own locked installs, and the refusal of a package install names what that project allows
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J004.
+- Next step: Worker attempt A001.
 
 ### Acceptance
 
