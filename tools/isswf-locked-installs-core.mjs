@@ -108,7 +108,7 @@ const untrackedNote = (command, { installs }) => {
     : undefined;
   return hiding === undefined
     ? ''
-    : ` This line has \`${hiding}\`, which hides the directory it runs in, so no declared command is allowed in it: run the command without it, and declare the program by its path instead of activating an environment (<factory-root>/docs/en/operations.md, Declared locked installs).`;
+    : ` This line has \`${hiding}\`, which hides the directory it runs in, so no declared command is allowed in it: run a declared command without it, and declare the program by its path instead of activating an environment (<factory-root>/docs/en/operations.md, Declared locked installs).`;
 };
 
 const toolingNote = (tooling) =>

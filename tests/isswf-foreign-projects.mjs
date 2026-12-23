@@ -146,7 +146,7 @@ async function build(kind, { isswf = true, name = kind.name } = {}) {
 // Text that is true only in isSWF's own repository. A path of the installed isSWF is introduced by `<factory-root>/` or by the
 // words that say it is isSWF's.
 const ONLY_HERE =
-  /(?<!<factory-root>\/)(?<![\w.<-])(?:tools|tooling|hooks|skills|delegation|docs|\.agents|\.claude-plugin|\.github)[\\/]|\btests\/\S*\.mjs|\b(?:npm|oxlint|knip|check-quality|quality\.yml)\b/u;
+  /(?<!<factory-root>\/)(?<![\w.<-])(?:tools|tooling|hooks|skills|delegation|docs|(?<!\/)references|\.factory|\.agents|\.claude-plugin|\.github)[\\/]|\btests\/\S*\.mjs|\b(?:npm|oxlint|knip|check-quality|quality\.yml)\b/u;
 function foreignText(project, guard, text) {
   const rest = [source, source.replaceAll('\\', '/')]
     .reduce((message, path) => message.replaceAll(path, '<factory-root>'), text)

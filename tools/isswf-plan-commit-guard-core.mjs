@@ -626,7 +626,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
     );
     const unrecorded = retrospectives.map(
       ({ initiative, missing }) =>
-        `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (references/closing.md, step 7): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`,
+        `isSWF plan commit guard: git commit refused. This commit starts ${initiative}, and ${missing.join(', ')} closed without the retrospective decision line in its plan's \`## Decisions\` (<factory-root>/.agents/skills/isswf-coordinator/references/closing.md, step 7): \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`. Record that line as a records-only commit, then commit this plan again.`,
     );
     const unreadRetrospective = nearMisses.map(
       ({ initiative, lines }) =>
