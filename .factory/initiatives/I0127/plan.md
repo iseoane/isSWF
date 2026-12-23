@@ -122,13 +122,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M, one test over several example projects that runs the guards and tools of J001 to J005, and one rule in two guides for agents
 - Objective: A change that works only in this repository fails a check, and the rules for authors and reviewers ask for a foreign project
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -137,7 +137,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 and V002 pass, V002 at 54ff0097; job tier stamped at 1e3c1850, only records after it; the foreign-projects test passes with three controls and two mutants
+- merge risk: high (V002)
 
 ## J006
 
