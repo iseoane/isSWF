@@ -78,18 +78,18 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
-- Size: S, one checked script and two workflow triggers; coordinator inline because it measures the registry
+- Status: in-progress
+- Size: S, one checked script and two workflow files; coordinator inline because it measures the registry
 - Objective: CI audits the three lockfiles, and the identity guard runs on every push to `main`
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J003.
+- Next step: Write the audit script and the identities workflow inline, then the review.
 
 ### Acceptance
 
 - CI runs `npm audit` on `delegation`, `tooling/host-tests` and `tooling/quality`. A high or critical alert fails unless an exception names it with a reason and an expiry date that has not passed. A registry failure is reported as such, not as a pass.
-- A push that changes records only runs the identity guard. The checks a pull request requires keep their names. Audit finding 3 and the identity finding.
+- A push that changes records only runs the identity guard, and after a force push the guard checks a named range instead of failing on a commit the clone does not hold. The checks a pull request requires keep their names. Audit finding 3 and the identity finding.
 
 ### Evidence
 
