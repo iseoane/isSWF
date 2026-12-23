@@ -181,13 +181,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: S, six tests that clean up and one check in the runner of the full suite
 - Objective: The tests of this repository leave nothing in the temporary folder
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -197,7 +197,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass at 1b2ab97f; job tier stamped at 2b0e74eb, only the attempt record after it; the full check passed at 2b0e74eb with an empty temporary folder left
+- merge risk: medium (V001)
 
 ## J008
 
