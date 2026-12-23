@@ -1157,6 +1157,24 @@
       "scope": "docs/*.md",
       "reason": "a release no longer copies old methodology",
       "since": "I0127/J016"
+    },
+    {
+      "phrase": "`timeoutSeconds` (1 to 3600) and optionally `exclusive` (a boolean; any other value makes the file `verification-invalid`).",
+      "scope": "docs/*.md",
+      "reason": "a check may also have counts",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "y, opcionalmente, `exclusive` (un booleano; cualquier otro valor hace que el archivo sea `verification-invalid`).",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: a check may also have counts",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "`timeoutSeconds` and optionally `exclusive`;",
+      "scope": ".agents/**",
+      "reason": "the setup skill lists counts too",
+      "since": "I0127/J017"
     }
   ]
 }
