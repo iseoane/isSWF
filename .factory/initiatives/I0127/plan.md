@@ -374,13 +374,13 @@ Integration: initiative-branch
 
 ## J018
 
-- Status: pending
+- Status: in-progress
 - Size: M, two readers of transcripts with one rule for lines
 - Objective: A long session no longer pays half a gigabyte of memory at the end of a turn or at a record check
 - Depends on: J012, J017
-- Brief: [brief-r1.md](jobs/J018/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J017 is integrated.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
