@@ -13,7 +13,7 @@ const GLOBS = ['.github/workflows/**', '.agents/hosts/**', repo('tools', 'factor
 const clean = { globs: GLOBS, stamp: 'stamped', briefChecks: [], checks: [] };
 const unchanged = (path) => ({ path, deleted: false, added: [], removed: [] });
 const floors = ({ paths = [], changes = paths.map(unchanged), ...input }) =>
-  riskFloors({ ...clean, ...input, changes, paths: changes.map((change) => change.path) });
+  riskFloors({ ...clean, ...input, changes });
 const only = (list, dimension) => list.filter((floor) => floor.dimension === dimension);
 
 // A person-only path in POSIX and Windows form raises the overall level to high, naming the path and the glob.

@@ -2,7 +2,7 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, posix, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { configuredBaseBranch } from './isswf-base-branch.mjs';
-import { integrationTarget, jobChanges } from './isswf-gate-tamper-changes.mjs';
+import { integrationTarget, judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
@@ -590,9 +590,15 @@ function jobTamperFlags({ target, git, initiative, candidate, targetBase }) {
   const plan = gitOr(git, ['show', `${base}:${target.state}/initiatives/${initiative}/plan.md`]);
   const branch = plan === undefined ? undefined : integrationTarget(plan, initiative, 'origin');
   const ref = `refs/remotes/${branch?.upstream ?? base}^{commit}`;
-  return gateTamperFlags(
-    jobChanges({ git, head: candidate, into: gitOr(git, ['rev-parse', '--verify', ref]) ?? targetBase }),
-  );
+  const into = gitOr(git, ['rev-parse', '--verify', ref]) ?? targetBase;
+  const { changes, guards } = judgedChanges({
+    git,
+    head: candidate,
+    into,
+    stateDir: target.state,
+    checkCandidate: true,
+  });
+  return gateTamperFlags(changes, guards);
 }
 
 // Ten paths a token keep the task file within the size the dispatch accepts.

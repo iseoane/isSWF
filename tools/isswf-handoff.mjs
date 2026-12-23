@@ -22,6 +22,7 @@ import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs
 import { stampCoverage } from './isswf-integration-gate-core.mjs';
 import { briefChecks } from './isswf-review-checks-core.mjs';
 import { personGlobs } from './isswf-person-paths-core.mjs';
+import { judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { visualCaptures } from './isswf-record-check-core.mjs';
 import { matchVisualSurfaces, parseVisualSurfaces, VISUAL_SURFACES_FILE } from './isswf-visual-surfaces-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
@@ -190,10 +191,11 @@ async function stampState({ root, state, commit, gitExecutable }) {
 }
 
 /**
- * The mechanical merge-risk floors of a review's candidate: the changed paths against the `REVIEW.md` globs at the base, the gate-tamper flags,
+ * The mechanical merge-risk floors of a review's candidate: the changed paths against the `REVIEW.md` globs at the base, the gate-tamper flags
+ * of the `judged` change set,
  * the stamp store's answer for the candidate, and the brief's named checks against the checks block. `{ floors, line }`.
  */
-async function handoffFloors({ git, brief, guideBlob, changedFiles, stamp, block }) {
+async function handoffFloors({ git, brief, guideBlob, judged, stamp, block }) {
   const guide = guideBlob ? git(['cat-file', 'blob', guideBlob]) : '';
   let briefText = '';
   try {
@@ -202,7 +204,7 @@ async function handoffFloors({ git, brief, guideBlob, changedFiles, stamp, block
     /* an unreadable brief names no check */
   }
   const floors = riskFloors({
-    paths: changedFiles,
+    ...judged,
     globs: personGlobs(guide),
     stamp,
     briefChecks: briefChecks(briefText),
@@ -493,6 +495,11 @@ async function writeHandoff({
   ])
     assertCommit(git, sha, flag);
   if (!isAncestor(git, base, candidate)) throw recordError('candidate-not-descendant');
+  // Read before anything is written or run, so a malformed declaration refuses first. A code-only handoff computes no floor and reads none.
+  const judged =
+    fields.mode === 'code-only'
+      ? undefined
+      : judgedChanges({ git, head: candidate, into: base, stateDir: target.state, checkCandidate: true });
   const reviewer = await reviewerSelection(target, host, selection);
   const resources = [...REVIEW_RESOURCES, HOST_GUIDES[host]];
   for (const path of resources)
@@ -548,7 +555,7 @@ async function writeHandoff({
           git,
           brief: fields.brief,
           guideBlob: blobAt(git, base, 'REVIEW.md'),
-          changedFiles,
+          judged,
           stamp,
           block,
         });
