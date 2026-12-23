@@ -1,6 +1,7 @@
 // The gate-tamper check: from a diff's paths and content alone, whether a change touches the checks that judge it or weakens a test.
 // No Node imports. `isswf-integrate` refuses a flagged job without a review that names each flag or an operator approval; a risk floor
-// (I0108 J015) can read the same flags. Paths are matched in lower case with `/` separators, so a Windows or case-insensitive spelling is flagged too.
+// (I0108 J015) can read the same flags. Paths are matched in lower case with `/` separators, so a Windows or case-insensitive spelling is flagged too;
+// only the Java, Kotlin and C# test names are matched in their own case.
 
 const CHECK_TOOLS = [
   /^tools\/check-[^/]+\.mjs$/u,
@@ -17,11 +18,11 @@ const HOOKS = [/^\.githooks\//u, /^hooks\/hooks\.json$/u, /^\.claude\/(?:setting
 
 // Test paths told apart without capitals, matched in lower case.
 const TEST_PATH =
-  /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)test_[^/]*\.py$|_test\.(?:py|go|rb)$|_spec\.rb$|(?:^|\/)(?:conftest\.py|pytest\.ini|\.mocharc[^/]*|(?:jest|vitest|playwright|karma)\.conf(?:ig)?\.[^/]+)$/u;
+  /(?:^|\/)(?:tests?|__tests__|spec)\/|\.(?:test|spec)\.(?!(?:md|json|ya?ml|txt|lock)$)[a-z]\w*$|(?:^|\/)(?:test_[^/]*|tests)\.py$|_test\.(?:py|go|rb)$|_spec\.rb$|(?:^|\/)(?:conftest\.py|pytest\.ini|\.mocharc[^/]*|(?:jest|vitest|playwright|karma)\.conf(?:ig)?\.[^/]+)$/u;
 // Java, Kotlin and C# name tests by a capitalized word, so these are matched in the path's own case: `Latest.java` is not a test.
 const CAPITAL_TEST_PATHS = [
   { extensions: ['java', 'kt', 'kts'], name: /(?:(?:Tests?|IT)|(?:^|\/)Test[A-Z][^/]*)\.[^./]+$/u },
-  { extensions: ['cs'], name: /Tests?\.[^./]+$/u },
+  { extensions: ['cs'], name: /(?:Tests?|UnitTest\d+)\.[^./]+$/u },
 ];
 
 // What counts as a skipped test and as an assertion, by language. A pattern of one language is not read in another's files.
@@ -30,12 +31,14 @@ const JS = {
   skips: [
     /\b(?:it|test|describe|suite)\.(?:skip|todo)\b/u,
     /\b(?:xit|xtest|xdescribe)\s*\(/u,
-    /\.(?:skip|fixme|only)\s*\(/u,
+    /\.(?:skip|fixme|only)(?:\.each)?\s*[(`]/u,
+    // With its title, because `fit(` alone is also an ordinary call.
+    /(?<![.\w])(?:fit|fdescribe)\s*\(\s*['"`]/u,
     /\b(?:skip|todo)\s*:\s*(?!false\b)\S/u,
   ],
   assertions: [
     /\b(?:assert(?:\.[a-z]\w*)?|expect)\s*\(/u,
-    /\bt\.(?:is|not|deepEqual|notDeepEqual|like|true|false|truthy|falsy|throws|throwsAsync|notThrows|notThrowsAsync|regex|notRegex|snapshot)\s*\(/u,
+    /\bt\.(?:is|not|deepEqual|notDeepEqual|like|true|false|truthy|falsy|throws|throwsAsync|notThrows|notThrowsAsync|regex|notRegex|snapshot|equal|notEqual|ok|notOk|same|notSame|strictSame|strictNotSame|match|notMatch|error|rejects|resolves)\s*\(/u,
   ],
 };
 const PYTHON = {
@@ -46,25 +49,40 @@ const PYTHON = {
     /@(?:unittest\.)?(?:skip(?:If|Unless)?|expectedFailure)\b/u,
     /\bself\.skipTest\s*\(/u,
   ],
-  assertions: [/\bself\.assert\w*\s*\(/u, /\.assert_\w+\s*\(/u, /\bpytest\.(?:raises|warns)\s*\(/u],
+  assertions: [/\bself\.assert\w*\s*\(/u, /\bassert_\w+\s*\(/u, /\bexpect\s*\(/u, /\bpytest\.(?:raises|warns)\s*\(/u],
   // The `assert` statement is a bare word, so only a Python file is read for it.
   statements: [/(?:^|[;:])\s*assert\b\s*(?![\s=.:,)])/u],
 };
 const GO = {
   extensions: ['go'],
   skips: [/\bt\.(?:Skip|Skipf|SkipNow)\s*\(/u],
-  assertions: [/\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\s*\(/u, /\b(?:assert|require)\.[A-Z]\w*\s*\(/u],
+  assertions: [
+    /\bt\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\s*\(/u,
+    /\b(?:assert|require)\.[A-Z]\w*\s*\(/u,
+    /\b(?:s|suite)\.(?:Equal|NotEqual|Error|NoError|True|False|Nil|NotNil|Len|Contains|Empty|NotEmpty|Require)\s*\(/u,
+    /\b[Ee]xpect\s*\(/u,
+  ],
 };
 const JVM = {
   extensions: ['java', 'kt', 'kts'],
   skips: [/@(?:Disabled(?:On\w+|If\w*)?|Ignore)\b/u, /\bAssumptions\./u, /\bassume(?:True|False|That)\s*\(/u],
-  assertions: [/\bassert\w*\s*[(<{]/u, /\bverify\s*[({]/u, /\bshouldBe\b/u],
+  assertions: [
+    /\bassert\w*\s*[(<{]/u,
+    /\bverify(?:NoInteractions|NoMoreInteractions)?\s*[({]/u,
+    /(?:\.andE|\be)xpect\s*\(/u,
+    /\bshouldBe\b/u,
+  ],
 };
 const CSHARP = {
   extensions: ['cs'],
-  // `Skip = 10` is a paging value, not a skip reason.
-  skips: [/\[\s*Ignore\b/u, /\bSkip\s*=(?![=>])(?!\s*\d)/u, /\bAssert\.(?:Ignore|Inconclusive)\s*\(/u],
-  assertions: [/Assert\.(?!Ignore\b|Inconclusive\b)\w+\s*(?:<[^()]*>)?\s*\(/u, /\.Should\s*\(/u],
+  // Only in a test attribute or with a text: `Skip = pageSize` is a paging value.
+  skips: [
+    /\[\s*Ignore\b/u,
+    /\b(?:Fact|Theory)\w*\s*\(.*\bSkip\s*=/u,
+    /\bSkip\s*=\s*[$@]*"/u,
+    /\bAssert\.(?:Ignore|Inconclusive)\s*\(/u,
+  ],
+  assertions: [/Assert\.(?!Ignore\b|Inconclusive\b)\w+\s*(?:<[^()]*>)?\s*\(/u, /\.(?:Should\w*|Verify)\s*\(/u],
 };
 const RUBY = {
   extensions: ['rb'],
