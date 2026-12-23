@@ -1113,10 +1113,10 @@ const BRIEF_NAME = /^brief-r\d+\.md$/u;
 /** Each path inside a user's home directory that `text` holds, as the violation a new record is refused for. */
 export function homePathViolations(text) {
   return text.split('\n').flatMap((line, index) =>
-    findHomePaths(line).map(({ portable }) => ({
+    findHomePaths(line).map(({ portable, anonymous }) => ({
       code: 'home-path',
       line: index + 1,
-      message: `line ${index + 1} holds a path inside a user's home directory, which is published with the record: write it as "${portable}" (\`~/\` for the home directory), or relative to the project when it is inside it`,
+      message: `line ${index + 1} holds a path inside a user's home directory, which is published with the record: write it as "${portable}" when it is yours, relative to the project when it is inside it, or as "${anonymous}" when it is another person's or no home directory at all, such as a web route`,
     })),
   );
 }

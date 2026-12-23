@@ -2924,10 +2924,7 @@ assert.deepEqual(
       assert.equal(others.length, 0, `${form} is refused once`);
       assert.equal(violation.line, `${recordFor(name)}${line}`.split('\n').length, 'the refusal gives the line');
       assert.ok(violation.message.includes(`"${portable}"`), violation.message);
-      assert.ok(
-        violation.message.includes('/home/<name>/'),
-        'the refusal says what to write for a path that is not yours',
-      );
+      assert.ok(violation.message.includes('<name>'), 'the refusal says what to write for a path that is not yours');
       assert.ok(!violation.message.includes('alice'), 'the refusal does not repeat the name');
       assert.deepEqual(homeViolations(name, line, false), [], `${name} present at the base keeps ${form}`);
       assert.deepEqual(homeViolations(name, line, null), [], `${name} without a base keeps ${form}`);

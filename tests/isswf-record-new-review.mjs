@@ -119,7 +119,7 @@ try {
   const quoting = (read, wrote) =>
     `${report()}\nThe run read ${read}, wrote \`${wrote}\` and left /tmp/x and /home/<name> alone.\n`;
   const homes = await put('homes.md', quoting('/home/alice/.claude/x', 'C:\\Users\\Jane Doe\\y\\z.md'));
-  const portable = await put('portable.md', quoting('~/.claude/x', '~/y/z.md'));
+  const portable = await put('portable.md', quoting('/home/<name>/.claude/x', 'C:\\Users\\<name>\\y\\z.md'));
   const stamped = { '--run': 'claude agent=a1b2c3' };
   assert.equal((await inProcess(args('V050', homes, stamped))).status, 0);
   assert.equal((await inProcess(args('V051', portable, stamped))).status, 0);

@@ -2,8 +2,13 @@
 // portable form (`~/...`, or relative to the project) and reads it back. No Node imports and no `process` access: the record checker, the
 // writers of records and the readers of a `Run:` line share it, some of them in the Claude hooks runtime.
 
-// The accounts of GitHub runners appear in quoted CI output, and the shared folders of macOS and Windows are nobody's home.
-const NOT_A_PERSON = new Set(['runner', 'runneradmin', 'shared', 'public', 'default']);
+// Nobody's home: the accounts of CI runners, which appear in quoted output, the usual accounts of container and cloud images, and the shared
+// folders of macOS and Windows.
+const NOT_A_PERSON = new Set([
+  ...['runner', 'runneradmin', 'circleci', 'jenkins', 'gitpod', 'codespace', 'coder'],
+  ...['app', 'appuser', 'node', 'vscode', 'ubuntu', 'vagrant', 'linuxbrew'],
+  ...['shared', 'public', 'default'],
+]);
 
 // A name starts with a letter, digit or `_`, so a placeholder (`<user>`, `$USER`, `{name}`, `*`, `...`) is none.
 // An apostrophe belongs to it only before a capital (`O'Brien`), so `alice's` stays `alice`.
@@ -14,20 +19,27 @@ const WINDOWS_NAME = String.raw`${NAME}(?:(?: \p{Lu}[\p{L}\p{N}._-]*){1,2}(?=[\\
 const SEGMENT = String.raw`[^\\/\s"'\x60<>|:*?,;()\[\]{}]+`;
 // JSON output doubles each backslash, so a Windows separator may be two of them.
 const SEPARATOR = String.raw`(?:\\{1,2}|/)`;
-// A match starts a path: a letter, `/`, `~` or the `>` of a placeholder before it makes it part of a longer one.
-const START = String.raw`(?<![\p{L}\p{N}_.~$>}/\\-])`;
+// A path may follow a one-letter option (`-I/home/...`) or an escaped line break of JSON output (`\n/home/...`) with nothing between them.
+const AFTER = String.raw`(?<=(?<![\p{L}\p{N}_-])-\p{L})|(?<=\\[nrt])`;
+// Otherwise a letter, `/`, `~` or the `>` of a placeholder before it makes it part of a longer one.
+const START = String.raw`(?:(?<![\p{L}\p{N}_.~$>}/\\-])|${AFTER})`;
 
 const PATTERNS = [
   // `file://` before a POSIX path is a path, not a web address.
-  new RegExp(String.raw`(?:(?<=file://)|${START})/(?:home|Users)/(?<name>${NAME})(?<rest>(?:/${SEGMENT})*/?)`, 'gu'),
   new RegExp(
-    String.raw`(?<![\p{L}\p{N}_])[A-Za-z]:${SEPARATOR}[Uu][Ss][Ee][Rr][Ss]${SEPARATOR}(?<name>${WINDOWS_NAME})(?<rest>(?:${SEPARATOR}${SEGMENT})*${SEPARATOR}?)`,
+    String.raw`(?:(?<=file://)|${START})/(?:(?:var/)?home|Users)/(?<name>${NAME})(?<rest>(?:/${SEGMENT})*/?)`,
+    'gu',
+  ),
+  new RegExp(
+    String.raw`(?:(?<![\p{L}\p{N}_])|${AFTER})[A-Za-z]:${SEPARATOR}[Uu][Ss][Ee][Rr][Ss]${SEPARATOR}(?<name>${WINDOWS_NAME})(?<rest>(?:${SEPARATOR}${SEGMENT})*${SEPARATOR}?)`,
     'gu',
   ),
   new RegExp(
     String.raw`${START}/mnt/[A-Za-z]/[Uu][Ss][Ee][Rr][Ss]/(?<name>${WINDOWS_NAME})(?<rest>(?:/${SEGMENT})*/?)`,
     'gu',
   ),
+  // Git Bash. Only the exact case, because `/v/users/<name>` is a usual route of a web service.
+  new RegExp(String.raw`${START}/[A-Za-z]/Users/(?<name>${WINDOWS_NAME})(?<rest>(?:/${SEGMENT})*/?)`, 'gu'),
 ];
 
 // A web address may hold `/home/` in its path or query; only a `file:` address names a path of a machine.
@@ -35,7 +47,11 @@ const insideWebAddress = (line, index) =>
   /(?<![a-z0-9+.-])(?!file:)[a-z][a-z0-9+.-]*:\/\/[^\s"'`<>]*$/iu.test(line.slice(0, index));
 
 const slashed = (path) => path.replace(/\\+/gu, '/');
-const trimmed = (path) => slashed(path).replace(/(?<=.)\/$/u, '');
+// WSL and Git Bash write the drive of a Windows home directory as `/mnt/c` and `/c`.
+const trimmed = (path) =>
+  slashed(path)
+    .replace(/^(?:\/mnt)?\/([a-z])(?=\/Users\/)/iu, '$1:')
+    .replace(/(?<=.)\/$/u, '');
 
 // What is left of `path` below `directory` (`''` for the directory itself), or undefined when it is not inside. Drive paths ignore case.
 function below(path, directory) {
@@ -50,8 +66,9 @@ function below(path, directory) {
 const fromHome = (rest) => (rest === '' ? '~' : `~/${rest}`);
 
 /**
- * The paths inside a user's home directory that one line holds (`/home/<name>`, `/Users/<name>`, `<drive>:\Users\<name>` and
- * `/mnt/<drive>/Users/<name>`), in order, as `{ index, path, portable }`; `portable` is the `~/` form. It does not depend on this machine.
+ * The paths inside a user's home directory that one line holds (`/home/<name>`, `/Users/<name>` and `<drive>:\Users\<name>`, also as
+ * WSL and Git Bash write it), in order, as `{ index, path, portable, anonymous }`; `portable` is the `~/` form and `anonymous` the same path
+ * with `<name>` for the name. It does not depend on this machine.
  */
 export function findHomePaths(line) {
   return PATTERNS.flatMap((pattern) => [...line.matchAll(pattern)])
@@ -60,18 +77,23 @@ export function findHomePaths(line) {
       index,
       path,
       portable: fromHome(slashed(groups.rest).replace(/^\//u, '')),
+      anonymous: `${path.slice(0, path.length - groups.rest.length - groups.name.length)}<name>${groups.rest}`,
     }))
     .sort((a, b) => a.index - b.index);
 }
 
-/** `text` with every home path `findHomePaths` finds in its portable form, relative to `project` when inside it, and no other change. */
-export function portableText(text, { project } = {}) {
+/**
+ * `text` with no path of somebody's home directory and no other change: a path is written relative to `project` when inside it, as `~/...`
+ * inside `home`, and otherwise with `<name>` for the name, because it is another person's or no home at all, such as a web route.
+ */
+export function portableText(text, { home, project } = {}) {
   return text
     .split('\n')
     .map((line) =>
-      findHomePaths(line).reduceRight((result, { index, path, portable }) => {
-        const inside = below(path, project);
-        const written = inside === undefined ? portable : inside || '.';
+      findHomePaths(line).reduceRight((result, { index, path, anonymous }) => {
+        const [inProject, inHome] = [below(path, project), below(path, home)];
+        const written =
+          inProject !== undefined ? inProject || '.' : inHome !== undefined ? fromHome(inHome) : anonymous;
         return result.slice(0, index) + written + result.slice(index + path.length);
       }, line),
     )
@@ -79,15 +101,17 @@ export function portableText(text, { project } = {}) {
 }
 
 /**
- * The form a record holds for `path`, on the machine whose home directory is `home`: relative to `project` when inside it, else `~/...`
- * when inside `home`, else `path` as it is.
+ * The form a record holds for a directory of the machine whose home directory is `home`: `~/...` inside it, else `path` as it is. Not
+ * relative to the project: a job worktree is removed after its integration, and the primary checkout then resolves another directory.
  */
-export function portablePath(path, { home, project } = {}) {
-  const inProject = below(path, project);
-  if (inProject !== undefined) return inProject || '.';
+export function portablePath(path, { home } = {}) {
   const inHome = below(path, home);
   return inHome === undefined ? path : fromHome(inHome);
 }
+
+/** The value of a `Run:` line with its record directory, when it names one, in the form of `portablePath`. */
+export const portableRun = (run, { home } = {}) =>
+  run.replace(/(?<=^dispatch id=\S+ dir=).+$/u, (directory) => portablePath(directory, { home }));
 
 /**
  * The directory a recorded path names on this machine: `~` is `home` and a relative path is below `project`; an absolute one stays.

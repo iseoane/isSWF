@@ -117,7 +117,7 @@ try {
         'Plan path and revision, if used:': ` .factory/initiatives/I0001/plan.md, ${checkpoint}`,
         'Profile path and revision, if available:': ` .agents/roles/worker.md, blob ${blob(checkpoint, '.agents/roles/worker.md')}`,
         'Target codebase base (full Git SHA):': ` ${base}`,
-        'Exclusive checkout or worktree:': ' .',
+        'Exclusive checkout or worktree:': ` ${project}`,
         'Branch:': ' feat/x',
         'Candidate commit SHA:': ` ${candidate}`,
         'Model configuration path and input Git SHA (full SHA):': ` .factory/dispatch-selection.json, blob ${blob(checkpoint, '.factory/dispatch-selection.json')}`,
@@ -146,7 +146,7 @@ try {
         'Plan path and revision, if used:': ` .factory/initiatives/I0001/plan.md, ${base}`,
         'Profile path and revision, if available:': ' .agents/roles/researcher.md, not tracked at the checkpoint',
         'Target codebase base (full Git SHA):': ` ${base}`,
-        'Exclusive checkout or worktree:': ' .',
+        'Exclusive checkout or worktree:': ` ${project}`,
         'Branch:': ' main',
         'Model configuration path and input Git SHA (full SHA):':
           ' .factory/dispatch-selection.json, not tracked at the checkpoint',

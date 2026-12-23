@@ -7,7 +7,7 @@
 > - `recorded-checks-other-code`: write a check entry as "at <sha>" only when that commit holds the candidate's code, apart from records under the state directory (an "at <sha>" outside the checks field is not read); a check run on other code reads "on earlier code <sha> (not the candidate)".
 > - `diff-check-unbound`: write the whitespace check as `git diff --check <base> <candidate>`, never the bare command.
 > - `trailing-whitespace`: no line of the record ends in a space or tab, which `git diff --check` refuses.
-> - `home-path`: write a path inside your home directory as `~/...` with forward slashes, or relative to the project when it is inside it; a new record holding `/home/<name>`, `/Users/<name>` or `C:\Users\<name>` is refused.
+> - `home-path`: write a path inside your home directory as `~/...` with forward slashes, relative to the project when it is inside it, and any other one as `/home/<name>/...`; a new record that names somebody's directory below `/home`, `/Users` or `C:\Users` is refused.
 > - `review-round-without-correction`: a correction after a failed review states `Review round: <n>`, the next round of that brief, or the next review of the job is refused.
 > - `memory-line-missing`: fill `Memory and index:` whenever the brief says Engram or Codegraph was available.
 > - `run-id-unknown`: omit the `Run:` line when the launch ID is unknown, and never write `unknown` in it.

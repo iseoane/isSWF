@@ -1598,7 +1598,7 @@ async function runDispatch(
   const home = (platform === 'win32' ? inheritedEnv.USERPROFILE : inheritedEnv.HOME) || homedir();
   const runLine =
     role === 'isswf-worker'
-      ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${portablePath(recordDir, { home, project: checkout })}\n`
+      ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${portablePath(recordDir, { home })}\n`
       : '';
   const prompt = `${task.trimEnd()}\n\nTrusted factory root: ${factoryRoot}\n${readOnly.promptNotice === undefined ? '' : `\n${readOnly.promptNotice}`}${runLine}`;
   const taskText = profileDelivery === 'task' ? `${profile.instructions}\n\n${prompt}` : prompt;
