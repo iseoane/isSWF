@@ -10,6 +10,7 @@ Integration: initiative-branch
 - 2026-12-23: Start of I0127. The operator wrote "Si haz todos los cambios" and "hazlo, mete todo en una iniciativa y adelante con ella, todo pre aprobado". This starts every job. It approves the changes to guard and authority code and to `.github/workflows/` that the audit's findings need, the integration of each job, `--gate-tamper-approved` for their flags after the review assesses each one, and the merge of the initiative's pull request on green CI. It names no release, no change to `REVIEW.md` and no change to the release procedure, so those stay reserved. The coordinator reads "todo" as including findings 7 and 8; of finding 8, only new records change, because old ones are historical evidence.
 - 2026-12-23: Rewrite of `main`. Three commits had a wrong author address. After the coordinator listed the cost (2,091 commits with new SHAs, the cited SHAs and the published tag), the operator wrote "Hazlo", "Aunque el. Coste sea alto" and "La idea es que no queden referencias a ese email". `main` was rewritten from the first of those commits and `v1.13.0` was moved to the commit with the same files. Records cite the new SHAs, pinned briefs stay as written, and [rewritten-commits.txt](rewritten-commits.txt) maps the SHAs they cite.
 - 2026-12-23: Design. One file, `<state>/project-guards.json`, holds what a project declares to the guards: its CI and quality paths (J002) and its locked installs as exact commands (J005). It is read at the base, so a job cannot change the rules that judge it. Exact commands serve any package manager without a parser for each.
+- 2026-12-23: Foreign projects. The operator asked "Y que podemos hacer para que a partir de ahora no se te pase que isswf no es solo el mismo si no para ajecutsrse en otros repos y lo tengas en cuenta??". The coordinator proposed a new job after J005 with a CI test on example projects, a rule in `AGENTS.md` and a line in `REVIEW.md`, and asked "¿Añado ese job con las tres, incluido el cambio en `REVIEW.md`?". The operator answered "Ok". This starts J009 and approves that one line of `REVIEW.md`; any other change to `REVIEW.md` stays reserved.
 
 ## J001
 
@@ -110,15 +111,34 @@ Integration: initiative-branch
 
 - None.
 
+## J009
+
+- Status: pending
+- Size: M, one test over several example projects that runs the guards and tools of J001 to J005, and one rule in two guides for agents
+- Objective: A change that works only in this repository fails a check, and the rules for authors and reviewers ask for a foreign project
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J009/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J005.
+
+### Acceptance
+
+- A test that CI runs on Linux and Windows builds at least a Python project with GitLab CI, a Java project with Jenkins, both with `.isswf/`, and a repository without isSWF. It fails when a guard or tool misses a weakened test or a CI change there, when a message names a path or command that exists only in this repository, and when a guard acts without isSWF. A negative control shows each failure.
+- `AGENTS.md` says that isSWF is a product for other repositories and that a change to a tool, guard or message is tested in a foreign project. `REVIEW.md` has one line that makes an assumption of this repository's language, CI, paths or commands a blocking finding.
+
+### Evidence
+
+- None.
+
 ## J006
 
 - Status: pending
 - Size: M, public pages in two languages and one build message
 - Objective: A new reader can download, try, report and contribute from the public pages
-- Depends on: J005
+- Depends on: J009
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J005.
+- Next step: Wait for J009.
 
 ### Acceptance
 
