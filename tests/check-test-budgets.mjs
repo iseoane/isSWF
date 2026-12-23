@@ -231,7 +231,7 @@ ${rest}`;
     inRows('commit', '-qm', 'scripts');
   };
 
-  const names = ['ok', 'zero', 'big', 'empty', 'missing', 'unreadable', 'failed', 'args', 'unlisted'];
+  const names = ['ok', 'zero', 'big', 'empty', 'missing', 'unreadable', 'foreign', 'failed', 'args', 'unlisted'];
   newRows(
     Object.fromEntries(names.map((name) => [name, marking(name)])),
     Object.fromEntries(names.map((name) => [`tests/${name}.mjs`, name === 'big' ? 1 : 10])),
@@ -258,6 +258,7 @@ ${rest}`;
     entry('empty', ''),
     entry('missing'),
     entry('unreadable'),
+    entry('foreign', 'own\n'),
     entry('failed', 'start\n', { status: 'failed' }),
     entry('args', 'start\n', { argv: ['node', 'tests/args.mjs', '.', '--extra'] }),
   ];
@@ -281,7 +282,7 @@ ${rest}`;
   );
   assert.deepEqual(
     names.filter((name) => runs(name) > 0),
-    ['empty', 'missing', 'unreadable', 'failed', 'args', 'unlisted'],
+    ['empty', 'missing', 'unreadable', 'foreign', 'failed', 'args', 'unlisted'],
     'every other script runs as before',
   );
   assert.deepEqual(fromList.out.scripts['tests/ok.mjs'], { ms: 500, spawns: 2, budget: 10, timeoutShare: 0.25 });
@@ -315,7 +316,7 @@ ${rest}`;
       quiet: marking('quiet'),
       over: marking('over', starts(8)),
       fails: marking('fails', 'process.exit(1);\n'),
-      slow: marking('slow', 'setTimeout(() => {}, 2500);\n'),
+      slow: marking('slow', 'setTimeout(() => {}, 5500);\n'),
     },
     Object.fromEntries(
       ['pass', 'quiet', 'over', 'fails', 'slow'].map((name) => [`tests/${name}.mjs`, name === 'over' ? 1 : 10]),
@@ -349,7 +350,7 @@ process.exitCode = result.status;
         rowOf('quiet'),
         rowOf('over'),
         rowOf('fails'),
-        rowOf('slow', { timeoutSeconds: 1 }),
+        rowOf('slow', { timeoutSeconds: 4 }),
         {
           ...rowOf('pass'),
           id: 'test-budgets',
