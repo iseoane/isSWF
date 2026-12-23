@@ -135,6 +135,97 @@ for (const command of [
   refused(command, 'package-acquisition');
 assert.deepEqual(tokenize('git -C "C:\\work dir\\" status')[0].git.dirs, ['C:\\work dir\\']);
 
+// The usual commands that download packages, or run one just downloaded, in each manager the guard names.
+for (const command of [
+  'composer require a/b',
+  'composer update',
+  'composer global require a/b',
+  'composer create-project a/b',
+  'bundle add rake',
+  'bundle update',
+  'cargo add serde',
+  'cargo update',
+  'cargo +nightly fetch',
+  'cargo binstall ripgrep',
+  'yarn global add x',
+  'yarn workspace w add x',
+  'yarn --cwd d up x',
+  'yarn upgrade',
+  'yarn create x',
+  'pnpm update',
+  'pnpm up',
+  'pnpm create x',
+  'pnpm it',
+  'bun update',
+  'bun create x',
+  'bun ci',
+  'uv pip sync r.txt',
+  'uv tool run ruff',
+  'uv python install 3.13',
+  'poetry update',
+  'poetry self add x',
+  'gem update',
+  'gem exec x',
+  'dotnet tool install x',
+  'dotnet tool restore',
+  'dotnet package add x',
+  'dotnet new install x',
+  'dotnet workload install x',
+  'pip3.12 install x',
+  'pip download x',
+  'python3 -m pip3 install x',
+  'go run example.com/x/cmd@latest',
+  'go run -tags dev example.com/x@v1.2.3',
+  'go mod download',
+  'npm ic',
+  'npm clean-install',
+  'npm install-test',
+  'npm it',
+  'npm cit',
+  'npm dedupe',
+  'npm audit fix',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'cargo build',
+  'cargo test',
+  'composer validate',
+  'composer global show',
+  'go run ./cmd',
+  'go run ./cmd user@example.com',
+  'go mod verify',
+  'bundle exec rake',
+  'yarn workspace w test',
+  'yarn workspace w',
+  'yarn global list',
+  'yarn run build',
+  'pnpm exec x',
+  'pnpm run update',
+  'bun run build',
+  'bun test',
+  'poetry run pytest',
+  'uv run pytest',
+  'uv pip list',
+  'uv tool list',
+  'gem list',
+  'dotnet build',
+  'dotnet tool run x',
+  'pip3.12 list',
+  'npm run build',
+  'npm audit',
+  'mvn -q package',
+  'gradle build',
+  'npm clean-install --prefix tooling/quality --ignore-scripts',
+  'npm ic --prefix /home/me/.local/share/isswf/acpx --ignore-scripts',
+])
+  allowed(command);
+
+// An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
+{
+  const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
+  assert.deepEqual(pinnedInstallPrefixes('npm clean-install --prefix /x/isswf/acpx --ignore-scripts'), ['/x/isswf/acpx']);
+}
+
 // CI waiting.
 for (const command of [
   'watch -n 30 gh pr checks',
