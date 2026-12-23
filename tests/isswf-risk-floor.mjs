@@ -11,7 +11,9 @@ const { FLOOR_LABEL, floorLine, parseFloorLine, riskFloors } = await import(
 const repo = (directory, name) => `${directory}/${name}`;
 const GLOBS = ['.github/workflows/**', '.agents/hosts/**', repo('tools', 'factory-package.mjs')];
 const clean = { globs: GLOBS, stamp: 'stamped', briefChecks: [], checks: [] };
-const floors = (input) => riskFloors({ paths: [], ...clean, ...input });
+const unchanged = (path) => ({ path, deleted: false, added: [], removed: [] });
+const floors = ({ paths = [], changes = paths.map(unchanged), ...input }) =>
+  riskFloors({ ...clean, ...input, changes, paths: changes.map((change) => change.path) });
 const only = (list, dimension) => list.filter((floor) => floor.dimension === dimension);
 
 // A person-only path in POSIX and Windows form raises the overall level to high, naming the path and the glob.
@@ -40,6 +42,30 @@ for (const [path, flag] of [
 }
 // A test file's own flags (a skipped test) are not a check or guard change.
 assert.deepEqual(floors({ paths: [repo('tests', 'isswf-flow.mjs')] }), []);
+
+// A weakened or deleted test lowers what the checks prove, so it floors Verification at medium; a test that gains assertions does not.
+const checked = repo('tests', 'kept.mjs');
+for (const [change, flag] of [
+  [{ deleted: true }, 'test-deleted'],
+  [{ added: ["test.skip('later');"] }, 'test-skip'],
+  [{ removed: ['assert.ok(first);', 'assert.ok(second);'], added: ['assert.ok(first);'] }, 'test-assertions-removed'],
+]) {
+  const [floor, ...rest] = floors({ changes: [{ ...unchanged(checked), ...change }] });
+  assert.equal(rest.length, 0, flag);
+  assert.deepEqual([floor?.dimension, floor?.level, floor?.source], ['verification', 'medium', 'gate-flag'], flag);
+  assert.ok(floor.reason.includes(checked) && floor.reason.includes(flag), floor.reason);
+}
+assert.deepEqual(floors({ changes: [{ ...unchanged(checked), added: ['assert.ok(more);'] }] }), []);
+
+// A path the project declares floors like a built-in one, under a Windows spelling too.
+for (const [guards, path, flag] of [
+  [{ ciPaths: ['pipelines\\**'] }, 'Pipelines\\release.yml', 'workflow'],
+  [{ qualityPaths: ['config/lint.toml'] }, 'config/lint.toml', 'quality'],
+]) {
+  const [floor] = only(floors({ paths: [path], guards }), 'rollback-cost');
+  assert.equal(floor?.level, 'medium', path);
+  assert.ok(floor.reason.includes(path.replaceAll('\\', '/')) && floor.reason.includes(flag), floor.reason);
+}
 
 // A declared authority, persisted-key or state-directory path floors Rollback cost at medium; initiative records alone do not.
 for (const [path, kind] of [
