@@ -195,6 +195,202 @@ try {
     JSON.stringify(failing.out.failures),
   );
   assert.ok(!Object.hasOwn(failing.out.scripts, 'tests/failing.mjs'), 'a failed script has no judged measurement');
+  // A script whose verification row already ran it, and passed, is judged by the row's counts and is not started again.
+  const rows = join(temp, 'rows list');
+  const logs = join(temp, 'row-logs');
+  mkdirSync(logs);
+  const cleanEnv = { ...process.env, NODE_OPTIONS: withoutCounter() };
+  for (const name of ['ISSWF_SPAWN_LOG', 'ISSWF_VERIFY_COUNTS', 'ISSWF_VERIFY_PRELOAD']) delete cleanEnv[name];
+  const marking = (name, rest = '') => `import { spawnSync } from 'node:child_process';
+import { appendFileSync, mkdirSync } from 'node:fs';
+mkdirSync('ran', { recursive: true });
+appendFileSync('ran/${name}', 'x');
+${rest}`;
+  const starts = (count) =>
+    `for (let index = 0; index < ${count}; index += 1) spawnSync(process.execPath, ['-e', '0']);\n`;
+  const runs = (name) =>
+    existsSync(join(rows, 'ran', name)) ? readFileSync(join(rows, 'ran', name), 'utf8').length : 0;
+  const inRows = (...args) => execFileSync('git', gitFixtureArgs(args), { cwd: rows, encoding: 'utf8' }).trim();
+  const put = (path, text) => {
+    mkdirSync(dirname(join(rows, path)), { recursive: true });
+    writeFileSync(join(rows, path), text);
+  };
+  const newRows = (scripts, limits) => {
+    rmSync(rows, { recursive: true, force: true });
+    mkdirSync(rows);
+    initRepository(rows, ['-b', 'main']);
+    inRows('config', 'user.email', 't@example.invalid');
+    inRows('config', 'user.name', 'T');
+    put('tooling/quality/spawn-counter.mjs', readFileSync(join(source, 'tooling/quality/spawn-counter.mjs'), 'utf8'));
+    inRows('add', '-A');
+    inRows('commit', '-qm', 'start');
+    inRows('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    for (const [name, text] of Object.entries(scripts)) put(`tests/${name}.mjs`, text);
+    put(budgetFile, budgets(limits));
+    inRows('add', '-A');
+    inRows('commit', '-qm', 'scripts');
+  };
+
+  const names = ['ok', 'zero', 'big', 'empty', 'missing', 'unreadable', 'failed', 'args', 'unlisted'];
+  newRows(
+    Object.fromEntries(names.map((name) => [name, marking(name)])),
+    Object.fromEntries(names.map((name) => [`tests/${name}.mjs`, name === 'big' ? 1 : 10])),
+  );
+  const listPath = join(logs, 'list.json');
+  const entry = (name, log, extra = {}) => {
+    const path = join(logs, `${name}.log`);
+    if (log !== undefined) writeFileSync(path, log);
+    return {
+      id: name,
+      argv: ['node', `tests/${name}.mjs`, '.'],
+      status: 'passed',
+      durationMs: 500,
+      timeoutSeconds: 2,
+      log: path,
+      ...extra,
+    };
+  };
+  mkdirSync(join(logs, 'unreadable.log'));
+  const entries = [
+    entry('ok', 'start\n.\n.\n'),
+    entry('zero', 'start\n'),
+    entry('big', `start\n${'.\n'.repeat(8)}`),
+    entry('empty', ''),
+    entry('missing'),
+    entry('unreadable'),
+    entry('failed', 'start\n', { status: 'failed' }),
+    entry('args', 'start\n', { argv: ['node', 'tests/args.mjs', '.', '--extra'] }),
+  ];
+  const withList = (text, ...args) => {
+    rmSync(join(rows, 'ran'), { recursive: true, force: true });
+    if (text !== undefined) writeFileSync(listPath, text);
+    else rmSync(listPath, { force: true });
+    const result = spawnSync(process.execPath, [tool, rows, ...args], {
+      encoding: 'utf8',
+      timeout: 120000,
+      env: { ...cleanEnv, ISSWF_VERIFY_COUNTS: listPath },
+    });
+    assert.equal(result.error, undefined);
+    return { status: result.status, out: JSON.parse(result.stdout) };
+  };
+  const fromList = withList(JSON.stringify({ project: rows, checks: entries }));
+  assert.deepEqual(
+    fromList.out.fromRows,
+    ['tests/big.mjs', 'tests/ok.mjs', 'tests/zero.mjs'],
+    'a passed row with a log is judged by its count',
+  );
+  assert.deepEqual(
+    names.filter((name) => runs(name) > 0),
+    ['empty', 'missing', 'unreadable', 'failed', 'args', 'unlisted'],
+    'every other script runs as before',
+  );
+  assert.deepEqual(fromList.out.scripts['tests/ok.mjs'], { ms: 500, spawns: 2, budget: 10, timeoutShare: 0.25 });
+  assert.equal(fromList.out.scripts['tests/zero.mjs'].spawns, 0);
+  assert.equal(fromList.status, 1, 'a row over its budget fails the budget check');
+  assert.ok(
+    fromList.out.failures.length === 1 && fromList.out.failures[0].startsWith('tests/big.mjs: 8 spawns'),
+    JSON.stringify(fromList.out.failures),
+  );
+  const usable = JSON.stringify({ project: rows, checks: entries });
+  for (const [label, text, ...args] of [
+    ['no list', undefined],
+    ['an empty list', ''],
+    ['a broken list', '{'],
+    ['another project', JSON.stringify({ project: repo, checks: entries })],
+    ['--all', usable, '--all'],
+  ]) {
+    const alone = withList(text, ...args);
+    assert.deepEqual(
+      names.filter((name) => runs(name) === 1),
+      names,
+      `${label}: every script runs`,
+    );
+    assert.deepEqual(alone.out.fromRows ?? [], [], label);
+  }
+
+  // The real runner with the real budget check: each passed row runs its script once, and a failed or timed-out row is measured again.
+  newRows(
+    {
+      pass: marking('pass', starts(2)),
+      quiet: marking('quiet'),
+      over: marking('over', starts(8)),
+      fails: marking('fails', 'process.exit(1);\n'),
+      slow: marking('slow', 'setTimeout(() => {}, 2500);\n'),
+    },
+    Object.fromEntries(
+      ['pass', 'quiet', 'over', 'fails', 'slow'].map((name) => [`tests/${name}.mjs`, name === 'over' ? 1 : 10]),
+    ),
+  );
+  const rowOf = (name, extra = {}) => ({
+    id: name,
+    argv: ['node', `tests/${name}.mjs`, '.'],
+    platforms: [process.platform],
+    cost: 'job',
+    covers: [],
+    timeoutSeconds: 60,
+    ...extra,
+  });
+  put(
+    'tools/budget.mjs',
+    `import { spawnSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+const result = spawnSync(process.execPath, [${JSON.stringify(tool)}, '.'], { encoding: 'utf8' });
+writeFileSync('report.json', result.stdout);
+process.exitCode = result.status;
+`,
+  );
+  put(
+    '.factory/verification.json',
+    `${JSON.stringify({
+      schemaVersion: 1,
+      derivedFrom: [],
+      checks: [
+        rowOf('pass'),
+        rowOf('quiet'),
+        rowOf('over'),
+        rowOf('fails'),
+        rowOf('slow', { timeoutSeconds: 1 }),
+        {
+          ...rowOf('pass'),
+          id: 'test-budgets',
+          argv: ['node', 'tools/budget.mjs'],
+          counts: 'tooling/quality/spawn-counter.mjs',
+          exclusive: true,
+        },
+      ],
+    })}\n`,
+  );
+  inRows('add', '-A');
+  inRows('commit', '-qm', 'rows');
+  const whole = spawnSync(
+    process.execPath,
+    [join(source, 'tools/isswf-verify.mjs'), '--project', rows, '--base', 'HEAD', '--tier', 'job', '--no-stamp'],
+    { encoding: 'utf8', timeout: 120000, env: cleanEnv },
+  );
+  assert.equal(whole.error, undefined);
+  assert.deepEqual(
+    JSON.parse(whole.stdout).results.map(({ checkId, status }) => [checkId, status]),
+    [
+      ['pass', 'passed'],
+      ['quiet', 'passed'],
+      ['over', 'passed'],
+      ['fails', 'failed'],
+      ['slow', 'timeout'],
+      ['test-budgets', 'failed'],
+    ],
+  );
+  assert.deepEqual(
+    ['pass', 'quiet', 'over', 'fails', 'slow'].map((name) => runs(name)),
+    [1, 1, 1, 2, 2],
+    'a passed row is not run again; a failed or timed-out one is',
+  );
+  const report = JSON.parse(readFileSync(join(rows, 'report.json'), 'utf8'));
+  assert.deepEqual(report.fromRows, ['tests/over.mjs', 'tests/pass.mjs', 'tests/quiet.mjs']);
+  assert.equal(report.scripts['tests/pass.mjs'].spawns, 2);
+  assert.deepEqual(
+    report.failures.map((failure) => failure.split(/[:\n]/u)[0]),
+    ['FAILED tests/fails.mjs', 'tests/over.mjs'],
+  );
 } finally {
   rmSync(temp, { recursive: true, force: true });
 }
