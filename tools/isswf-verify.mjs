@@ -13,6 +13,7 @@ const COSTS = ['job', 'initiative', 'ci'];
 // A tier runs the checks of its own cost and every cheaper one; `ci` checks run only in CI.
 const TIER_COSTS = { job: ['job'], initiative: ['job', 'initiative'] };
 const FILE_LIMIT = 1024 * 1024;
+const TREE_LIMIT = 256 * 1024 * 1024;
 const TAIL_BYTES = 4096;
 const OUTPUT_LIMIT = 16 * 1024 * 1024;
 const ID = /^[a-z0-9][a-z0-9-]*$/u;
@@ -24,11 +25,11 @@ const isLauncher = (command) => LAUNCHER.test(command.split(/[\\/]/u).pop());
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const fail = (code, message) => Object.assign(new Error(message ?? code), { code });
-const git = (cwd, args) =>
+const git = (cwd, args, limit = FILE_LIMIT) =>
   spawnSync('git', args, {
     cwd,
     encoding: 'buffer',
-    maxBuffer: FILE_LIMIT,
+    maxBuffer: limit,
     windowsHide: true,
     timeout: 30000,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
@@ -127,16 +128,20 @@ const GLOB = /[*?]|\{[^{}]*,[^{}]*\}/u;
  * Why the `covers` entry would never select its check at `commit`, naming the right form, or undefined. Git's tree says what a path is: a submodule or a
  * link is listed by its exact path, whatever the checkout shows. An entry with a glob character is usable only as the literal name of a path there.
  */
-function coversFault(entry, { project, commit, directories }) {
+function coversFault(entry, { project, commit, kinds }) {
   const path = entry.replace(/\/$/u, '');
   if (!isCanonicalPath(path))
     return `covers ${JSON.stringify(entry)} is not project-relative; write a path from the project root with \`/\`, without \`.\` or \`..\``;
-  if (GLOB.test(path) && git(project, ['cat-file', '-e', `${commit}:${path}`]).status !== 0) {
+  const exists = () => git(project, ['cat-file', '-e', `${commit}:${path}`]).status === 0;
+  if (GLOB.test(path) && !exists()) {
     const directory = path.slice(0, path.search(GLOB)).replace(/[^/]*$/u, '');
     return `covers ${JSON.stringify(entry)} is a glob, which covers no file; write a directory such as \`${directory || 'src/'}\` or one file`;
   }
-  if (!entry.endsWith('/') && directories().has(path))
-    return `covers ${JSON.stringify(entry)} names a directory; write \`${entry}/\``;
+  const kind = kinds().get(path);
+  if (!entry.endsWith('/'))
+    return kind === 'tree' ? `covers ${JSON.stringify(entry)} names a directory; write \`${entry}/\`` : undefined;
+  if (kind === 'commit' || (kind === undefined && exists()))
+    return `covers ${JSON.stringify(entry)} names a file, a link or a submodule; write \`${path}\``;
   return undefined;
 }
 
@@ -145,20 +150,28 @@ const platformFault = (name) =>
     ? undefined
     : `platform ${JSON.stringify(name)} is not a process.platform name; write one of ${PLATFORMS.join(', ')} (Ubuntu is linux, macOS is darwin, Windows is win32)`;
 
-// What `coversFault` reads paths against: `commit`, and its directories, listed once and only when an entry needs them.
+// What `coversFault` reads paths against: `commit`, and the kinds of its directories (`tree`) and submodules (`commit`) by path, listed once and only when an entry needs them.
 function treeAt(project, commit) {
-  let names;
-  const directories = () => {
-    names ??= new Set(
-      git(project, ['ls-tree', '-r', '-d', '-z', commit])
-        .stdout.toString('utf8')
+  let found;
+  const kinds = () => {
+    if (found) return found;
+    const listed = git(project, ['ls-tree', '-r', '-d', '-z', commit], TREE_LIMIT);
+    // A list that failed or was cut would accept an entry that never selects its check.
+    if (listed.status !== 0)
+      throw fail(
+        'tree-unreadable',
+        `the directories of ${commit} cannot be listed: ${listed.error?.code ?? listed.stderr.toString('utf8').trim()}`,
+      );
+    found = new Map(
+      listed.stdout
+        .toString('utf8')
         .split('\0')
-        .filter((line) => line.split(' ')[1] === 'tree')
-        .map((line) => line.slice(line.indexOf('\t') + 1)),
+        .filter(Boolean)
+        .map((line) => [line.slice(line.indexOf('\t') + 1), line.split(' ')[1]]),
     );
-    return names;
+    return found;
   };
-  return { project, commit, directories };
+  return { project, commit, kinds };
 }
 
 const invalidFile = (source, reason) =>

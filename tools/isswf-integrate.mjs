@@ -132,7 +132,9 @@ function closeByHand({ git, root, initiative, job, branch, head, stateDir, base,
   const edit = (field, value) => `node ${tool} set ${target} --field ${arg(field)} --value ${arg(value)}`;
   const { next: cleanup } = cleanupSteps({ git, root, branch, head });
   return [
-    // First: a plan with a completed job that has no evidence does not parse.
+    // The merge may be only on the remote; without it the push below is not a fast-forward.
+    `git -C ${arg(root)} merge --ff-only ${remote}/${base}`,
+    // Before the status: a plan with a completed job that has no evidence does not parse.
     `node ${tool} append-evidence ${target} --value "<how the job was merged and reviewed>"`,
     edit('Status', 'completed'),
     edit('Next step', 'None.'),
