@@ -1175,6 +1175,18 @@
       "scope": ".agents/**",
       "reason": "the setup skill lists counts too",
       "since": "I0127/J017"
+    },
+    {
+      "phrase": "Other platforms pass the environment unchanged.",
+      "scope": "docs/*.md",
+      "reason": "a check with counts changes the environment of the checks before it",
+      "since": "I0127/J017"
+    },
+    {
+      "phrase": "Las demás plataformas reciben el entorno sin cambios.",
+      "scope": "docs/*.md",
+      "reason": "the Spanish guide: a check with counts changes the environment of the checks before it",
+      "since": "I0127/J017"
     }
   ]
 }

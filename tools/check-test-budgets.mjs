@@ -126,8 +126,8 @@ function fromRow(script, rows) {
   } catch {
     return undefined;
   }
-  // An empty log is a script the counter never watched, which is not a count of zero.
-  if (!log.includes('\n')) return undefined;
+  // A log without a line of the counter is a script it never watched, which is not a count of zero.
+  if (!/^(?:start|\.)$/mu.test(log)) return undefined;
   return { ms: row.durationMs, spawns: startsIn(log), timeoutMs: row.timeoutSeconds * 1000, budgeted: true };
 }
 
