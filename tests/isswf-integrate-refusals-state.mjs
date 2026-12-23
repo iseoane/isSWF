@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -6,8 +7,10 @@ import {
   fixture,
   forgeCommit,
   git,
+  integrate,
   PER_JOB_PLAN,
   PLAN_PATH,
+  request,
   SETUP,
   temp,
 } from './support/integrate-fixture.mjs';
@@ -39,6 +42,12 @@ try {
     git(f.project, 'reset', '-q', '--hard', 'origin/main');
     git(f.project, 'checkout', '-q', '-b', 'other');
     await expectRefusal(f, fakeGh(f), 'primary-not-on-base');
+    const off = await integrate(request(f, fakeGh(f).gh));
+    assert.match(
+      off.next,
+      /git config isswf\.baseBranch <branch>/u,
+      'the refusal names the setting of the base branch',
+    );
     git(f.project, 'checkout', '-q', 'main');
     // The push bypasses the shell guard, so the grant is read from origin/main: a setup record without it refuses.
     forgeCommit(f, { '.factory/project-setup.md': '# setup\n' }, 'drop grant');

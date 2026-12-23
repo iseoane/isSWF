@@ -4,6 +4,10 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A job branch with no commits of its own, or a merged job without its records, is no longer closed as merged: `integrate`, `close`, `state` and `isswf-flow` refuse it and say what is missing.
+- `integrate` and `close` refuse a job whose last review failed, and both count the reviews of the job branch and of the base.
+- The CI state counts every run of a head, so a passing run no longer hides a failed one of the same workflow.
+- `isswf-verify` refuses `covers` and `platforms` values that would never select their check (the branch that corrects them verifies itself), writes no stamp or close record when `HEAD` moved during the run, and names `git config isswf.baseBranch` when the base does not resolve.
 - The guards read quotes, comments, here-strings and shifts as the shell does, so a command after one of them is checked.
 - The package refusal covers the usual install and update commands of each package manager it names, such as `composer require`, `cargo add`, `yarn global add` and `gem update`.
 - `git push <remote> <branch> --tags` is checked like a push of that branch.

@@ -655,6 +655,16 @@ try {
     assert.equal(git(f.origin, 'rev-list', '--parents', '-n', '1', BRANCH), `${initiativeTip(f)} ${before} ${f.head}`);
     assert.match(git(f.origin, 'show', `main:${PLAN_PATH}`), /^- Status: completed$/mu);
   }
+  // A light job merged with its evidence published and its close interrupted still resumes.
+  {
+    const f = await lightJob();
+    git(f.forge, 'fetch', '-q', 'origin');
+    git(f.forge, 'checkout', '-q', '-B', 'initiative', `origin/${BRANCH}`);
+    git(f.forge, 'merge', '-q', '--no-ff', '-m', 'merge the light job', `origin/${f.branch}`);
+    git(f.forge, 'push', '-q', 'origin', `HEAD:refs/heads/${BRANCH}`);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.state, 'closed', JSON.stringify(result));
+  }
   // Negative controls for the light path: evidence without a negative control, a missing stamp, and a job the flow computes as full each refuse and change nothing.
   for (const [options, code] of [
     [{ negative: false }, 'light-evidence-missing'],

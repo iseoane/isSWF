@@ -9,6 +9,23 @@ import { parsePush } from './isswf-records-push-guard-core.mjs';
 const MODE_LINE = /^- Integration gate: (off|observe|enforce)\s*$/mu;
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 const STAMP_TIERS = new Set(['job', 'initiative']);
+
+/**
+ * Whether the job head `head` is merged into the ref `into`: `merged`, `unmerged`, or `no-own-commits` for a head on the first-parent chain of
+ * `into`. The integration commands merge with a merge commit, so such a head is in that history only because its branch holds no commit of its
+ * own, or because it was merged by fast-forward. `git(argv, cwd)` answers `{ exitCode, stdout }`; a Git fault throws `merge-state-unreadable`.
+ */
+export async function mergeStateOf(root, head, into, git) {
+  const unreadable = () =>
+    Object.assign(Error(`git cannot say whether ${head} is merged into ${into}`), { code: 'merge-state-unreadable' });
+  const ancestor = await git(['merge-base', '--is-ancestor', head, into], root);
+  if (ancestor.exitCode === 1) return 'unmerged';
+  if (ancestor.exitCode !== 0) throw unreadable();
+  const chain = await git(['rev-list', '--first-parent', into, '--not', `${head}^@`], root);
+  if (chain.exitCode !== 0) throw unreadable();
+  return chain.stdout.split(/\r?\n/u).includes(head) ? 'no-own-commits' : 'merged';
+}
+
 // The store `isswf-verify` writes its stamps to, under the common git directory that every worktree of the repository shares.
 const STAMP_DIRECTORY = 'isswf/verification-stamps';
 const COMMIT_SHA = /^[0-9a-f]{40}$/u;

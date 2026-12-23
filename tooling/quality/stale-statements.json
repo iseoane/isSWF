@@ -946,6 +946,46 @@
       "since": "I0125/J001"
     },
     {
+      "phrase": "Only the latest entry for each workflow and check name counts",
+      "reason": "each run of a workflow counts, so a passing run no longer hides a failed one",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "Solo cuenta la última entrada de cada flujo de trabajo",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "a fetched base that contains `--head` makes the state `merged`",
+      "reason": "a head is merged only off the first-parent chain and with its records",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "una base traída que contiene `--head` pone el estado en `merged`",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "A job already merged or closed goes straight to `integrate`.",
+      "reason": "a branch with no commit of its own goes to integrate too, which refuses it",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "Un trabajo ya fusionado o cerrado pasa directamente a `integrate`.",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "the head is in `<remote>/<base>`'s history, as a merge commit leaves it",
+      "reason": "being in the history is not enough for the merged state",
+      "since": "I0127/J013"
+    },
+    {
+      "phrase": "la cabeza está en el historial de `<remote>/<base>`, como la deja un commit de fusión",
+      "reason": "the Spanish guide says the same",
+      "since": "I0127/J013"
+    },
+    {
       "phrase": "Pushes to other branches, deletes, `--tags`, `--all`",
       "reason": "a push with --tags that names a refspec is judged by its refspecs",
       "since": "I0127/J014"

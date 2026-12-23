@@ -338,6 +338,58 @@ async function toolProblems(project) {
   return problems;
 }
 
+// The refusals that name a way out, in a project with a remote: a job branch with no commit of its own, and verification rows that would never run.
+async function refusalTextProblems(kind) {
+  const project = await build(kind, { name: `${kind.name}-refusals` });
+  const problems = [];
+  const origin = join(root, `${project.name}.git`);
+  initRepository(origin, ['--bare', '-b', 'main']);
+  git(project.dir, 'remote', 'add', 'origin', origin);
+  git(
+    project.dir,
+    'push',
+    '-q',
+    'origin',
+    `${project.base}:refs/heads/main`,
+    `${project.base}:refs/heads/initiative/I0001`,
+  );
+  git(project.dir, 'branch', 'empty', project.base);
+  const expect = (tool, args, code) => {
+    const result = spawnSync(process.execPath, [join(source, 'tools', tool), ...args], {
+      encoding: 'utf8',
+      timeout: 60000,
+    });
+    const text = `${result.stdout}${result.stderr}`;
+    if (!text.includes(code)) problems.push(`${project.name}: ${tool}: no ${code} refusal: ${text}`);
+    problems.push(...foreignText(project, tool, text));
+  };
+  const job = ['--project', project.dir, '--initiative', 'I0001', '--job', 'J001', '--branch', 'empty'];
+  expect('isswf-integrate.mjs', ['integrate', ...job, '--head', project.base, '--evidence', 'x'], 'no-own-commits');
+  for (const [name, row] of [
+    ['covers', { covers: ['src/**'] }],
+    ['platforms', { platforms: ['ubuntu'] }],
+  ]) {
+    const check = {
+      id: name,
+      argv: ['git', '--version'],
+      platforms: ['linux'],
+      cost: 'job',
+      covers: [],
+      timeoutSeconds: 9,
+    };
+    await write(project.dir, {
+      '.isswf/verification.json': JSON.stringify({ schemaVersion: 1, derivedFrom: [], checks: [{ ...check, ...row }] }),
+    });
+    const head = commit(project.dir, name);
+    expect(
+      'isswf-verify.mjs',
+      ['--project', project.dir, '--base', head, '--tier', 'job', '--no-stamp'],
+      'verification-invalid',
+    );
+  }
+  return problems;
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -347,6 +399,7 @@ try {
   for (const project of [python, java])
     problems.push(...missedFlags(project), ...(await refusalProblems(project)), ...(await toolProblems(project)));
   problems.push(...(await silenceProblems(plain)));
+  for (const kind of [PYTHON, JAVA]) problems.push(...(await refusalTextProblems(kind)));
   assert.deepEqual(problems, [], problems.join('\n'));
 
   // Negative controls: each check above fails when the guard it reads is wrong.

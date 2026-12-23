@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { cloneRepository, initRepository } from './support/git-fixture.mjs';
@@ -17,6 +18,7 @@ import {
   verifyProcessWith,
   write,
 } from './support/verify-fixture.mjs';
+import { cliResult } from '../tools/isswf-verify.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -37,7 +39,7 @@ try {
     check('exe-npm', ['C:/x/npm.exe']),
     check('batch', ['tool.cmd']),
     check('missing', ['isswf-no-such-executable-xyz']),
-    check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['plan9'] }),
+    check('elsewhere', node('-e', 'process.exit(0)'), { platforms: ['aix'] }),
   ]);
   const ran = verifyProcess(all.repo, '--base', all.head, '--tier', 'job', '--no-stamp');
   assert.equal(ran.out.ok, true);
@@ -511,7 +513,7 @@ try {
   const skippedRun = makeRepo('exclusive-skipped', [
     check('first', rendezvous(skippedA, skippedB), { timeoutSeconds: 30 }),
     check('other-tier', node('-e', ''), { timeoutSeconds: 30, exclusive: true, cost: 'initiative' }),
-    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['plan9'] }),
+    check('other-platform', node('-e', ''), { timeoutSeconds: 30, exclusive: true, platforms: ['aix'] }),
     check('unselected', node('-e', ''), { timeoutSeconds: 30, exclusive: true, covers: ['docs/not-changed.md'] }),
     check('later', rendezvous(skippedB, skippedA), { timeoutSeconds: 30 }),
   ]);
@@ -662,6 +664,130 @@ try {
   // "$&", "$$", "$`" and "$'" in the root would be expanded by String.replace.
   const dollars = makeRepo("dollar-$&-$$-$`-$'", printRoot);
   assert.equal(await rootOf(dollars.repo), dollars.repo, 'a root path with replacement patterns');
+
+  // A `covers` or `platforms` value that would never select the check is refused, naming the row and the right form.
+  const unusable = [
+    ['glob', { covers: ['src/**'] }, /src\/\*\*.*`src\/`/u],
+    ['directory', { covers: ['src'] }, /`src\/`/u],
+    ['absolute', { covers: ['/src/a.js'] }, /project-relative/u],
+    ['outside', { covers: ['../a.js'] }, /project-relative/u],
+    ['platform', { platforms: ['ubuntu'] }, /ubuntu.*linux/u],
+    ['file-as-directory', { covers: ['src/a.js/'] }, /write `src\/a\.js`/u],
+  ];
+  for (const [name, extra, form] of unusable) {
+    const bad = makeRepo(`unusable-${name}`, [check('row-id', node('-e', ''), extra)], [], { 'src/a.js': 'a\n' });
+    const { out } = await verify(bad.repo, '--base', bad.head, '--tier', 'job', '--no-stamp');
+    assert.equal(out.code, 'verification-invalid', name);
+    assert.match(out.message, /row-id/u, name);
+    assert.match(out.message, form, name);
+  }
+  const usable = makeRepo(
+    'usable',
+    [check('row-id', node('-e', ''), { covers: ['src/', 'src/a.js', 'not-there.md', 'app/[id]/page.js'] })],
+    [],
+    { 'src/a.js': 'a\n', 'app/[id]/page.js': 'p\n' },
+  );
+  assert.equal((await verify(usable.repo, '--base', usable.head, '--tier', 'job', '--no-stamp')).status, 0);
+  // Git, not the checkout, says what a path is: a submodule and a tracked link to a directory are listed by their exact path, and an untracked directory is no path.
+  const typed = makeRepo('git-kinds', [check('row-id', node('-e', ''), { covers: ['vendor/lib', 'later'] })], [], {
+    'src/a.js': 'a\n',
+  });
+  git(typed.repo, 'update-index', '--add', '--cacheinfo', `160000,${typed.head},vendor/lib`);
+  git(typed.repo, 'commit', '-qm', 'submodule');
+  mkdirSync(join(typed.repo, 'vendor/lib'), { recursive: true });
+  mkdirSync(join(typed.repo, 'later'), { recursive: true });
+  writeFileSync(join(typed.repo, 'later/x'), 'x\n');
+  const kinds = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
+  assert.equal(kinds.status, 0, kinds.out.message);
+  assert.equal(kinds.out.results[0].status, 'passed', 'the submodule path selects its check');
+  // The same submodule with a trailing `/` would never select its check.
+  const kindsManifest = join(typed.repo, '.factory/verification.json');
+  writeFileSync(kindsManifest, readFileSync(kindsManifest, 'utf8').replace('"vendor/lib"', '"vendor/lib/"'));
+  const slashed = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
+  assert.match(slashed.out.message ?? '', /write `vendor\/lib`/u, 'a submodule named as a directory');
+  // A tree whose directory list is longer than a small output limit is still read whole.
+  const large = makeRepo('large', [check('row-id', node('-e', ''), { covers: ['src'] })], [], { 'src/a.js': 'a\n' });
+  const sub = git(large.repo, 'rev-parse', 'HEAD:src');
+  const entries = Array.from({ length: 5000 }, (_, i) => `040000 tree ${sub}\ta${String(i).padStart(240, '0')}\n`);
+  const tree = execFileSync('git', ['mktree'], {
+    cwd: large.repo,
+    encoding: 'utf8',
+    input: `${git(large.repo, 'ls-tree', 'HEAD')}\n${entries.join('')}`,
+  }).trim();
+  git(large.repo, 'update-ref', 'HEAD', git(large.repo, 'commit-tree', '-m', 'large', tree));
+  const listed = await verify(large.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp');
+  assert.match(listed.out.message ?? '', /write `src\/`/u, 'a directory in a large tree');
+  // A route file's row stays valid after the file is removed.
+  git(usable.repo, 'rm', '-q', 'app/[id]/page.js');
+  git(usable.repo, 'commit', '-qm', 'remove the route');
+  assert.equal((await verify(usable.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp')).status, 0);
+
+  // The branch that corrects such a value verifies itself and gets its stamp. Until the base has the correction, a row the base cannot select runs.
+  const correcting = makeRepo(
+    'correcting',
+    [
+      check('bad-covers', node('-e', ''), { covers: ['src'] }),
+      check('bad-platform', node('-e', ''), { platforms: ['ubuntu'] }),
+      check('narrowed', node('-e', ''), { covers: ['src/'] }),
+    ],
+    [],
+    { 'src/a.js': 'a\n' },
+  );
+  git(correcting.repo, 'update-ref', 'refs/remotes/origin/main', correcting.head);
+  const manifest = join(correcting.repo, '.factory/verification.json');
+  const corrected = JSON.parse(readFileSync(manifest, 'utf8'));
+  corrected.checks[0].covers = ['src/'];
+  corrected.checks[1].platforms = [process.platform];
+  writeFileSync(manifest, JSON.stringify(corrected));
+  git(correcting.repo, 'commit', '-qam', 'correct the rows');
+  const fixed = await verify(correcting.repo, '--tier', 'job');
+  assert.equal(fixed.status, 0, fixed.out.message);
+  assert.deepEqual(
+    fixed.out.results.map(({ checkId, status }) => [checkId, status]),
+    [
+      ['bad-covers', 'passed'],
+      ['bad-platform', 'passed'],
+      ['narrowed', 'not run'],
+    ],
+  );
+  assert.equal(fixed.out.stamp.written, true);
+  const table = await cliResult(['--project', correcting.repo, '--base', correcting.head, '--table']);
+  assert.equal(table.exitCode, 0, 'the table reads the corrected file too');
+  // Without the correction the refusal says where to make it.
+  git(correcting.repo, 'reset', '-q', '--hard', correcting.head);
+  assert.match((await verify(correcting.repo, '--tier', 'job')).out.message, /correct it on this branch/u);
+  const own = await verify(
+    resolve(process.argv[2] || '.'),
+    '--base',
+    'HEAD',
+    '--tier',
+    'job',
+    '--only',
+    'no-such-check',
+  );
+  assert.equal(own.out.code, 'check-not-found', `this repository's verification file is accepted: ${own.out.message}`);
+
+  // A run that ends on another commit than it started on vouches for neither: no stamp, and both commits named.
+  const commit = ['git', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=none', 'commit', '-q', '--allow-empty'];
+  const moving = makeRepo('moving', [check('moves', [...commit, '-m', 'moved'])]);
+  git(moving.repo, 'update-ref', 'refs/remotes/origin/main', moving.head);
+  const moved = await verify(moving.repo, '--tier', 'job');
+  assert.equal(moved.out.code, 'stamp-withheld', JSON.stringify(moved.out.stamp));
+  assert.equal(moved.status, 3);
+  assert.equal(moved.out.stamp.written, false);
+  for (const sha of [moving.head, git(moving.repo, 'rev-parse', 'HEAD')])
+    assert.match(moved.out.stamp.reason, new RegExp(sha, 'u'));
+
+  // A base that does not resolve, or gives no stamp, names the setting that changes the base branch.
+  const setting = /git config isswf\.baseBranch <branch>/u;
+  const lost = makeRepo('no-base', [check('row-id', node('-e', ''))]);
+  git(lost.repo, 'branch', '-qm', 'trunk');
+  const unresolved = await verify(lost.repo, '--tier', 'job');
+  assert.equal(unresolved.out.code, 'base-not-found');
+  assert.match(unresolved.out.message, setting);
+  const uncovered = await verify(lost.repo, '--base', lost.head, '--tier', 'job');
+  assert.equal(uncovered.out.code, 'base-gives-no-stamp');
+  assert.match(uncovered.out.message, setting);
 
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {

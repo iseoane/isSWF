@@ -8,7 +8,7 @@
   "tests/check-coverage-mode.mjs": 1,
   "tests/check-quality-tools.mjs": 0,
   "tests/isswf-worktree.mjs": 204,
-  "tests/isswf-foreign-projects.mjs": 749,
+  "tests/isswf-foreign-projects.mjs": 863,
   "tests/check-test-budgets.mjs": 70,
   "tests/checkout-line-endings.mjs": 22,
   "tests/audit-dependencies.mjs": 102,
@@ -68,7 +68,7 @@
   "tests/isswf-integrate-recovery.mjs": 252,
   "tests/isswf-integrate-refusals-ci.mjs": 283,
   "tests/isswf-integrate-refusals-state.mjs": 277,
-  "tests/isswf-integrate-refusals.mjs": 596,
+  "tests/isswf-integrate-refusals.mjs": 2230,
   "tests/isswf-integrate.mjs": 2055,
   "tests/isswf-integration-gate-config.mjs": 1161,
   "tests/isswf-integration-gate-pi.mjs": 571,
@@ -98,11 +98,11 @@
   "tests/isswf-undispatched.mjs": 0,
   "tests/isswf-verification-guard.mjs": 260,
   "tests/isswf-verify-records.mjs": {
-    "win32": 360,
-    "linux": 362
+    "win32": 434,
+    "linux": 436
   },
-  "tests/isswf-verify-stale.mjs": 225,
-  "tests/isswf-verify.mjs": 672,
+  "tests/isswf-verify-stale.mjs": 266,
+  "tests/isswf-verify.mjs": 831,
   "tests/package-metadata.mjs": 98,
   "tests/path-containment-portability.mjs": 0,
   "tests/path-within.mjs": 0,
