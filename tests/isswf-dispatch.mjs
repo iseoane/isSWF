@@ -1844,11 +1844,15 @@ try {
     // On Windows the launch passes the acpx agent positionally and acpx's own configuration carries the `opencode acp` argv (checked here on a stand-in with the Windows flag).
     {
       const name = 'opencode-windows';
-      const result = await opencodeLaunch(name, { platform: 'win32' });
+      const homeEnv = { HOME: root, USERPROFILE: root };
+      const result = await opencodeLaunch(name, { platform: 'win32', env: { ...envFor(name, 'ok'), ...homeEnv } });
       assert.equal(result.status, 'finished', `${result.code ?? ''} ${result.message ?? result.reason ?? ''}`);
       assert.equal(result.argv.includes('--agent'), false, 'acpx 0.26.0 refuses a raw --agent string on Windows');
       assert.equal(result.argv[result.argv.indexOf('opencode') + 1], 'exec');
       assert.deepEqual(result.argv.slice(-3), ['exec', '--config-option', 'effort=high']);
+      // The child gets a temporary home there; the Run line still names the directory from the user's own.
+      const prompt = await savedPrompt(name);
+      assert.equal(/- Run: .*/u.exec(prompt)?.[0], `- Run: dispatch id=${result.dispatchId} dir=~/${name}.records`);
       const recorded = await opencodeRecord(name);
       assert.deepEqual(recorded.argv, ['acp']);
       assert.equal(recorded.script, opencodeStandinPath);
