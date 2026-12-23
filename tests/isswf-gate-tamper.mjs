@@ -205,11 +205,25 @@ for (const [path, line] of [
   ['pkg/a_test.go', '\tExpect(a).To(Equal(1))'],
   ['pkg/a_test.go', '\ts.Equal(1, a)'],
   ['pkg/a_test.go', '\ts.Require().NoError(err)'],
+  ['pkg/a_test.go', '\ts.ErrorIs(err, ErrX)'],
+  ['pkg/a_test.go', '\ts.JSONEq(want, got)'],
+  ['src/ATest.kt', '    a.shouldBeNull()'],
+  ['src/ATest.kt', '    a shouldNotBe 1'],
   ['tests/run.sh', '  assertEquals 1 "$a"; assertTrue(x)'],
 ]) {
   assert.deepEqual(flagsOf(change(path, { removed: [line] })), [`test-assertions-removed ${path}`], `${path}: ${line}`);
   assert.deepEqual(flagsOf(change(path, { removed: [line], added: [line] })), [], `${path} keeps: ${line}`);
 }
+
+// An assertion that changes to another of its family is kept, and a JUnit method named like a Kotest one is not an assertion.
+for (const [path, removed, added] of [
+  ['pkg/a_test.go', '\ts.Error(err)', '\ts.ErrorIs(err, ErrX)'],
+  ['pkg/a_test.go', '\ts.Equal(1, a)', '\ts.EqualValues(1, a)'],
+  ['src/ATest.java', '        .andExpect(status().isOk());', '        .andExpectAll(status().isOk());'],
+  ['src/ATest.kt', '    a shouldBe null', '    a.shouldBeNull()'],
+  ['src/ATest.java', '  void shouldBeEmpty() {', '  void startsEmpty() {'],
+])
+  assert.deepEqual(flagsOf(change(path, { removed: [removed], added: [added] })), [], `${path}: ${removed} -> ${added}`);
 
 // The patterns of one language do not flag another, and ordinary words are not skips or assertions.
 for (const [path, line] of [
