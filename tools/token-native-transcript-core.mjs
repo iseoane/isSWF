@@ -19,12 +19,7 @@ export const safe = (value) => (typeof value === 'string' && SAFE.test(value) ? 
 export const single = (values) => (values.size === 1 ? [...values][0] : values.size === 0 ? 'unknown' : 'mixed');
 export const integer = (value) => Number.isSafeInteger(value) && value >= 0;
 
-class FormatError extends Error {
-  constructor(check, versions = new Set()) {
-    super(check);
-    this.versions = versions;
-  }
-}
+class FormatError extends Error {}
 const fail = (check) => {
   throw new FormatError(check);
 };
@@ -41,60 +36,31 @@ export function piUsage(value) {
 }
 
 /**
- * Parses one Claude transcript into per-request usage. Throws FormatError carrying a fixed check name only.
- * `onEntry` sees every parsed object entry, so callers can collect more without a second parse.
- * With `lenient`, an invalid line is skipped instead, the first failing check is returned as `invalid`,
- * and the entry limit ends the parse early.
+ * Parses one Claude transcript into per-request usage, a line at a time and without its `\n`: `line(text, last)`, with `last`
+ * true for an unterminated final line, returns true once no later line is to be given. An invalid line is skipped and the first
+ * failing check, a fixed name, is `result().invalid`; the entry limit ends the parse. `onEntry` sees every parsed object entry,
+ * so callers can collect more without a second parse.
  */
-export function parseTranscript(content, budget = { entries: 0 }, onEntry = () => {}, lenient = false) {
-  const versions = new Set();
-  try {
-    return parseLines(content, budget, versions, onEntry, lenient);
-  } catch (error) {
-    if (error instanceof FormatError) throw new FormatError(error.message, versions);
-    throw error;
-  }
-}
-
-function parseLines(content, budget, versions, onEntry, lenient) {
-  const lines = content.split('\n');
-  const trailing = lines.pop();
-  const parser = transcriptParser(budget, onEntry, lenient, versions);
-  let stopped = false;
-  for (const line of lines) if ((stopped = parser.line(line, false))) break;
-  if (!stopped && trailing !== undefined) parser.line(trailing, true);
-  return parser.result();
-}
-
-/**
- * `parseTranscript` for a caller that has one line at a time, without its `\n`: `line(text, last)`, with `last` true for an
- * unterminated final line, returns true once no later line is to be given; `result()` is what `parseTranscript` returns.
- */
-export function transcriptParser(budget = { entries: 0 }, onEntry = () => {}, lenient = false, versions = new Set()) {
+export function transcriptParser(onEntry) {
   const requests = new Map(),
-    models = new Set(),
-    efforts = new Set();
-  let trailingIncomplete = false,
-    invalid = null;
+    models = new Set();
+  let entries = 0;
+  let invalid = null;
   const handle = (line, last) => {
     if (line.length === 0) return;
     // A UTF-16 code unit encodes to at most 3 UTF-8 bytes, so shorter lines cannot exceed the limit.
     if (line.length * 3 > MAX_LINE && (encoder ??= new TextEncoder()).encode(line).length > MAX_LINE)
       fail('line-size-limit');
-    if (++budget.entries > (budget.maxEntries ?? LIMITS.entries)) fail('entry-limit');
+    if (++entries > LIMITS.entries) fail('entry-limit');
     let entry;
     try {
       entry = JSON.parse(line);
     } catch {
-      if (last) {
-        trailingIncomplete = true;
-        return;
-      }
+      if (last) return;
       fail('malformed-line');
     }
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) fail('entry-not-object');
     onEntry(entry);
-    if (typeof entry.version === 'string') versions.add(entry.version);
     if (entry.type !== 'assistant') return;
     const message = entry.message;
     if (!message || typeof message !== 'object' || Array.isArray(message)) fail('missing-message');
@@ -112,20 +78,18 @@ export function transcriptParser(budget = { entries: 0 }, onEntry = () => {}, le
     if (previous && USAGE_KEYS.some(([key]) => previous[key] !== counters[key])) fail('conflicting-duplicate-request');
     requests.set(entry.requestId, counters);
     models.add(safe(message.model) ?? 'unknown');
-    efforts.add(safe(entry.effort) ?? 'unknown');
-  };
-  const step = (line, last) => {
-    if (!lenient) return handle(line, last);
-    try {
-      handle(line, last);
-    } catch (error) {
-      if (!(error instanceof FormatError)) throw error;
-      invalid ??= error.message;
-      if (error.message === 'entry-limit') return true;
-    }
   };
   return {
-    line: step,
-    result: () => ({ requests, models, efforts, versions, trailingIncomplete, invalid }),
+    line(line, last) {
+      try {
+        handle(line, last);
+      } catch (error) {
+        if (!(error instanceof FormatError)) throw error;
+        invalid ??= error.message;
+        return error.message === 'entry-limit';
+      }
+      return false;
+    },
+    result: () => ({ requests, models, invalid }),
   };
 }

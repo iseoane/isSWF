@@ -33,7 +33,10 @@ export const nodeFs = {
     };
   },
   read: (path) => readFile(path, 'utf8'),
-  readChunks: (path) => createReadStream(path, 'utf8'),
+  // Opens the file only when iterated, so its errors reach the reader however late it starts.
+  async *readChunks(path) {
+    yield* createReadStream(path, 'utf8');
+  },
 };
 
 // Node path: adds project-state.mjs's regular-directory (non-symlink) guard, which the core cannot

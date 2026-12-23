@@ -48,7 +48,7 @@ export function callCollector() {
   return { calls, add };
 }
 
-/** `callCollector` over a whole transcript; CRLF is accepted. */
+/** @public `callCollector` over a whole transcript, CRLF accepted; tests/isswf-memory-use.mjs loads it from an explicit root. */
 export function callsFromTranscript(text) {
   const { calls, add } = callCollector();
   const lines = lineSplitter(add);

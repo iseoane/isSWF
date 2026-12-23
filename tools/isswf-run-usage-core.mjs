@@ -430,38 +430,34 @@ async function claudeUsage(fs, path, kind, project) {
   const extra = new Map();
   let finished = false;
   let seen = false;
-  const parser = transcriptParser(
-    { entries: 0 },
-    (entry) => {
-      seen = true;
-      finished = finishedAfter(finished, entry, kind);
-      collected.time(entry.timestamp);
-      if (entry.type === 'user') {
-        const content = entry.message?.content;
-        if (typeof content === 'string') collected.assign(content);
-        for (const block of Array.isArray(content) ? content : []) {
-          if (block?.type === 'text') collected.assign(block.text);
-          if (block?.type === 'tool_result') collected.result(block.tool_use_id, block.content);
-        }
-        return;
+  const parser = transcriptParser((entry) => {
+    seen = true;
+    finished = finishedAfter(finished, entry, kind);
+    collected.time(entry.timestamp);
+    if (entry.type === 'user') {
+      const content = entry.message?.content;
+      if (typeof content === 'string') collected.assign(content);
+      for (const block of Array.isArray(content) ? content : []) {
+        if (block?.type === 'text') collected.assign(block.text);
+        if (block?.type === 'tool_result') collected.result(block.tool_use_id, block.content);
       }
-      if (entry.type !== 'assistant') return;
-      const iterations = entry.message?.usage?.iterations;
-      if (Array.isArray(iterations))
-        extra.set(
-          entry.requestId,
-          iterations.filter((i) => i?.type !== 'message'),
-        );
-      for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
-        if (block?.type !== 'tool_use') continue;
-        if (block.name === 'Skill') collected.invoke(block.input?.skill);
-        if (block.name === 'Read') collected.read(block.input?.file_path, block.id);
-        if (block.name === 'Bash' || block.name === 'PowerShell') collected.command(block.input?.command);
-        if (block.name === 'Edit' || block.name === 'Write') collected.edit(block.input?.file_path);
-      }
-    },
-    true,
-  );
+      return;
+    }
+    if (entry.type !== 'assistant') return;
+    const iterations = entry.message?.usage?.iterations;
+    if (Array.isArray(iterations))
+      extra.set(
+        entry.requestId,
+        iterations.filter((i) => i?.type !== 'message'),
+      );
+    for (const block of Array.isArray(entry.message?.content) ? entry.message.content : []) {
+      if (block?.type !== 'tool_use') continue;
+      if (block.name === 'Skill') collected.invoke(block.input?.skill);
+      if (block.name === 'Read') collected.read(block.input?.file_path, block.id);
+      if (block.name === 'Bash' || block.name === 'PowerShell') collected.command(block.input?.command);
+      if (block.name === 'Edit' || block.name === 'Write') collected.edit(block.input?.file_path);
+    }
+  });
   let stopped = false;
   const read = await readTranscript(fs, path, (line, last, summed) => {
     seen = false;
@@ -606,7 +602,7 @@ async function readFile(fs, path) {
 }
 
 // Gives `onLine(line, last, summed)` every line of a transcript, without holding the file when the adapter has the optional
-// `readChunks(path)`: its decoded text, in order, as an iterable of strings. `summed` is false past the size limit, where only
+// `readChunks(path)`: its decoded text, in order, as an iterable of strings or a promise of one. `summed` is false past the size limit, where only
 // the complete lines within the first LIMITS.file UTF-16 code units, counted after CRLF becomes LF, are summed.
 async function readTranscript(fs, path, onLine) {
   const { size } = await fs.stat(path);
@@ -616,7 +612,8 @@ async function readTranscript(fs, path, onLine) {
     units += line.length + 1;
     onLine(line, last, !oversized || (!last && units <= LIMITS.file));
   });
-  for await (const chunk of fs.readChunks ? fs.readChunks(path) : [await fs.read(path)]) lines.push(chunk);
+  const chunks = fs.readChunks ? await fs.readChunks(path) : [await fs.read(path)];
+  for await (const chunk of chunks) lines.push(chunk);
   lines.end();
   return { size, invalid: oversized ? 'file-size-limit' : undefined };
 }
