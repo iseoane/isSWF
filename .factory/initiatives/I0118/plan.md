@@ -26,7 +26,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (low) at candidate 9f79aa2f; job tier passed in 153 s with stamp at 125f3ecf; handoff coverage ok
+- V001 pass (low) at candidate da9bf2af; job tier passed in 153 s with stamp at 9c1a833a; handoff coverage ok
 - merge risk: low (V001)
 
 ## J002
@@ -45,6 +45,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (low) at candidate e65446b2; job tier passed in 160 s with stamp at 68236b8c; handoff coverage ok
+- V001 pass (low) at candidate a6b63c4f; job tier passed in 160 s with stamp at 89b6e89d; handoff coverage ok
 - merge risk: low (V001)
-- Initiative tier at 7ad89734 passed (90 checks, 295 s); PR #94 merged at c00dc3a4 on green CI (Linux and Windows); close verification at c00dc3a4 passed (90 checks, 303 s).
+- Initiative tier at e3f68b8f passed (90 checks, 295 s); PR #94 merged at 9e3ce23f on green CI (Linux and Windows); close verification at 9e3ce23f passed (90 checks, 303 s).

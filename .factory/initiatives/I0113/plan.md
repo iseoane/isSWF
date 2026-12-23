@@ -31,7 +31,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Merged into initiative/I0113, V001 pass, job-tier stamp on 5e147205
+- Merged into initiative/I0113, V001 pass, job-tier stamp on 8b8c2485
 - merge risk: high (V001)
 
 ## J002
@@ -50,7 +50,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Merged into initiative/I0113, V001 pass, job-tier stamp on c912236a
+- Merged into initiative/I0113, V001 pass, job-tier stamp on 090467d2
 - merge risk: medium (V001)
 
 ## J003
@@ -69,7 +69,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Merged into initiative/I0113, V001 pass, job-tier stamp on 69c8fe7a
+- Merged into initiative/I0113, V001 pass, job-tier stamp on f5eba40d
 - merge risk: medium (V001)
 
 ## J004
@@ -88,6 +88,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- A001 at 513b8446, merged into `initiative/I0113` (77f2d03f) after V001 passed; `isswf-integrate` then refused with `initiative-close-required`, as it does for the last job. Pull request #82 was merged at 28c12141 (main f5506295) through `isswf-integrate initiative`.
-- CI run 50501858678 at 28c12141 passed (Windows: `Package and host discovery` 7 min 32 s, `acpx dispatch launcher` 4 min 6 s, `review handoff and preparation` 3 min 48 s).
-- Initiative-tier verify: stamp written at 28c12141 (5 min 3 s). Close verification recorded at f5506295 (4 min 33 s).
+- A001 at dc2c5fc3, merged into `initiative/I0113` (40b0744e) after V001 passed; `isswf-integrate` then refused with `initiative-close-required`, as it does for the last job. Pull request #82 was merged at 6a9547b8 (main 6d1f5536) through `isswf-integrate initiative`.
+- CI run 50501858678 at 6a9547b8 passed (Windows: `Package and host discovery` 7 min 32 s, `acpx dispatch launcher` 4 min 6 s, `review handoff and preparation` 3 min 48 s).
+- Initiative-tier verify: stamp written at 6a9547b8 (5 min 3 s). Close verification recorded at 6d1f5536 (4 min 33 s).

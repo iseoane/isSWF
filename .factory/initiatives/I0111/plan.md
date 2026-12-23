@@ -27,4 +27,4 @@ Integration: initiative-branch
 ### Evidence
 
 - [report.md](jobs/J001/report.md): 0 misses in 11 `low` jobs, 2 in 20 `medium`, 1 in 4 `high`; it recommends staying in observe. Read-only over existing records, so no review, pull request or CI run applies; no billed call.
-- Close verification at b2eaa578: the first run failed `check-quality`, because `tests/isswf-review-prepare.mjs` took 81 % of its timeout (limit 80 %). The second run, with no other command of the coordinator running, passed 91 of 91 at 77 %. No code changed between them.
+- Close verification at a0c782a5: the first run failed `check-quality`, because `tests/isswf-review-prepare.mjs` took 81 % of its timeout (limit 80 %). The second run, with no other command of the coordinator running, passed 91 of 91 at 77 %. No code changed between them.

@@ -1,6 +1,6 @@
 # `/doctor prompt-audit` of 2026-12-22
 
-Input of J001 and J003. The operator ran the audit on this checkout at `7003ea9e`, with `claude-opus-5-6` as the target model. It read the files and Git history and ran no project code, so no effect of a change was measured. This record keeps only the findings about this repository; findings about personal configuration were handled outside it. The coordinator skill was read except for its last part, and the other isSWF skills were only searched for retired delegation routes.
+Input of J001 and J003. The operator ran the audit on this checkout at `937006e2`, with `claude-opus-5-6` as the target model. It read the files and Git history and ran no project code, so no effect of a change was measured. This record keeps only the findings about this repository; findings about personal configuration were handled outside it. The coordinator skill was read except for its last part, and the other isSWF skills were only searched for retired delegation routes.
 
 | ID | Location | Finding | Confidence | Job |
 | --- | --- | --- | --- | --- |

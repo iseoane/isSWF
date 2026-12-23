@@ -28,7 +28,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
-- V001 pass at be2dd6c6; job tier stamped; all 315 assertions kept in two scripts of 15 s each
+- V001 pass at 90b1478a; job tier stamped; all 315 assertions kept in two scripts of 15 s each
 - merge risk: high (V001)
 
 ## J002
@@ -48,7 +48,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
-- V001 pass at 1cbcdf23; job tier stamped at 5fea91cf; F1 corrected in J003
+- V001 pass at 5b14da0d; job tier stamped at c7f47607; F1 corrected in J003
 - merge risk: medium (V001)
 
 ## J003
@@ -68,7 +68,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
-- V001 pass at 26ac79b9; job tier stamped at 822be47d; PR #98 merged as 7003ea9e with green CI on Linux and Windows; close verification 92 passed at 7003ea9e
+- V001 pass at 84e413d5; job tier stamped at cae8500b; PR #98 merged as 937006e2 with green CI on Linux and Windows; close verification 92 passed at 937006e2
 - merge risk: medium (V001)
 
 ## Proposals

@@ -64,7 +64,7 @@ Integration: initiative-branch
 
 - Review V001, V002 and V003 pass, job tier passed, merged into initiative/I0125
 - merge risk: high (V003)
-- Pull request #100 merged as 8db588cd with green CI on Linux and Windows at f1f288a3. The first CI run, at 81215906, failed on Windows only because of a test ([ci-misses.md](ci-misses.md)); A003 corrected it and the second run passed on Windows.
+- Pull request #100 merged as 413d5b0c with green CI on Linux and Windows at 9a5affe6. The first CI run, at 72143755, failed on Windows only because of a test ([ci-misses.md](ci-misses.md)); A003 corrected it and the second run passed on Windows.
 - Limit: the refusal was observed live with Claude and Pi on Linux; Codex, OpenCode and Windows are shown by tests only.
 - Known limit (F10 of V002): the integration gate does not recognize `gh pr new`, or a repository flag between `pr` and `create`, in a coordinator session.
 

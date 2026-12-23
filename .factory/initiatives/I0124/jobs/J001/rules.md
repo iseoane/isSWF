@@ -1,6 +1,6 @@
 # I0124 J001 rule decisions
 
-Candidate `9dfbbb3030f8607551914e5c169f85f42efa8b25`, compared with base `abd3073e51f86aa1179895babdc014ce7d805b37`. The meaning of every rule not listed here is kept. The coordinator completed this file after V001 (findings F2 and F3).
+Candidate `1cc7639c14b11a0cccd2fd6978d24d46994fbe53`, compared with base `ff6bc2189dd85021e7935c65ff87fc4897e87382`. The meaning of every rule not listed here is kept. The coordinator completed this file after V001 (findings F2 and F3).
 
 ## Removed, merged, moved or reworded
 

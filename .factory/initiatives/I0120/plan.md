@@ -19,8 +19,8 @@ Integration: initiative-branch
 - 2026-12-21: A diagnostic Pi extension (not committed) logged one session: an `opencode` (Zen) turn answered HTTP 402 with no quota header, and an `openai-codex` gpt-6.2-sol turn streamed over WebSocket with no `after_provider_response` event at all; its quota arrived as a `codex.rate_limits` stream event, which `autoWake` does not read, so the request stays pending and the session turns ambiguous. The operator then said: "no tengo suscripcion de go, tengo codex que uso en Pi y opencode zen (gratuidoto) en opencode". OpenCode Zen has no 5-hour window, so under the earlier decision it stays "unavailable" and J005 reads no OpenCode quota. J005 instead reads the Codex quota from the `codex.rate_limits` stream event, with field names taken from a logged real event, and keeps the recovery after unreadable providers and failed requests.
 - 2026-12-21: The operator answered "haz el 120 y reprobamos todo cuando ya este todo hecho": jobs J002-J005 integrate after a passing review without a per-job interactive check; the operator checks the whole panel in Pi once every job is integrated, before the pull request merges.
 - 2026-12-21: J005 brief r2, a coordinator correction within the J005 objective: A001 drops the quota and the wake when a Codex turn hits the 5-hour limit (the turn ends with an `error` or `response.failed` event, which loses provenance). r2 keeps the `codex.rate_limits` sample of such a turn. Correction cycle 1 of 2, attempt A002 on the A001 branch.
-- 2026-12-21: J005 integrated into `initiative/I0120` at 6d01dc5b and PR #95 opened. In the operator's Pi check the side panel showed the AutoWakeUp time after a Codex turn, and the operator asked for a wider panel, then: "es mucho mas facil de leer el de claude.. ¿no podemos hacer algo para que el de pi se ve mas al estilo del de claude?" and "y no puedo clicar ni moverme entre iniciativas/agentes/archivos en pi!", pointing to the Gentle Shell sidebar of the installed `gentle-pi` package, which uses pi-tui 1.10.0's public `MouseRegion` and `ScrollView`. The coordinator proposed J006 (Claude-pane structure, 35 % width up to 90 columns, mouse clicks and wheel) and the operator answered "ok". PR #95 waits for J006; the operator checks once at the end.
-- 2026-12-21: J006 integrated at a3ac7ad7 (V001 pass, medium); the initiative tier passed at that tip in 296 s after a rerun (the first run failed only the `tests/isswf-review-prepare.mjs` time budget, 94 % of 60 s, at load average 6). Operator Pi check: "en agentes algo de separacion [screenshot] po lo demas ok!". The coordinator fixes the Agents spacing inline as correction A002 under brief r2, with a delta review.
+- 2026-12-21: J005 integrated into `initiative/I0120` at 072aa26e and PR #95 opened. In the operator's Pi check the side panel showed the AutoWakeUp time after a Codex turn, and the operator asked for a wider panel, then: "es mucho mas facil de leer el de claude.. ¿no podemos hacer algo para que el de pi se ve mas al estilo del de claude?" and "y no puedo clicar ni moverme entre iniciativas/agentes/archivos en pi!", pointing to the Gentle Shell sidebar of the installed `gentle-pi` package, which uses pi-tui 1.10.0's public `MouseRegion` and `ScrollView`. The coordinator proposed J006 (Claude-pane structure, 35 % width up to 90 columns, mouse clicks and wheel) and the operator answered "ok". PR #95 waits for J006; the operator checks once at the end.
+- 2026-12-21: J006 integrated at 2cefe549 (V001 pass, medium); the initiative tier passed at that tip in 296 s after a rerun (the first run failed only the `tests/isswf-review-prepare.mjs` time budget, 94 % of 60 s, at load average 6). Operator Pi check: "en agentes algo de separacion [screenshot] po lo demas ok!". The coordinator fixes the Agents spacing inline as correction A002 under brief r2, with a delta review.
 - Operator 2026-12-21: retrospective accepted. Answer: "Ok y ok". Record `.factory/retrospectives/2026-12-21-i0120.md`, analyzed by an `isswf-researcher`.
 
 ## J001
@@ -39,7 +39,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (medium) at candidate c1b3bc20; job tier passed in 126 s with stamp at c04b37af; handoff coverage ok; operator screenshot 2026-12-21 shows the side panel under the managed launcher (criterion 5)
+- V001 pass (medium) at candidate 74bb3b12; job tier passed in 126 s with stamp at 5ada22a3; handoff coverage ok; operator screenshot 2026-12-21 shows the side panel under the managed launcher (criterion 5)
 - merge risk: medium (V001)
 
 ## J002
@@ -58,7 +58,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (low) at candidate 72addf3d; job tier passed in 100 s with stamp at 9b752027; handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
+- V001 pass (low) at candidate 46f5ad03; job tier passed in 100 s with stamp at af66f933; handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
 - merge risk: low (V001)
 
 ## J003
@@ -77,7 +77,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (low) at da56840c, S1/S2 fixed by A002; V002 delta pass (low) at d404a0ed, S3/I1 not-material; job tier passed in 127 s with stamp at cc376465; handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
+- V001 pass (low) at 262ccaba, S1/S2 fixed by A002; V002 delta pass (low) at 4ec8670a, S3/I1 not-material; job tier passed in 127 s with stamp at 6bc8ede2; handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
 - merge risk: low (V002)
 
 ## J004
@@ -96,7 +96,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (medium) at 46263070, S1/S2 not-material; job tier passed in 148 s with stamp at b2c346e2 (53 passed, claude-plugin-test included); handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
+- V001 pass (medium) at b51162a5, S1/S2 not-material; job tier passed in 148 s with stamp at 861609d0 (53 passed, claude-plugin-test included); handoff coverage ok; operator check deferred to the end of I0120 (Decisions 2026-12-21)
 - merge risk: medium (V001)
 
 ## J005
@@ -115,7 +115,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 fail at a35234a9 on a coordinator preparation error (S1 fixed by records-only A003; S2, S3 not-material); V002 pass (medium) at fb2e555b; job tier passed in 149 s with stamp at 01369946; handoff coverage ok; merged at 6d01dc5b; operator Pi check 2026-12-21 shows the AutoWakeUp time after a Codex turn
+- V001 fail at 9dbda010 on a coordinator preparation error (S1 fixed by records-only A003; S2, S3 not-material); V002 pass (medium) at 8c02d7a1; job tier passed in 149 s with stamp at 11256ea6; handoff coverage ok; merged at 072aa26e; operator Pi check 2026-12-21 shows the AutoWakeUp time after a Codex turn
 - merge risk: medium (V002)
 
 ## J006
@@ -134,7 +134,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- A001 RED 76193238, GREEN 73ff9c52, docs c2574462; V001 pass (medium) at 26428720 with S1 not-material and S2, S3 known-limit for the operator Pi check; job tier passed in 153 s with stamp at 5bbb8334; handoff coverage ok
-- A002 (coordinator, Agents spacing after the operator check) RED 85e9608b, GREEN ec5de706; V002 delta pass (medium) at 9ce0f77a with no findings; job tier passed in 173 s with stamp at 169888e3; handoff coverage ok
+- A001 RED c7dddd53, GREEN 9b22d753, docs ec6e21ae; V001 pass (medium) at ff56c728 with S1 not-material and S2, S3 known-limit for the operator Pi check; job tier passed in 153 s with stamp at 5c49e191; handoff coverage ok
+- A002 (coordinator, Agents spacing after the operator check) RED 7f1010eb, GREEN 37f9aad5; V002 delta pass (medium) at bcc974b8 with no findings; job tier passed in 173 s with stamp at bb5e9318; handoff coverage ok
 - merge risk: medium (V002)
-- Operator recheck in Pi accepted on 2026-12-21 ("120 probado y ok!"). Initiative tier at feed432f passed (90 checks, 308 s); PR #95 merged at 58191e8f on green CI (Linux and Windows); close verification at 58191e8f passed (90 checks, 288 s).
+- Operator recheck in Pi accepted on 2026-12-21 ("120 probado y ok!"). Initiative tier at 47b144e0 passed (90 checks, 308 s); PR #95 merged at e36fbf54 on green CI (Linux and Windows); close verification at e36fbf54 passed (90 checks, 288 s).

@@ -369,7 +369,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V003 pass at 371a12d4; V005 pass (main merge) and V006 pass (Windows host-test stub fix); merged into initiative/I0104; identity-only rewrite of the branch under an operator override in V006; PR #73 merged at e1d92465 on green CI (run 50235388544, Windows "Package and host discovery" passed); close verification at the base head in close-verification.json.
+- V003 pass at 371a12d4; V005 pass (main merge) and V006 pass (Windows host-test stub fix); merged into initiative/I0104; identity-only rewrite of the branch under an operator override in V006; PR #73 merged at 612fcabd on green CI (run 50235388544, Windows "Package and host discovery" passed); close verification at the base head in close-verification.json.
 
 ## J018
 

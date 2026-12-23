@@ -30,7 +30,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
-- Merged into initiative/I0122, reviews V001 and V002 passed, job-tier stamp on e35478b7
+- Merged into initiative/I0122, reviews V001 and V002 passed, job-tier stamp on d3144155
 - merge risk: low (V002)
 
 ## J002
@@ -50,7 +50,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
-- V002 pass (low) at 34d22b87 after V001 fail corrected in A002; job tier passed in 275 s with stamp at b3219e24
+- V002 pass (low) at 7bf37043 after V001 fail corrected in A002; job tier passed in 275 s with stamp at f56b7a8d
 - merge risk: low (V002)
 
 ## J003
@@ -69,8 +69,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass at f7fd7b91, V002 delta pass at ab04a60c, V003 delta pass at a9b26357cd1e917cb5ef183ef5a2a0bdec572544; job tier exit 0 at ede439fe (stamp); one live rebuild on Linux at f7fd7b91
-- Merged with the initiative as pull request #97 at 2e7c53a4f84c8601ea9949536c63d968733671e1; CI run 50937733961 green on ubuntu-latest and windows-latest; initiative tier 90 passed at that head
+- V001 pass at 0c92aada, V002 delta pass at ce85b778, V003 delta pass at 0ea42593f806bb31c5c3c2f3cc07c562d851db1c; job tier exit 0 at 6f798b0a (stamp); one live rebuild on Linux at 0c92aada
+- Merged with the initiative as pull request #97 at a54be5894949bab3b8240007cc8ec2d354074e88; CI run 50937733961 green on ubuntu-latest and windows-latest; initiative tier 90 passed at that head
 - merge risk: medium (V003)
 
 ## Proposals

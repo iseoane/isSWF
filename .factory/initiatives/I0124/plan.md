@@ -36,8 +36,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 passed with three suggestions, corrected in 9dfbbb30 and recorded in [A002](jobs/J001/A002.md); V002 passed the correction. Job tier stamped at 9dfbbb30 in 25 s. The rule decisions, the seven rules a guard could check and the sizes are in [rules.md](jobs/J001/rules.md).
-- Pull request 99, head 4ba2bb616c3a979b4d1d94bdfb4287352c15dffc, green CI in run 51017305914, merged as d1283c42a1b6ad369f686f37b4e5f8be9e8bac67. Initiative tier on that head: 92 checks passed in 313 s.
+- V001 passed with three suggestions, corrected in 1cc7639c and recorded in [A002](jobs/J001/A002.md); V002 passed the correction. Job tier stamped at 1cc7639c in 25 s. The rule decisions, the seven rules a guard could check and the sizes are in [rules.md](jobs/J001/rules.md).
+- Pull request 99, head 58cb95876d1ce6dc43ca0d5ff0f121bb32f5399c, green CI in run 51017305914, merged as 682471e76eb1a9690bf459435aaebc8445ce5b61. Initiative tier on that head: 92 checks passed in 313 s.
 - The J001 worker took 6.4 min and repeated only the whitespace check.
 - merge risk: high (V002)
 
@@ -61,7 +61,7 @@ Integration: initiative-branch
 ### Evidence
 
 - Pending.
-- V001 passed with two suggestions, corrected in f319d26b; V002 passed the correction. Job tier stamped at 45e57541. The J002 worker took 2.4 min and repeated only the whitespace check; I0123 J003 took 9.8 min and repeated every check but one.
+- V001 passed with two suggestions, corrected in d82fc4c2; V002 passed the correction. Job tier stamped at 4ee0619c. The J002 worker took 2.4 min and repeated only the whitespace check; I0123 J003 took 9.8 min and repeated every check but one.
 - merge risk: high (V002)
 
 ## J003
@@ -85,7 +85,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 passed with no findings. RED 151a55f3 and GREEN c5a32f8b replayed in the review handoff. Job tier stamped at 750eadc0 in 25 s; no check ran twice on the same commit.
+- V001 passed with no findings. RED 12726f1c and GREEN a9c6256a replayed in the review handoff. Job tier stamped at ab67045f in 25 s; no check ran twice on the same commit.
 - merge risk: high (V001)
 
 ## Proposals

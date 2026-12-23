@@ -26,4 +26,4 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass at 14aabede; job tier exit 0 in 124 s; initiative tier exit 0 in 276 s; PR #74 CI green at 41e3c3d7, merged 48aee515; close verification exit 0 in 231 s (first run hit the review-prepare handoff-exists flake)
+- V002 pass at 61907780; job tier exit 0 in 124 s; initiative tier exit 0 in 276 s; PR #74 CI green at 6c154b8b, merged 2b246414; close verification exit 0 in 231 s (first run hit the review-prepare handoff-exists flake)

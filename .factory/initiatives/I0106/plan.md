@@ -25,7 +25,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass at 1e403438; job tier exit 0 in 26 s
+- V001 pass at 110d7d81; job tier exit 0 in 26 s
 
 ## J002
 
@@ -43,7 +43,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V003 pass at f3b6e860 (V001 F1-F3 fixed in A002; V002 inconclusive only on an unobserved test, coordinator ran it and replayed RED/GREEN); job tier exit 0 in 177 s; initiative tier exit 0 in 319 s at b0a249f1; PR #75 CI green, merged 4082b9df; close verification exit 0 in 213 s
+- V003 pass at e010056c (V001 F1-F3 fixed in A002; V002 inconclusive only on an unobserved test, coordinator ran it and replayed RED/GREEN); job tier exit 0 in 177 s; initiative tier exit 0 in 319 s at fa498b5d; PR #75 CI green, merged 43419a92; close verification exit 0 in 213 s
 
 ## J003
 
@@ -57,8 +57,8 @@ Integration: initiative-branch
 
 ### Acceptance
 
-- `tools/isswf-record-check.mjs` refuses a review record of a job that already has a review when its base is not the job's latest reviewed candidate and no `--since` narrows it, not only after an inconclusive review; the J017 V004 case (a1504d75^) is refused and the V005 case accepted. Tests without model calls.
+- `tools/isswf-record-check.mjs` refuses a review record of a job that already has a review when its base is not the job's latest reviewed candidate and no `--since` narrows it, not only after an inconclusive review; the J017 V004 case (a2641caf^) is refused and the V005 case accepted. Tests without model calls.
 
 ### Evidence
 
-- V001 pass at cb1d05f0; job tier found a stale parity expectation, fixed by the coordinator (A002); V002 pass at 9f45605f; job tier exit 0 in 97 s at 406d39c4
+- V001 pass at b3e56f45; job tier found a stale parity expectation, fixed by the coordinator (A002); V002 pass at 62d6e5e6; job tier exit 0 in 97 s at ea3d2e34

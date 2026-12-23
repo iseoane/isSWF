@@ -1,6 +1,6 @@
 # I0111 J001: merge risk levels against the recorded misses
 
-Measured 2026-12-22 on `main` at `b2eaa578833a8915da0653fc5bc3d16740a3ebbd`.
+Measured 2026-12-22 on `main` at `a0c782a511d2829e2c6fd18f0e2c8683631d0c7e`.
 
 ## Recommendation
 
@@ -27,7 +27,7 @@ I0114 J001 and I0116 J002 have no review, so the gate reads `none` for them. The
 | --- | --- | --- | --- | --- |
 | I0121 J004 | high | ci-only | OpenCode test cases started a POSIX stand-in on windows-latest (CI run 50905216606) | yes |
 | I0114 J003 | medium | later-fix | formatting (`oxfmt`) fixed after the review | yes |
-| I0114 J002 | medium | later-fix | the Pi panel did not mount under the managed launcher; the operator found it, and `5efd48fa` in I0120 J001 fixed it | no |
+| I0114 J002 | medium | later-fix | the Pi panel did not mount under the managed launcher; the operator found it, and `1abcf43f` in I0120 J001 fixed it | no |
 
 A `low` level let none of them through. In `enforce`, all three jobs would have waited for a decision. That decision alone would not have revealed the defects: the first needed a Windows run and the third a run under the managed launcher.
 
@@ -42,5 +42,5 @@ A `low` level let none of them through. In `enforce`, all three jobs would have 
 
 - Levels: `lastReview` of `tools/isswf-merge-risk-core.mjs` over the review records of each completed job.
 - Misses: the ledger, `isswf-misses detect`, the CI runs of the nine pull requests (82, 89, 91 to 97) and the reverts on `main` since 2026-12-18. One CI run failed and two were cancelled; there were no reverts.
-- `detect` proposes any later commit that changes a reviewed file. The coordinator judged each proposal by the blame of the replaced lines and rejected those that changed older code, were part of the same job or were planned work of a later job, such as `c8d1c0e3` (I0122 J002) for I0122 J001.
+- `detect` proposes any later commit that changes a reviewed file. The coordinator judged each proposal by the blame of the replaced lines and rejected those that changed older code, were part of the same job or were planned work of a later job, such as `57952076` (I0122 J002) for I0122 J001.
 - No model call, eval-builder or other billed call was made. No earlier record was edited, so the ledger still lacks the I0114 J002 miss.

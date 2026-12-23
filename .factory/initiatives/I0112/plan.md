@@ -26,6 +26,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- A001 at b99248ab, merged into `initiative/I0112` after V001 passed and the operator approved the gate-tamper flags. Pull request #81 was merged at 737cd717 (main 1b3b8c64) through `isswf-integrate initiative`.
-- CI run 50487139807 at 737cd717 passed. Windows wall-clock time per job: `Package and host discovery` 6 min 51 s, `acpx dispatch launcher` 4 min 46 s, `review handoff and preparation` 3 min 44 s. Before the split, the single Windows job took 13 min 52 s to 14 min 12 s (runs 50480882579 and 50482359717).
-- Initiative-tier verify: stamp written at 737cd717 (4 min 31 s). Close verification recorded at 1b3b8c64 (4 min 40 s).
+- A001 at 6fb4980a, merged into `initiative/I0112` after V001 passed and the operator approved the gate-tamper flags. Pull request #81 was merged at 97eb7191 (main 312153c9) through `isswf-integrate initiative`.
+- CI run 50487139807 at 97eb7191 passed. Windows wall-clock time per job: `Package and host discovery` 6 min 51 s, `acpx dispatch launcher` 4 min 46 s, `review handoff and preparation` 3 min 44 s. Before the split, the single Windows job took 13 min 52 s to 14 min 12 s (runs 50480882579 and 50482359717).
+- Initiative-tier verify: stamp written at 97eb7191 (4 min 31 s). Close verification recorded at 312153c9 (4 min 40 s).

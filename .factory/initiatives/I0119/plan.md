@@ -28,7 +28,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- A001 RED 3ddc66d1 GREEN 89e73359 (hand replay: RED assertion failure 31 s, GREEN pass 60 s; handoff replay hit the host-tests ENOENT that J003 fixes). V001 pass (Claude opus), F1 known-limit (live check at J002 V001), F2 not-material. Job tier at 5f6efb75 passed (105 s).
+- A001 RED bb656f22 GREEN ee2f30e9 (hand replay: RED assertion failure 31 s, GREEN pass 60 s; handoff replay hit the host-tests ENOENT that J003 fixes). V001 pass (Claude opus), F1 known-limit (live check at J002 V001), F2 not-material. Job tier at 7d470a8f passed (105 s).
 - merge risk: medium (V001)
 
 ## J002
@@ -47,7 +47,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- A001 RED 8d7376c6 GREEN d14ac660 (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus, dispatched from a factory root on initiative/I0119 holding J001; the reviewer called the bound evidence tools directly, no ToolSearch, confirming J001 F1 live), F1 not-material. Job tier at 404d730b passed (143 s).
+- A001 RED f429ce3a GREEN e2e233ab (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus, dispatched from a factory root on initiative/I0119 holding J001; the reviewer called the bound evidence tools directly, no ToolSearch, confirming J001 F1 live), F1 not-material. Job tier at c85611ee passed (143 s).
 - merge risk: low (V001)
 
 ## J003
@@ -66,5 +66,5 @@ Integration: initiative-branch
 
 ### Evidence
 
-- A001 RED 8596badf GREEN 1ae97c41 (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus), F1 not-material (disclosed `verification.json` covers addition); `tests/review-checks.mjs` spawn budget 77 -> 93 (Linux observed). Job tier at bbe99954 passed (232 s). Initiative tier at c5da2917 passed (90 checks, 392 s); PR #93 merged at 5f3c9307 on green CI (Linux and Windows); close verification at 5f3c9307 passed (90 checks, 295 s).
+- A001 RED acee4085 GREEN 12874ad7 (handoff replay: RED assertion-failure, GREEN passed). V001 pass (Claude opus), F1 not-material (disclosed `verification.json` covers addition); `tests/review-checks.mjs` spawn budget 77 -> 93 (Linux observed). Job tier at f77338b4 passed (232 s). Initiative tier at 09cc88f8 passed (90 checks, 392 s); PR #93 merged at 23a7f615 on green CI (Linux and Windows); close verification at 23a7f615 passed (90 checks, 295 s).
 - merge risk: medium (V001)

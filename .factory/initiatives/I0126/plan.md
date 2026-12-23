@@ -27,7 +27,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Review V001 passed Standards and Spec at e6a85faa with no blocking finding; the job tier at 86cdd714 exited 0 and later commits change records only.
+- Review V001 passed Standards and Spec at 0fcab8b5 with no blocking finding; the job tier at 8d0c2a73 exited 0 and later commits change records only.
 - merge risk: medium (V001)
 
 ## J002
@@ -46,7 +46,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Review V001 passed cdc15509 with no blocking finding and named gate-tamper:check-tool; the job tier passed there and wrote its stamp
+- Review V001 passed 0a98e48e with no blocking finding and named gate-tamper:check-tool; the job tier passed there and wrote its stamp
 - merge risk: low (V001)
 
 ## J003
@@ -65,10 +65,10 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Review V001 passed with one suggestion (F1), corrected in 556db360; V002 passed 69e5c634 with no findings and named the three gate-tamper flags. The job tier passed there and wrote its stamp.
+- Review V001 passed with one suggestion (F1), corrected in 7214717e; V002 passed d78975bc with no findings and named the three gate-tamper flags. The job tier passed there and wrote its stamp.
 - merge risk: high (V002), because of the workflow path; the operator approved it (Decisions 2026-12-22)
-- Manual Quality run 51185910228 passed every job on Linux and Windows at b1e21026, before the merge.
-- Pull request #103 merged as 7505c50d with green CI (run 51187353328) at b1e21026.
+- Manual Quality run 51185910228 passed every job on Linux and Windows at 8b160d87, before the merge.
+- Pull request #103 merged as 31898836 with green CI (run 51187353328) at 8b160d87.
 
 ## Proposals
 

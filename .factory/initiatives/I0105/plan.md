@@ -29,7 +29,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass at 7ecad8af; job tier exit 0
+- V002 pass at 3e28cfe8; job tier exit 0
 
 ## J002
 
@@ -66,4 +66,4 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass at e1dea119 and V003 pass at 2b46c45a (delta: coordinator fixes for the Pi resource list and the Windows prune test; packaging change approved by the operator); merged into initiative/I0105; PR #71 merged at 2b46c45a on green CI (run 50152655367); close verification at the base head in close-verification.json.
+- V002 pass at e9b9f181 and V003 pass at 2d5f35f6 (delta: coordinator fixes for the Pi resource list and the Windows prune test; packaging change approved by the operator); merged into initiative/I0105; PR #71 merged at 2d5f35f6 on green CI (run 50152655367); close verification at the base head in close-verification.json.

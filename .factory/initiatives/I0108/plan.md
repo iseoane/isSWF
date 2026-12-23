@@ -20,7 +20,7 @@ Integration: initiative-branch
 - 2026-12-18: future-actions review: the policy-driven merge gate is covered by J013-J016 and the reviewer regression set by J017 and J020, so both leave `docs/en/future-actions.md`; the gate tamper guard becomes J027; formatting becomes initiative I0110 (operator: "el formatting metelo en una nueva iniciativa", "ok a tu sugerencia del resto"). Formal verification, numeric quality gates and the optional refactor stay as future actions.
 - 2026-12-18: The records push guard refused the records push because of `docs/en/future-actions.md`. Operator: "ese future-actions.md deberia constar como doc y aplicarle lo mismo que a initiatives". Direct change outside the jobs: the guard accepts the proposals page and its Spanish mirror as regular files; these records reach main through one pull request.
 - 2026-12-18: Operator: "arrancamos ya I0108, de la que mas nos reporte/acelere/mejore a la que menos". Order by leverage: (1) J003 impact map and quality inventory, the root of missed existing code; (2) J011 review handoff with consumers and tests; (3) J027 gate tamper guard; (4) J025, J023 and J018, small guards that stop lost work; (5) J020, J021, J022 miss and usage measurement; (6) J002, J007, J004, J010, J012 methodology guards; (7) J008, J009, J005, J006 dispatch and memory guards; (8) J013-J017 merge risk chain; (9) J024, J019, J026 (operator verifies J026 on Windows). Jobs with no shared files may run in parallel.
-- 2026-12-18: Operator: "si podemos paralelizar no te lo pienses, sin tumbar la maquina pero dale con todo". First batch in parallel: J003, J011, J020, J025, J027 (no shared files). `initiative/I0108` starts from the head of PR #77 (d7c9af77) so the job worktrees hold their briefs; it syncs with `main` once #77 merges.
+- 2026-12-18: Operator: "si podemos paralelizar no te lo pienses, sin tumbar la maquina pero dale con todo". First batch in parallel: J003, J011, J020, J025, J027 (no shared files). `initiative/I0108` starts from the head of PR #77 (bc79b7bc) so the job worktrees hold their briefs; it syncs with `main` once #77 merges.
 - 2026-12-18: Operator: "ok pues adelanta j009". J009 starts now as a sixth worker; it shares `tools/isswf-dispatch-core.mjs` with J011, so both keep their edits local.
 - 2026-12-18: Operator: "Ok" to adding J029 (unfilled V record blocks every plan commit) and J030 (gate ignores reviews on the pushed branch until merge), both found while running this initiative.
 - 2026-12-18: Triage of issue #78 (review dispatch refused under `core.hooksPath`). Operator: "ok" to J031 with the narrow fix (drop only `core.hookspath` from the refused keys) and to posting the triage on the issue.
@@ -32,7 +32,7 @@ Integration: initiative-branch
 - 2026-12-18: Operator: "lo que pasa que es el mismo modelo y esfuerzo que el revisor" and "ok prueba asi": J018 runs Opus low with an Opus medium reviewer (per-call override), J023 Opus medium with the usual Opus low reviewer. Both start now, beside J029 on the same guard; each keeps its condition in its own function.
 - 2026-12-18: Operator: "ok apunta el j035": J035 makes the Override line reach the launch (found starting the Opus trial; J018 and J023 run through `--selection` files instead). Operator then: "Abría que darle opción no?": J035 also gives `isswf-review-prepare` the choice, because the J018 review record would otherwise state the selection's Opus low while Opus medium ran.
 - 2026-12-18: Operator: "quizaz podriamos crear un estdo pendiente de PR, y marcarlos en el panel tambien en otro color... asi no parece que esten abiertos y trabajando en ello". J036: a derived ready-to-integrate state, read from the records like `in-review`, with its own pane color. Operator then: "en el panel los que esten en ready deberian aparecer colapsados ok?": ready jobs are collapsed in the pane.
-- 2026-12-18: J023 V001 and J032 V001 failed only on `git diff --check` (trailing space after the "Required red/green commit pairs" label in A001; the same in J009, J018, J020); workers report the check clean without the base range. Coordinator removed the spaces inline (i0108-j023 72198fc2, i0108-j032 540e4664). Operator "Ok" to J037: a mechanical check instead of prose.
+- 2026-12-18: J023 V001 and J032 V001 failed only on `git diff --check` (trailing space after the "Required red/green commit pairs" label in A001; the same in J009, J018, J020); workers report the check clean without the base range. Coordinator removed the spaces inline (i0108-j023 381f0001, i0108-j032 3db68c71). Operator "Ok" to J037: a mechanical check instead of prose.
 - 2026-12-18: Worker model comparison (J018 Opus low $2.51, 3 blocking incl. a false record line; J023 Opus medium $4.11, 0 content blocking; Sonnet medium 9 jobs $0.18-1.57, 2 first-round passes). Operator "ok": Sonnet medium stays the default worker; Opus medium for size M or design-heavy jobs. J018 V001 F2 option (a): the retrospective cutoff becomes a per-project setting. Coordinator correction records J023/J032 A002 and J009/J027 A003 (mechanical fixes; J027 gate-tamper pairs replayed by the coordinator) and delta reviews J009/J020/J027 V003, J023/J032 V002; J018 A002 with Sonnet medium.
 - 2026-12-18: J018 V001 F7: operator "no lo recuerdo" whether a retrospective was proposed at the I0106/I0107 close; the `Coordinator 2026-12-18: retrospective skipped at close (no answer).` lines stay. J030: operator "si lanzalo": a worker finishes A001 (job-tier verify and commit), no code change.
 - 2026-12-18: Operator "Ok a los jobs pendientes" (J033-J037). J035 and J037 start now (Sonnet medium). J034 waits for J037 (same templates and record check); J036 waits for J018 to integrate (same plan-core, status and pane code); J033 needs the operator interview on the allowlist location first.
@@ -45,7 +45,7 @@ Integration: initiative-branch
 - 2026-12-18: Asked whether J013-J016 start in their turn with the operator approving each before integration, operator: "Si la memoria no da ve más despacio": they start in their turn and integrate only after the operator approves; parallel work is limited by free memory (a worktree preparation was killed at exit 137 with three workers running), so no new worker starts while three are running.
 - 2026-12-18: Six reviewed jobs (J018, J032, J029, J003, J020, J027) could not integrate (`not-stamped`): their workers reported a passing job tier, but the run withheld the stamp (a dirty or untracked working tree, reported only on stderr) and the run still exited 0. Operator: "lo de que las verificaciones queden sin sello no lo podemos solventar para que deje de pasar? E intenta integrar lo que llevemos completado": J040 added; a verification-only worker run per job stamps the six, one at a time. Operator "Ok" to the rebase plan for J009, J011, J025 and J039 (conflicts with the integrated jobs), with one more review round for J009.
 - 2026-12-18: J033 V001 passed and J033 is integrated. Its F1 (a legacy `.github/allowed-identities.json` that does not parse now disables the identity check instead of refusing): asked whether to add a correction job or document the behavior, operator: "Ok": J041 added and started on the initiative branch tip.
-- 2026-12-18: J009 V004 and J011 V003 were inconclusive only because the review worktree lacked acpx, so `tests/isswf-dispatch.mjs` never ran there; the coordinator then observed it passing at both candidates (3c5d7a7d, f3f42d26). Asked whether to accept on that or run one more review round, operator: "Ronda de revision": one more round each (J009 round 5, J011 round 4) with the host-test dependencies linked into the review worktree so the handoff replays the check. The operator also authorized and the coordinator merged PR #77 (2b3fbd20).
+- 2026-12-18: J009 V004 and J011 V003 were inconclusive only because the review worktree lacked acpx, so `tests/isswf-dispatch.mjs` never ran there; the coordinator then observed it passing at both candidates (27bfa93b, fa119067). Asked whether to accept on that or run one more review round, operator: "Ronda de revision": one more round each (J009 round 5, J011 round 4) with the host-test dependencies linked into the review worktree so the handoff replays the check. The operator also authorized and the coordinator merged PR #77 (9edd7bfc).
 - 2026-12-18: J011 widens the reviewer read policy and content allowlist (`tools/git-evidence-bindings.mjs`, REVIEW.md "Grant and authority code"). Asked to approve its integration after V004 passed, operator: "Ok": approved.
 - 2026-12-18: Asked whether J040 goes first once the finished jobs are integrated, and whether to add a job so review preparation has the host-test dependencies, operator: "Ok y ok, y luego haría 1 a 1 cada Job para que no se pisen y podamos pushearlos sin conflictos": no new job starts until the finished ones are integrated; then J040 first, J042 added; from then on one job at a time, each based on the initiative tip and integrated before the next starts.
 - 2026-12-18: J040 changes `.agents/roles/worker.md` (REVIEW.md: role profiles need a person). Asked to approve its integration once review passes, operator: "Ok": approved.
@@ -54,14 +54,14 @@ Integration: initiative-branch
 - 2026-12-19: Listed the review findings resolved without a code change (cosmetic comments and docs, low-likelihood edge cases, weak tests), operator: "Arregla todos!": J045 and J046 are added to fix them, including J016 S1 in the merge-risk gate and the `loadAllowlist` JSDoc in the identity check; J042 F4 and J011 S1 cannot be fixed (output text cannot tell a typo from a missing install; a RED cannot be produced after the fact), and J010 F4, J016 I1 and J036 I2 stay accepted limits.
 - 2026-12-19: Asked whether J046 also adds `tests/isswf-handoff.mjs`, `tests/isswf-review-prepare.mjs` and `tests/isswf-worktree.mjs` to the Windows CI job, since they run only on Linux today, operator: "Ok": J046 adds them.
 - 2026-12-19: Operator proposed and confirmed ("Correcto") the closing route: after J045 and J046, the code part of J026 (cleanup and slow-start stub test, which runs in the Windows CI job), then a draft pull request `initiative/I0108` to `main` with its CI green on Linux and Windows; only the operator's native Windows check of a real acpx startup timeout stays pending; J017 stays postponed; merge needs that check and the operator's authorization.
-- 2026-12-19: J026's acceptance is already met by I0104 J017 (a5a46b9c RED, 78c8b19e fix: the Windows stop repeats until a fresh process list holds none of the run; `tests/isswf-dispatch.mjs`, a Windows CI step, checks with real acpx and a stand-in that a timeout during startup leaves `cleanup: confirmed` and no process). Asked what to do with J026, operator chose "Cerrar con evidencia": J026 closes as already met once the draft pull request's Windows CI passes; the native Windows check becomes optional.
+- 2026-12-19: J026's acceptance is already met by I0104 J017 (504568e1 RED, 88cf7445 fix: the Windows stop repeats until a fresh process list holds none of the run; `tests/isswf-dispatch.mjs`, a Windows CI step, checks with real acpx and a stand-in that a timeout during startup leaves `cleanup: confirmed` and no process). Asked what to do with J026, operator chose "Cerrar con evidencia": J026 closes as already met once the draft pull request's Windows CI passes; the native Windows check becomes optional.
 - 2026-12-19: Operator, after trying the initiatives pane: "El j036 ok": J036 (derived `ready` state, its color and fold) accepted.
 - 2026-12-19: The full check before the pull request failed in `unrunTests`: `tests/initiative-retrospective.mjs` (J018) and `tests/isswf-record-templates.mjs` (J013) were registered by no check. Asked how to cover the registration commit, operator chose "Revisión rápida": it rides J046 as round 2 (brief r2, worker A002 with the job-tier stamp, reviewer V002), then the pull request opens.
 - 2026-12-19: Draft pull request #80 failed on windows-latest in `tests/isswf-handoff.mjs` (a `findConsumers` call resolves `codegraph` from the runner's PATH); within the closing route ("Correcto": CI green on Linux and Windows) it rides J046 as round 3 (brief r3, worker A003, reviewer V003), the last round its brief allows.
 - 2026-12-19: The second CI run of #80 failed on windows-latest in `tests/isswf-review-prepare.mjs` (`git worktree remove --force` leaves the dependency worktree's directory, so the next `worktree add` fails). J046 had used its three rounds; asked, operator chose "Ronda 4 de J046": one more round (brief r4, worker A004, reviewer V004).
 - 2026-12-19: The third CI run of #80 passed every test that ran on windows-latest, but the `Package and host discovery` job reached its 15-minute timeout. Asked, operator chose "Ronda 5: subir a 30 min": J046 round 5 (brief r5, worker A005, reviewer V005) raises that job's timeout to 30 minutes.
 - 2026-12-19: Operator: "si la ci sale en verde integra todo! Y el J017 quizás debería pasar a otra iniciativa para poder cerrar esta con la integración". J017 moves to the new initiative I0111 as its J001 and leaves this plan. Pull request #80 merges once its CI is green at the head, without waiting for the optional native Windows check of J026.
-- 2026-12-19: Pull request #80 merged at 7e6ae985 (main c2311cac) through `isswf-integrate initiative` on green CI at the exact head (run 50482359717; windows-latest 13 min 52 s). Close verification recorded locally at c2311cac in `close-verification.json` (88 checks passed, 4 min 40 s).
+- 2026-12-19: Pull request #80 merged at fe8fa259 (main a73367af) through `isswf-integrate initiative` on green CI at the exact head (run 50482359717; windows-latest 13 min 52 s). Close verification recorded locally at a73367af in `close-verification.json` (88 checks passed, 4 min 40 s).
 - Operator 2026-12-19: retrospective accepted. Record: `.factory/retrospectives/2026-12-19-i0108.md`.
 
 ## J001
@@ -98,7 +98,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- J002 V001 pass at cf5fc9c0; job tier stamp at e84475e8 (records-only commits after it)
+- J002 V001 pass at 3b78b1ae; job tier stamp at b98921de (records-only commits after it)
 
 ## J003
 
@@ -116,7 +116,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V004 pass (delta round 4 for V003 F1); job-tier stamp 2abaf88a, later commits records only
+- V004 pass (delta round 4 for V003 F1); job-tier stamp b5238658, later commits records only
 
 ## J004
 
@@ -134,7 +134,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- J004 V001 pass at 5035eec2, no findings; job tier stamp at 3445edf1 (records-only commit after it)
+- J004 V001 pass at 9ffb677f, no findings; job tier stamp at e25b6c4e (records-only commit after it)
 
 ## J005
 
@@ -152,7 +152,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (S1 fixed in A002); V002 delta pass (I1 wrong); worker job-tier verify stamp at 1cd826e2; 2 TDD pairs replayed
+- V001 pass (S1 fixed in A002); V002 delta pass (I1 wrong); worker job-tier verify stamp at 5fdd53d8; 2 TDD pairs replayed
 
 ## J006
 
@@ -170,7 +170,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (S1, I1 not-material); worker job-tier verify stamp at 48672f26; 1 TDD pair replayed
+- V001 pass (S1, I1 not-material); worker job-tier verify stamp at 624ee955; 1 TDD pair replayed
 
 ## J007
 
@@ -188,7 +188,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- J007 V001 pass at 823482b5, no findings; job tier stamp at cbb0ab0c (records-only commits after it)
+- J007 V001 pass at a99c6700, no findings; job tier stamp at 32211872 (records-only commits after it)
 
 ## J008
 
@@ -206,7 +206,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (I1, I2 not-material); worker job-tier verify stamp at d29e910f; review checks all exit 0; 3 TDD pairs replayed
+- V001 pass (I1, I2 not-material); worker job-tier verify stamp at bc68b35c; review checks all exit 0; 3 TDD pairs replayed
 
 ## J009
 
@@ -242,7 +242,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- J010 V002 pass at cbd83232 (V001 F1-F3 fixed, F4 known-limit); job tier stamp at 50d520df (records-only commit after it)
+- J010 V002 pass at b813bb65 (V001 F1-F3 fixed, F4 known-limit); job tier stamp at 6f355648 (records-only commit after it)
 
 ## J011
 
@@ -278,7 +278,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass on a0d9373e (delta from 59119a23); V001 F1 fixed; job-tier stamp at b1dc0e11, records-only commit after it
+- V002 pass on 872546ad (delta from d01093e6); V001 F1 fixed; job-tier stamp at d5154363, records-only commit after it
 
 ## J013
 
@@ -296,7 +296,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (I1, I2 not-material); worker job-tier verify stamp at a5f383a7; TDD pair replayed by the coordinator (RED exit 1 assertion, GREEN exit 0); operator approval recorded in plan Decisions 2026-12-18
+- V001 pass (I1, I2 not-material); worker job-tier verify stamp at ba2ccb25; TDD pair replayed by the coordinator (RED exit 1 assertion, GREEN exit 0); operator approval recorded in plan Decisions 2026-12-18
 
 ## J014
 
@@ -386,7 +386,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass on 9e566222 (delta from b8d6579f), V001 B1/S1/S2/S3 fixed by A002, job-tier stamp on head
+- V002 pass on 48492ed7 (delta from e1e224b5), V001 B1/S1/S2/S3 fixed by A002, job-tier stamp on head
 
 ## J020
 
@@ -422,7 +422,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 full review pass on 20b6bf23 from a865630f; I1, I2 not-material; job-tier stamp at c9a4a46c, records-only commit after it
+- V002 full review pass on 47e8db17 from 89837428; I1, I2 not-material; job-tier stamp at 16f45ba6, records-only commit after it
 
 ## J022
 
@@ -440,7 +440,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass on c7394c9b (delta from dc08abd1); V001 S1 fixed, I1 not-material; job-tier stamp at 1c81d2bb, records-only commit after it
+- V002 pass on f2ba1731 (delta from 9759ecb9); V001 S1 fixed, I1 not-material; job-tier stamp at 60a6a447, records-only commit after it
 
 ## J023
 
@@ -512,7 +512,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- Already met by I0104 J017 (a5a46b9c RED, 78c8b19e fix). Draft pull request #80 CI run 50479269327 at aef7f8d3939857ce80d38c29d44412a40635a695 passed on windows-latest, including the step "Verify the acpx dispatch launcher with a stand-in ACP agent" (`node tests/isswf-dispatch.mjs .`), which checks that a timeout during acpx startup leaves `cleanup: confirmed` and no process. The native Windows check stays optional (operator 2026-12-19).
+- Already met by I0104 J017 (504568e1 RED, 88cf7445 fix). Draft pull request #80 CI run 50479269327 at d539d3fc7b36b553347a8551601439b165a785cc passed on windows-latest, including the step "Verify the acpx dispatch launcher with a stand-in ACP agent" (`node tests/isswf-dispatch.mjs .`), which checks that a timeout during acpx startup leaves `cleanup: confirmed` and no process. The native Windows check stays optional (operator 2026-12-19).
 
 ## J027
 
@@ -548,7 +548,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- 2026-12-18: reviews V001 (pass, S1-S3 and P1 fixed), V002 (pass) and V003 (pass) cover 9b83ca1e..f249e274; job-tier stamp passed; delivered through the pull request from `chore/workflow-review-records`.
+- 2026-12-18: reviews V001 (pass, S1-S3 and P1 fixed), V002 (pass) and V003 (pass) cover 956f43ec..e5e593d9; job-tier stamp passed; delivered through the pull request from `chore/workflow-review-records`.
 
 ## J029
 
@@ -692,7 +692,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass on 28ae3a31 (delta from 289ec958), V001 B1/S1 fixed by A002, job-tier stamp on head; pane work, operator tries the pane
+- V002 pass on 3a0ae98a (delta from 72b95f06), V001 B1/S1 fixed by A002, job-tier stamp on head; pane work, operator tries the pane
 
 ## J037
 
@@ -728,7 +728,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (Standards pass, Spec pass); job-tier stamp 1fa9bed6; S1 known-limit, I1 not-material
+- V001 pass (Standards pass, Spec pass); job-tier stamp 75803648; S1 known-limit, I1 not-material
 
 ## J039
 
@@ -764,7 +764,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4-F5 not-material); job-tier stamp bf15949f, later commits records only; worker.md change approved by the operator (a619039b)
+- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4-F5 not-material); job-tier stamp 759c2246, later commits records only; worker.md change approved by the operator (ddf4e790)
 
 ## J041
 
@@ -782,7 +782,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass (security-focused; F1 F2 not-material); job-tier stamp 80600f72, later commits records only; integration approved by the operator (c803f8be)
+- V001 pass (security-focused; F1 F2 not-material); job-tier stamp eda35bae, later commits records only; integration approved by the operator (6c5d007c)
 
 ## J042
 
@@ -800,7 +800,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4 not-material); job-tier stamp ca9c2e81, later commits records only
+- V002 pass (delta round 2 after V001 fail; F1-F3 fixed, F4 not-material); job-tier stamp ff17a669, later commits records only
 
 ## J043
 
@@ -818,7 +818,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass on 48a65be5 (delta from 63f574b5), V001 B1/S1/S2/I1 fixed by A002, job-tier stamp at f2fe3f59, later commits records only
+- V002 pass on e3238653 (delta from 3e138ace), V001 B1/S1/S2/I1 fixed by A002, job-tier stamp at 5632365f, later commits records only
 
 ## J044
 
@@ -836,7 +836,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V002 pass (delta 34bb81be..3ce68119), merge risk low; A002 job-tier verify exit 0
+- V002 pass (delta 6189d4d2..1728a4c0), merge risk low; A002 job-tier verify exit 0
 
 ## J045
 
@@ -854,7 +854,7 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass, merge risk low; A001 job-tier verify exit 0 at 8e80b4e0, later commit records only
+- V001 pass, merge risk low; A001 job-tier verify exit 0 at 4589ada9, later commit records only
 
 ## J046
 
@@ -872,8 +872,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- V001 pass, merge risk medium (gate-line recognition, workflow); A001 job-tier verify exit 0 at 5fa7d2d9, later commit records only; merge-risk gate change approved by the operator 2026-12-19
-- V002 pass, merge risk low; A002 job-tier verify exit 0 at 8c17200e, later commit record only
-- V003 pass, merge risk low; A003 job-tier verify exit 0 at 02fad88b, later commit record only
-- V004 pass, merge risk low; A004 job-tier verify exit 0 at e6da7dbc, later commits records only
-- V005 pass, merge risk low; A005 job-tier verify exit 0 at 707fe159, later commit record only
+- V001 pass, merge risk medium (gate-line recognition, workflow); A001 job-tier verify exit 0 at 1d07e53a, later commit records only; merge-risk gate change approved by the operator 2026-12-19
+- V002 pass, merge risk low; A002 job-tier verify exit 0 at 3434791a, later commit record only
+- V003 pass, merge risk low; A003 job-tier verify exit 0 at 4edb054e, later commit record only
+- V004 pass, merge risk low; A004 job-tier verify exit 0 at 80fa26fa, later commits records only
+- V005 pass, merge risk low; A005 job-tier verify exit 0 at a63c0e85, later commit record only
