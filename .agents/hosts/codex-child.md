@@ -1,6 +1,6 @@
 # Codex child context
 
-What a dispatched Codex child reads: what the coordinator supplies, what the child returns first, and the tools a Codex reviewer has. The coordinator's side is `isswf dispatch --agent codex` (`docs/en/operations.md`, "Dispatching roles").
+What a dispatched Codex child reads: what the coordinator supplies, what the child returns first, and the tools a Codex reviewer has. The coordinator's side is `isswf dispatch --agent codex` (`docs/en/dispatch.md`, "Dispatching roles with isswf dispatch").
 
 ## Required child context
 

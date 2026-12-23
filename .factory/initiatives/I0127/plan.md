@@ -122,13 +122,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: in-progress
+- Status: completed
 - Size: M, one test over several example projects that runs the guards and tools of J001 to J005, and one rule in two guides for agents
 - Objective: A change that works only in this repository fails a check, and the rules for authors and reviewers ask for a foreign project
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -137,7 +137,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 and V002 pass, V002 at 54ff0097; job tier stamped at 1e3c1850, only records after it; the foreign-projects test passes with three controls and two mutants
+- merge risk: high (V002)
 
 ## J006
 
@@ -162,13 +163,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: M, one check, the writers of records and every reader of a run directory on two hosts
 - Objective: New records hold no personal home path
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J007/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -176,17 +177,18 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V003 pass at 000bbc65 after V001 pass and V002 fail, both corrected; job tier 65 passed at a8c7fbd9; operator pre-approval 2026-12-23
+- merge risk: high (V003)
 
 ## J010
 
-- Status: in-progress
+- Status: completed
 - Size: S, six tests that clean up and one check in the runner of the full suite
 - Objective: The tests of this repository leave nothing in the temporary folder
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
@@ -196,22 +198,24 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass at 1b2ab97f; job tier stamped at 2b0e74eb, only the attempt record after it; the full check passed at 2b0e74eb with an empty temporary folder left
+- merge risk: medium (V001)
 
 ## J008
 
-- Status: pending
+- Status: in-progress
 - Size: M, one page of 43,000 words divided in two languages without a change of meaning
 - Objective: The operations guide holds daily use, and a reference per tool holds the detail
 - Depends on: J005, J006, J007, J009, J010
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J005, J006, J007, J009 and J010.
+- Next step: Dispatch the worker.
 
 ### Acceptance
 
 - `docs/en/operations.md` covers the daily use, and the detail of each tool is in its own reference pages. Every link and quoted section name in the repository resolves. No rule is lost: each paragraph of the old page is in one of the new ones. The Spanish mirror matches. Audit finding 7.
 - An installed release holds each guide page that its own files name. Today the package ships instructions and messages that name `docs/en/operations.md`, but not the page.
+- The message check of `tests/isswf-foreign-projects.mjs` accepts a correct pointer into the installed isSWF at any depth (J009, V002-F1).
 
 ### Evidence
 

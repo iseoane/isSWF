@@ -394,7 +394,7 @@ for (const command of [
     await commit(project, 'no declaration');
     const none = await denyOf('npm install left-pad');
     assert.match(none, /"lockedInstalls"[\s\S]*project-guards\.json[\s\S]*`main`/u);
-    assert.match(none, /<factory-root>\/docs\/en\/operations\.md, Declared locked installs/u);
+    assert.match(none, /<factory-root>\/docs\/en\/guards\.md, "Declared locked installs"/u);
     assert.doesNotMatch(none, /tooling\/|oxlint|knip/iu);
     for (const name of ['quality', 'host-tests']) {
       await mkdir(join(project, 'tooling', name), { recursive: true });

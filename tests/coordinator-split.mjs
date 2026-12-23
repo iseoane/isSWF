@@ -102,7 +102,7 @@ const REWORDED = new Map([
   ['Initiative-branch integration (opt-in)', 'Initiative-branch integration (default)'],
   [
     'See the operations guide, Initiative-branch integration (opt-in).',
-    'See the operations guide, Initiative-branch integration (default).',
+    'See `docs/en/integration.md`, "Initiative-branch integration (default)".',
   ],
   [
     'For each reviewed job, stamp its head with `isswf-verify --tier job` and run `isswf-integrate integrate` without `--pr`: it checks review coverage for that job, merges it into the initiative branch with a merge commit and closes it on the base with its records.',
@@ -129,6 +129,31 @@ const REWORDED = new Map([
   [
     'Methodology considered: for each resource whose [trigger] applies, `selected` or `not selected: <reason>`.',
     'Methodology considered: one nested bullet for every resource of the [trigger table]',
+  ],
+  // I0127 J008: the operations guide is divided, so each pointer names the page that holds its section.
+  [
+    'Before a launch, run `node <factory-root>/tools' +
+      "/isswf-record-new.mjs next --project ... --initiative ... --job ... --kind ...` for the job's next record ID; after it, run `create` with the launch data, and when the candidate is known, `complete` (`docs/en/operations.md`, Record creation).",
+    '(`docs/en/records.md`, "Record creation").',
+  ],
+  [
+    'Prefer the plan edit command `tools' +
+      '/isswf-plan-edit.mjs` (`docs/en/operations.md`, Plan edit) for these field changes; hand edits remain valid.',
+    '(`docs/en/records.md`, "Plan edit")',
+  ],
+  [
+    'An automatic check reports plan and record violations right after each write (`docs/en/operations.md`, Automatic check after a write); act on what it reports.',
+    '(`docs/en/records.md`, "Automatic check after a write")',
+  ],
+  [
+    'When the project has a verification file, run `node <factory-root>/tools' +
+      '/isswf-verify.mjs --project <project> --stale` first and refresh the file before the brief if it reports stale (`docs/en/operations.md`, Verification runner).',
+    '(`docs/en/verification.md`, "Verification runner")',
+  ],
+  ['See the operations guide, Parallel work.', 'See `docs/en/dispatch.md`, "Parallel work".'],
+  [
+    'The sequence is in `docs/en/operations.md` under "Job integration".',
+    'The sequence is in `docs/en/integration.md` under "Job integration".',
   ],
   // I0103 J006: every delegation to an isSWF role goes through `isswf dispatch`, so the host-native default sentences name that route.
   [

@@ -144,19 +144,35 @@ async function build(kind, { isswf = true, name = kind.name } = {}) {
 }
 
 // Text that is true only in isSWF's own repository. A path of the installed isSWF is introduced by `<factory-root>/` or by the
-// words that say it is isSWF's.
+// words that say it is isSWF's. A whole path under `<factory-root>/` is set aside before matching, and so are `.isswf/` and
+// `.factory/` named together: that pair names either state directory of any project.
 const ONLY_HERE =
-  /(?<!<factory-root>\/)(?<![\w.<-])(?:tools|tooling|hooks|skills|delegation|docs|(?<!\/)references|\.factory|\.agents|\.claude-plugin|\.github)[\\/]|\btests\/\S*\.mjs|\b(?:npm|oxlint|knip|check-quality|quality\.yml)\b/u;
+  /(?<![\w.<-])(?:tools|tooling|hooks|skills|delegation|docs|references|\.factory|\.agents|\.claude-plugin|\.github)[\\/]|\btests\/\S*\.mjs|\b(?:npm|oxlint|knip|check-quality|quality\.yml)\b/u;
 function foreignText(project, guard, text) {
   const rest = [source, source.replaceAll('\\', '/')]
     .reduce((message, path) => message.replaceAll(path, '<factory-root>'), text)
     .replaceAll(project.install, '')
+    .replace(/<factory-root>[\\/][^\s`'"()]*/gu, '<factory-root>')
+    .replace(/\.isswf[\\/]`? (?:or|and) `?\.factory[\\/]/gu, '')
     .replace(/isSWF's (?:pinned delegation install `[^`]*`|proposals pages \([^)]*\))|\{"owner":"isSWF"[^}]*\}/gu, '');
   const found = ONLY_HERE.exec(rest);
   return found
     ? [`${project.name}: ${guard}: the message names "${found[0]}" as if it were the project's: ${text}`]
     : [];
 }
+
+// The message check itself: a pointer under the factory root is accepted whole, and a factory path without its root is not,
+// whatever folder comes before it.
+for (const [text, refused] of [
+  ['Read <factory-root>/.agents/skills/isswf-coordinator/references/closing.md first.', false],
+  ['Read `<factory-root>/docs/en/guards.md`, "Declared locked installs".', false],
+  ['The state directory (`.isswf/` or `.factory/`) of the project.', false],
+  ['Read isswf-coordinator/references/closing.md first.', true],
+  ['Read <factory-root>/AGENTS.md and isswf-coordinator/references/closing.md.', true],
+  ['See docs/en/guards.md.', true],
+  ['Edit `.factory/verification.json`.', true],
+])
+  assert.equal(foreignText({ name: 'case', install: 'install-command' }, 'check', text).length > 0, refused, text);
 
 const WEAKENED = (kind) => [
   `quality ${kind.qualityPath}`,

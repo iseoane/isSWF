@@ -60,7 +60,13 @@ assert.ok(
 );
 
 const homes = [backboneText, ...REFERENCES.map((name) => normalize(referenceTexts.get(name)))];
-const missing = sentencesOf(fixture).filter((sentence) => !homes.some((home) => home.includes(sentence)));
+// I0127 J008: the operations guide is divided, so each of these pointers names the page that holds its section.
+const REPOINTED = new Map([
+  ['The operations guide, "Project inventory", describes', '`docs/en/projects.md`, "Project inventory", describes'],
+  ['`docs/en/operations.md`, "Handing', '`docs/en/projects.md`, "Handing'],
+]);
+const repointed = (sentence) => [...REPOINTED].reduce((text, [from, to]) => text.replace(from, to), sentence);
+const missing = sentencesOf(fixture).filter((sentence) => !homes.some((home) => home.includes(repointed(sentence))));
 assert.deepEqual(missing, [], 'every pre-split sentence is in the backbone or a reference');
 
 console.log('director split keeps every pre-split rule');

@@ -36,7 +36,7 @@ Open the canonical file before you name or quote it. Never answer from memory, a
 | Which role does what | [worker](../../roles/worker.md), [reviewer](../../roles/reviewer.md), [planner](../../roles/planner.md), [researcher](../../roles/researcher.md), [diagnostician](../../roles/diagnostician.md), [delivery](../../roles/delivery.md), [retrospective](../../roles/retrospective.md) |
 | What is open across all projects, which initiative is next, or what awaits a decision in each project | [isswf-director](../isswf-director/SKILL.md) (`isswf-projects portfolio`, read-only; it grants nothing). To hand a task you grant to one project's coordinator, the same skill uses `isswf-director launch` |
 | Inspect work without starting agents, or run with the project's pinned version | [installation](../../../docs/installation.md#run-with-the-projects-version) |
-| Which projects have isSWF set up, which versions are installed, or whether old versions can be removed | `isswf-projects list` and `isswf-projects versions` (read-only; the operations guide, "Project inventory", explains them) |
+| Which projects have isSWF set up, which versions are installed, or whether old versions can be removed | `isswf-projects list` and `isswf-projects versions` (read-only; `docs/en/projects.md`, "Project inventory", explains them) |
 
 If nothing fits, say so and suggest the coordinator. Do not invent a skill or flow.
 

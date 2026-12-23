@@ -1,4 +1,4 @@
-// The merge risk gate of a job integration (docs/en/operations.md, "Job integration"). No Node imports, like isswf-record-check-core.mjs:
+// The merge risk gate of a job integration (docs/en/integration.md, "Job integration"). No Node imports, like isswf-record-check-core.mjs:
 // callers pass the setup and plan texts, the record paths and a function that reads one record.
 import { decisionEntries } from './isswf-plan-core.mjs';
 import { mergeRiskLevel } from './isswf-record-check-core.mjs';

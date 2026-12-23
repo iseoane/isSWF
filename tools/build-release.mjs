@@ -5,7 +5,7 @@ import { lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { releaseReceiptName, verifyRelease } from './release-source.mjs';
-import { canonicalPath, isWithin, nativePiResources } from './factory-package.mjs';
+import { canonicalPath, guidePages, isWithin, nativePiResources } from './factory-package.mjs';
 import { compileBunRelease, bunTargets } from './bun-release.mjs';
 import { readBlobs } from './git-blobs.mjs';
 
@@ -139,6 +139,7 @@ const fixedInventoryPaths = [
   'docs/installation.md',
   'docs/source-activation.md',
   'docs/issue-intake.md',
+  ...guidePages,
 ];
 function isInventoryPath(path) {
   if (fixedInventoryPaths.includes(path) || nativePiResources.includes(path)) return true;

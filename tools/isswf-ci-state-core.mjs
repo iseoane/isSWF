@@ -1,4 +1,4 @@
-// One read of a pull request's CI state for its exact head (docs/en/operations.md, "CI state"). It never waits or loops.
+// One read of a pull request's CI state for its exact head (docs/en/verification.md, "CI state"). It never waits or loops.
 
 const USAGE = 'Usage: node tools/isswf-ci-state.mjs --pr <number> [--repo <owner/name>]';
 

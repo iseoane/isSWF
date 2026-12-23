@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reads a pull request's CI state once and exits: 0 success, 1 failure, 2 pending, 3 unreadable (docs/en/operations.md, "CI state").
+// Reads a pull request's CI state once and exits: 0 success, 1 failure, 2 pending, 3 unreadable (docs/en/verification.md, "CI state").
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { EXIT_CODES, parseArgs, readCiState } from './isswf-ci-state-core.mjs';

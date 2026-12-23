@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Waits for dispatch records and tier results to appear and prints one JSON object (docs/en/operations.md, "Waiting for runs").
+// Waits for dispatch records and tier results to appear and prints one JSON object (docs/en/verification.md, "Waiting for runs").
 // Exits 0 when every run finished, 1 when one failed or timed out, 2 on a bad call.
 import { readFile } from 'node:fs/promises';
 import { parseArgs, waitForRuns } from './isswf-wait-core.mjs';

@@ -49,7 +49,7 @@ Ask the reviewer for the template's field shape with bare identity values and a 
 
 Write the review record from the reviewer's dispatch result with `node <factory-root>/tools/isswf-review-prepare.mjs record --project <abs> --initiative <I> --job <J> --record <V> --result <record dir>/result.json`: it takes the report from `finalText`, the `Run:` line from the session id and the review time from `startedAt`, and keeps the prepared round and a filled `Finding resolutions` block.
 
-For a report that is not a dispatch result, write the record from it with `node <factory-root>/tools/isswf-record-new.mjs review-from --project <abs> --initiative <I> --job <J> --record <V> --report <file or agent transcript> --run "claude agent=<id>"` instead of copying the report by hand: it adds the `Run:` line and the UTC review time, and refuses a missing template label or a note added to the `Base commit SHA:`, `Candidate commit SHA, or reproducible snapshot identity:` or aggregate verdict line, naming the field (`docs/en/operations.md`, Record creation).
+For a report that is not a dispatch result, write the record from it with `node <factory-root>/tools/isswf-record-new.mjs review-from --project <abs> --initiative <I> --job <J> --record <V> --report <file or agent transcript> --run "claude agent=<id>"` instead of copying the report by hand: it adds the `Run:` line and the UTC review time, and refuses a missing template label or a note added to the `Base commit SHA:`, `Candidate commit SHA, or reproducible snapshot identity:` or aggregate verdict line, naming the field (`docs/en/records.md`, "Record creation").
 
 ## Proportionate verification
 
