@@ -36,11 +36,11 @@ V=VERSION
 mkdir -p ~/isswf/$V && cd ~/isswf/$V
 curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
 curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
-sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf isswf-$V-bun-linux-x64.tgz
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  tar -xzf isswf-$V-bun-linux-x64.tgz
 ```
 
-On Windows, in PowerShell, the comparison must print `True`:
+On Windows, in PowerShell, a checksum that does not match prints an error:
 
 ```powershell
 $V = "VERSION"
@@ -49,11 +49,11 @@ Set-Location "$HOME\isswf\$V"
 curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
 curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
 $published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
-(Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash -eq $published
-tar -xzf "isswf-$V-bun-windows-x64.tgz"
+$actual = (Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash
+if ($actual -eq $published) { tar -xzf "isswf-$V-bun-windows-x64.tgz" } else { Write-Error "Checksum mismatch: do not use this archive" }
 ```
 
-Stop if the check fails. A matching checksum shows that the file arrived unchanged. It is not a signature and does not prove who published it.
+The archive is unpacked only when the check passes. If it fails, stop. A matching checksum shows that the file arrived unchanged. It is not a signature and does not prove who published it.
 
 The archive unpacks into a `package` folder. That is the release folder: keep it where it is, because the host is pointed at that path. It supplies `bin/isswf`, or `bin/isswf.exe` on Windows, plus the resources for both hosts. Native Linux x64 is verified; the complete installed mutation and worker workflow still requires Linux.
 

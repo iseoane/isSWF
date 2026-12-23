@@ -185,7 +185,9 @@ try {
     assert.match(refusal, /git fetch --unshallow/u, 'A shallow clone is told how to get its history');
     assert.ok(refusal.includes(missing), `The refusal names the missing commit ${missing}: ${refusal}`);
   }
-  assert.doesNotMatch(refusedBuild(fixture, '0'.repeat(40)), /unshallow/u, 'A complete clone lacks no history');
+  const unknownRevision = refusedBuild(fixture, '0'.repeat(40));
+  assert.match(unknownRevision, /Needed a single revision/u, 'A complete clone reports the error of Git');
+  assert.doesNotMatch(unknownRevision, /unshallow/u, 'A complete clone lacks no history');
   const releaseA = join(temp, 'release-a'),
     markdownStore = join(temp, 'markdown-packages');
   // Builds and materialization read one committed revision and write their own output, so they overlap; the legacy build also owns its clone.

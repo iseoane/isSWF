@@ -24,6 +24,7 @@ La imagen de la derecha es un resumen: las cajas son pasos y las flechas muestra
 - Git y un proyecto Git existente.
 - Pi o Claude Code, los asistentes de programación en los que se ejecutan los agentes, ya instalados.
 - Una cuenta de modelo autenticada para los agentes.
+- Node.js 24 o posterior con npm, para instalar y ejecutar los paquetes que necesita la delegación.
 - Linux o Windows en x64. El flujo completo necesita Linux; la compatibilidad con Windows es parcial.
 
 ## Inicio rápido
@@ -37,11 +38,11 @@ V=VERSION
 mkdir -p ~/isswf/$V && cd ~/isswf/$V
 curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
 curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
-sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf isswf-$V-bun-linux-x64.tgz
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  tar -xzf isswf-$V-bun-linux-x64.tgz
 ```
 
-Windows, con PowerShell (la comparación debe mostrar `True`):
+Windows, con PowerShell (si la suma no coincide, muestra un error):
 
 ```powershell
 $V = "VERSION"
@@ -50,13 +51,13 @@ Set-Location "$HOME\isswf\$V"
 curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
 curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
 $published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
-(Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash -eq $published
-tar -xzf "isswf-$V-bun-windows-x64.tgz"
+$actual = (Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash
+if ($actual -eq $published) { tar -xzf "isswf-$V-bun-windows-x64.tgz" } else { Write-Error "Checksum mismatch: do not use this archive" }
 ```
 
-Si la comprobación falla, no sigas. Una suma de comprobación no es una firma: indica que el archivo ha llegado sin cambios, no quién lo publicó.
+El archivo solo se descomprime si pasa la comprobación. Si falla, no sigas. Una suma de comprobación no es una firma: indica que el archivo ha llegado sin cambios, no quién lo publicó.
 
-Instala la carpeta `package` que has descomprimido y déjala en su sitio. En Claude Code:
+Instala la carpeta `package` que has descomprimido y déjala en su sitio. Ejecuta estos comandos en la misma terminal, porque usan `$V`. En Claude Code:
 
 ```bash
 claude plugin marketplace add "$HOME/isswf/$V/package"
@@ -101,7 +102,7 @@ La [guía de instalación](docs/es/installation.md) explica la instalación por 
    La animación del panel es simulada, con datos de demostración. Solo muestra campos y estados que el panel dibuja.
 
    Si lo activas, el panel de Claude Code también puede programar un mensaje para reanudar cuando la ventana de uso se agota; consulta el [panel de iniciativas](docs/es/installation.md#panel-de-iniciativas).
-7. **Revisión, PR y tu aprobación.** Cuando el riesgo lo pide, un revisor, un agente distinto, comprueba el cambio; esto vale también para los arreglos pequeños que el coordinador hace directamente. En un proyecto que usa GitHub, el coordinador abre después una pull request (PR) y espera a que pase la integración continua (CI), las comprobaciones automáticas; un proyecto sin remoto mantiene el trabajo en local. Quién decide la fusión depende de lo que hayas iniciado. Si iniciaste una iniciativa, ese inicio autoriza al coordinador a fusionar cada uno de sus trabajos cuando pasa su revisión y sus comprobaciones. Si iniciaste un solo trabajo o una sola funcionalidad, tú decides si se fusiona. Publicar una versión o cualquier otra cosa fuera de ese inicio necesita su propia aprobación. Consulta [cómo llegan los cambios a main](docs/es/reference.md#cómo-llegan-los-cambios-a-main).
+7. **Revisión, PR y fusión.** Cuando el riesgo lo pide, un revisor, un agente distinto, comprueba el cambio; esto vale también para los arreglos pequeños que el coordinador hace directamente. En un proyecto que usa GitHub, el coordinador abre después una pull request (PR) y espera a que pase la integración continua (CI), las comprobaciones automáticas; un proyecto sin remoto mantiene el trabajo en local. Quién decide la fusión depende de lo que hayas iniciado. Si iniciaste una iniciativa, ese inicio autoriza al coordinador a fusionar cada uno de sus trabajos cuando pasa su revisión y sus comprobaciones. Si iniciaste un solo trabajo o una sola funcionalidad, tú decides si se fusiona. Publicar una versión o cualquier otra cosa fuera de ese inicio necesita su propia aprobación. Consulta [cómo llegan los cambios a main](docs/es/reference.md#cómo-llegan-los-cambios-a-main).
 8. **Cierra con una retrospectiva.** Cuando se cierra una iniciativa, el coordinador propone la skill `isswf-retrospective` en una línea y solo la ejecuta si aceptas; repasa lo ocurrido y propone mejoras como borradores. Tú decides cuáles conservar.
 
 ## ¿Coordinador o director?

@@ -24,6 +24,7 @@ The picture on the right is a summary: boxes are steps and arrows show where the
 - Git and an existing Git project.
 - Pi or Claude Code, the coding assistants the agents run in, already installed.
 - An authenticated model account for the agents.
+- Node.js 24 or later with npm, to install and run the packages that delegation needs.
 - Linux or Windows on x64. The complete workflow needs Linux; Windows support is partial.
 
 ## Quick start
@@ -37,11 +38,11 @@ V=VERSION
 mkdir -p ~/isswf/$V && cd ~/isswf/$V
 curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-linux-x64.tgz
 curl -fLO https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt
-sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf isswf-$V-bun-linux-x64.tgz
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  tar -xzf isswf-$V-bun-linux-x64.tgz
 ```
 
-Windows, in PowerShell (the comparison must print `True`):
+Windows, in PowerShell (a checksum that does not match prints an error):
 
 ```powershell
 $V = "VERSION"
@@ -50,13 +51,13 @@ Set-Location "$HOME\isswf\$V"
 curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/isswf-$V-bun-windows-x64.tgz"
 curl.exe -fLO "https://github.com/iseoane/isSWF/releases/download/v$V/SHA256SUMS.txt"
 $published = (Select-String "isswf-$V-bun-windows-x64.tgz" SHA256SUMS.txt).Line.Split(" ")[0]
-(Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash -eq $published
-tar -xzf "isswf-$V-bun-windows-x64.tgz"
+$actual = (Get-FileHash "isswf-$V-bun-windows-x64.tgz" -Algorithm SHA256).Hash
+if ($actual -eq $published) { tar -xzf "isswf-$V-bun-windows-x64.tgz" } else { Write-Error "Checksum mismatch: do not use this archive" }
 ```
 
-Stop if the check fails. A checksum is not a signature: it shows that the file arrived unchanged, not who published it.
+The archive is unpacked only when the check passes. If it fails, stop. A checksum is not a signature: it shows that the file arrived unchanged, not who published it.
 
-Install the `package` folder that you unpacked, and keep it in place. For Claude Code:
+Install the `package` folder that you unpacked, and keep it in place. Run these commands in the same terminal, because they use `$V`. For Claude Code:
 
 ```bash
 claude plugin marketplace add "$HOME/isswf/$V/package"
@@ -101,7 +102,7 @@ The [installation guide](docs/en/installation.md) covers project scope, updates 
    The panel animation is simulated, with demo data. It shows only fields and states that the panel renders.
 
    If you turn it on, the Claude Code panel can also schedule one resume prompt when the usage window runs low; see the [initiatives pane](docs/en/installation.md#initiatives-pane).
-7. **Review, PR and your approval.** When the risk calls for it, a reviewer, a separate agent, checks the change; this also applies to small fixes the coordinator makes directly. In a project that uses GitHub, the coordinator then opens a pull request (PR) and waits for continuous integration (CI), the automatic checks, to pass; a project with no remote keeps the work local. Who decides the merge depends on what you started. If you started an initiative, that start authorizes the coordinator to merge each of its jobs once its review and checks pass. If you started one job or one feature, you decide whether to merge. A release or publication outside that start needs its own approval. See [how changes reach main](docs/en/reference.md#how-changes-reach-main).
+7. **Review, PR and merge.** When the risk calls for it, a reviewer, a separate agent, checks the change; this also applies to small fixes the coordinator makes directly. In a project that uses GitHub, the coordinator then opens a pull request (PR) and waits for continuous integration (CI), the automatic checks, to pass; a project with no remote keeps the work local. Who decides the merge depends on what you started. If you started an initiative, that start authorizes the coordinator to merge each of its jobs once its review and checks pass. If you started one job or one feature, you decide whether to merge. A release or publication outside that start needs its own approval. See [how changes reach main](docs/en/reference.md#how-changes-reach-main).
 8. **Close with a retrospective.** When an initiative closes, the coordinator proposes the `isswf-retrospective` skill in one line and runs it only if you accept; it looks back at what happened and proposes improvements as drafts. You decide which to keep.
 
 ## Coordinator or director
