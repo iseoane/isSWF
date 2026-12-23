@@ -122,13 +122,13 @@ Integration: initiative-branch
 
 ## J009
 
-- Status: pending
+- Status: in-progress
 - Size: M, one test over several example projects that runs the guards and tools of J001 to J005, and one rule in two guides for agents
 - Objective: A change that works only in this repository fails a check, and the rules for authors and reviewers ask for a foreign project
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J009/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J005.
+- Next step: Dispatch the worker.
 
 ### Acceptance
 
@@ -180,13 +180,13 @@ Integration: initiative-branch
 
 ## J010
 
-- Status: pending
+- Status: in-progress
 - Size: S, six tests that clean up and one check in the runner of the full suite
 - Objective: The tests of this repository leave nothing in the temporary folder
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J010/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J005.
+- Next step: Dispatch the worker.
 
 ### Acceptance
 
