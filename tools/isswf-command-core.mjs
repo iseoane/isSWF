@@ -446,6 +446,28 @@ export function tokenize(command) {
   return [...segments, ...other.filter((segment) => !known.has(key(segment)))];
 }
 
+/**
+ * The `git commit` segments of `command` as `{ segment, earlier }`, with the segments before each one in the same reading, so a caller that gives meaning to their order never mixes the two readings.
+ * A commit of the PowerShell reading in the same place as a Bash one, after the same commands and in the same directory, is that commit with its quoted text split differently, so only the Bash one is returned.
+ */
+export function commitsOf(command) {
+  const [bash, powershell = []] = readings(command).map((segments) =>
+    segments.flatMap((segment, position) =>
+      segment.git?.subcommand === 'commit' ? [{ segment, earlier: segments.slice(0, position) }] : [],
+    ),
+  );
+  const key = ({ segment: { cd, git }, earlier }) =>
+    JSON.stringify([
+      cd,
+      git.dirs,
+      git.gitDir,
+      git.workTree,
+      earlier.map((other) => [other.command, other.git?.subcommand]),
+    ]);
+  const known = new Set(bash.map(key));
+  return [...bash, ...powershell.filter((commit) => !known.has(key(commit)))];
+}
+
 const MAX_SLEEP_SECONDS = 900;
 const SUFFIX_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
 const DURATION = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/u;

@@ -1,6 +1,6 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
 import { targetDir } from './isswf-branch-guard-core.mjs';
-import { tokenize } from './isswf-command-core.mjs';
+import { commitsOf } from './isswf-command-core.mjs';
 import {
   parsePlan,
   planErrorDetail,
@@ -442,14 +442,12 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       unresolved = [],
       retrospectives = [],
       nearMisses = [];
-    const segments = tokenize(command);
-    for (const [position, segment] of segments.entries()) {
-      if (segment.git?.subcommand !== 'commit') continue;
+    for (const { segment, earlier } of commitsOf(command)) {
       const target = targetDir(cwd, segment);
       // A directory the command does not spell out leaves the session's checkout as the one to look at, for staged initiative records only.
       const dir = target ?? cwd;
       // Before the command runs, an earlier segment (a `git add`, an edit) has not changed the index yet, so read the working tree then too.
-      const all = position > 0 || readsWorkingTree(segment.git.args);
+      const all = earlier.length > 0 || readsWorkingTree(segment.git.args);
       const top = await git(['rev-parse', '--show-toplevel'], dir);
       if (top.exitCode !== 0) continue;
       const root = top.stdout.trim();
@@ -461,9 +459,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       if (listed.exitCode !== 0) continue;
       if (target === undefined) {
         // The records this commit would record: the working tree when it reads it (`-a`, a pathspec, an earlier `git add`), else the staged ones, even after a `cd`.
-        const reads =
-          readsWorkingTree(segment.git.args) ||
-          segments.slice(0, position).some((earlier) => earlier.git?.subcommand === 'add');
+        const reads = readsWorkingTree(segment.git.args) || earlier.some((other) => other.git?.subcommand === 'add');
         const staged =
           reads || !all
             ? listed
@@ -474,7 +470,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         continue;
       }
       // An earlier command in the same call (`git add -A`) can add a new, still untracked plan that the commit then records.
-      const added = segments.slice(0, position).some((earlier) => earlier.git?.subcommand === 'add')
+      const added = earlier.some((other) => other.git?.subcommand === 'add')
         ? await git(['ls-files', '--others', '--exclude-standard', '-z'], root)
         : { exitCode: 0, stdout: '' };
       if (added.exitCode !== 0) continue;
@@ -491,7 +487,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
             if (
               !all ||
               listed.stdout.split('\0').includes(path) ||
-              addCovers(segments.slice(0, position), path) ||
+              addCovers(earlier, path) ||
               paths.some((other) => other && other !== path && other.startsWith(`${jobDir}/`))
             )
               return true;
