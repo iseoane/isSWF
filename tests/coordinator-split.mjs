@@ -180,6 +180,12 @@ const REWORDED = new Map([
     'For an unbound Agent-tool review, supply the exact base/candidate diff in the handoff.',
     'Every dispatched review carries the handoff with the exact base/candidate diff',
   ],
+  // I0127 J015: the default initiative-branch flow takes no `--pr`, so the command is shown without it.
+  [
+    'When they allow the merge, run `node <factory-root>/tools' +
+      '/isswf-integrate.mjs integrate --project <primary checkout> --initiative I0001 --job J001 --branch <job branch> --head <40-hex> --pr <n> --evidence "<one line>"` instead of merging by hand.',
+    '--head <40-hex> --evidence "<one line>"` instead of merging by hand. Add `--pr <n>` only for a plan with `Integration: per-job-pr`.',
+  ],
 ]);
 // Pre-split sentences dropped on purpose, each with its reason, so the removal shows in review.
 const REMOVED = new Map([
