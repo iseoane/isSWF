@@ -142,7 +142,11 @@ async function buildTemplate() {
     '.factory/verification.json',
     `${JSON.stringify({ schemaVersion: 1, derivedFrom: [], checks: [] })}\n`,
   );
-  await put(project, `${jobPath('J001')}/brief-r1.md`, '# brief\n');
+  await put(
+    project,
+    `${jobPath('J001')}/brief-r1.md`,
+    `# brief\n\n- Target codebase base (full Git SHA): ${'1'.repeat(40)}\n`,
+  );
   git(project, 'add', '-A');
   git(project, 'commit', '-qm', 'start');
   git(project, 'remote', 'add', 'origin', origin);

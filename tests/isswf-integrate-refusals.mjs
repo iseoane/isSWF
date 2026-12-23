@@ -35,6 +35,8 @@ function initiativeFlow(f) {
   git(f.forge, 'commit', '-q', '--allow-empty', '-m', 'feat: another job');
   git(f.forge, 'push', '-q', 'origin', `HEAD:refs/heads/${INITIATIVE}`);
   git(f.project, 'fetch', '-q', 'origin');
+  // The flow command reads the plan in the checkout.
+  git(f.project, 'pull', '-q', '--ff-only', 'origin', 'main');
 }
 // A job branch in its own worktree at `at`, with no commit of its own.
 function emptyBranch(f, name, at) {
@@ -240,6 +242,19 @@ try {
     );
     assert.match(refused.next, /isswf-plan-edit\.mjs"? set /u);
     assert.match(refused.next, /worktree remove/u);
+    const flow = await flowOf({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch });
+    assert.equal(flow.step.name, 'operator', JSON.stringify(flow.step));
+    assert.match(flow.step.question, /no commits of its own/u);
+    // The printed steps close the job as they are, from a plan whose evidence is still `None.`.
+    const steps = refused.next.split('close it by hand: ')[1];
+    const closed = spawnSync(steps, { shell: true, cwd: f.project, encoding: 'utf8', timeout: 60_000 });
+    assert.equal(closed.status, 0, closed.stderr + closed.stdout);
+    git(f.project, 'fetch', '-q', 'origin');
+    assert.match(
+      git(f.project, 'show', 'origin/main:.factory/initiatives/I0001/plan.md'),
+      /## J001\r?\n(?:(?!## J).*\r?\n)*- Status: completed/u,
+    );
+    assert.equal(existsSync(f.worktree), false);
   }
   // Merged with a merge commit but without its records: refused, naming each one that is missing.
   {
@@ -260,6 +275,30 @@ try {
       ['A', 'V'],
       JSON.stringify(refused),
     );
+    const flow = await flowOf({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch });
+    assert.equal(flow.step.name, 'operator', JSON.stringify(flow.step));
+    assert.match(flow.step.question, /holds no attempt, review record/u);
+  }
+  // A job whose own pull request is merged reads its records on the base branch, the only place where they can still be added.
+  {
+    const f = await fixture({ attempt: false, review: false });
+    git(f.forge, 'fetch', '-q', 'origin');
+    git(f.forge, 'checkout', '-q', '-B', 'main', 'origin/main');
+    git(f.forge, 'merge', '-q', '--no-ff', '-m', 'merge by hand', `origin/${f.branch}`);
+    git(f.forge, 'push', '-q', 'origin', 'HEAD:refs/heads/main');
+    const perJob = (job) => integrate(request(job, fakeGh(job).gh));
+    const [refused] = await refusedByBoth(f, 'merged-without-records', ['main'], [['integrate', perJob]]);
+    assert.ok(
+      refused.missing.every((item) => item.endsWith('on origin/main')),
+      JSON.stringify(refused),
+    );
+    const other = await fixture();
+    const records = {};
+    for (const name of ['A001', 'V001'])
+      records[`${JOB}/${name}.md`] = `${git(other.worktree, 'show', `HEAD:${JOB}/${name}.md`)}\n`;
+    forgeCommit(f, records, 'docs: missing records');
+    const resumed = await perJob(f);
+    assert.notEqual(resumed.code, 'merged-without-records', JSON.stringify(resumed));
   }
   // Merged with its records and its close interrupted: it resumes to closed, also once the worktree is gone.
   {
@@ -291,6 +330,19 @@ try {
     const codes = await codesOfBoth(f);
     assert.equal(codes.integrate, 'review-failed', JSON.stringify(codes));
     assert.ok(codes.close.includes('review-failed'), JSON.stringify(codes));
+  }
+  // Already merged, a failed last review asks for a review on the base branch, not for a corrected candidate, and the flow command says the same.
+  {
+    const f = await publishedJob();
+    mergeByHand(f);
+    forgeCommit(f, { [`${JOB}/V002.md`]: reviewAs(f, 'fail') }, 'docs: failed review');
+    git(f.project, 'pull', '-q', '--ff-only', 'origin', 'main');
+    const refused = await integrateInto(f);
+    assert.equal(refused.code, 'review-failed', JSON.stringify(refused));
+    assert.match(refused.next, /already merged.*origin\/main/u);
+    const flow = await flowOf({ project: f.project, initiative: 'I0001', job: 'J001', branch: f.branch });
+    assert.equal(flow.step.name, 'operator', JSON.stringify(flow.step));
+    assert.match(flow.step.question, /V002 failed/u);
   }
   {
     let f = await fixture();

@@ -685,6 +685,57 @@ try {
     { 'src/a.js': 'a\n', 'app/[id]/page.js': 'p\n' },
   );
   assert.equal((await verify(usable.repo, '--base', usable.head, '--tier', 'job', '--no-stamp')).status, 0);
+  // Git, not the checkout, says what a path is: a submodule and a tracked link to a directory are listed by their exact path, and an untracked directory is no path.
+  const typed = makeRepo('git-kinds', [check('row-id', node('-e', ''), { covers: ['vendor/lib', 'later'] })], [], {
+    'src/a.js': 'a\n',
+  });
+  git(typed.repo, 'update-index', '--add', '--cacheinfo', `160000,${typed.head},vendor/lib`);
+  git(typed.repo, 'commit', '-qm', 'submodule');
+  mkdirSync(join(typed.repo, 'vendor/lib'), { recursive: true });
+  mkdirSync(join(typed.repo, 'later'), { recursive: true });
+  writeFileSync(join(typed.repo, 'later/x'), 'x\n');
+  const kinds = await verify(typed.repo, '--base', typed.head, '--tier', 'job', '--no-stamp');
+  assert.equal(kinds.status, 0, kinds.out.message);
+  assert.equal(kinds.out.results[0].status, 'passed', 'the submodule path selects its check');
+  // A route file's row stays valid after the file is removed.
+  git(usable.repo, 'rm', '-q', 'app/[id]/page.js');
+  git(usable.repo, 'commit', '-qm', 'remove the route');
+  assert.equal((await verify(usable.repo, '--base', 'HEAD', '--tier', 'job', '--no-stamp')).status, 0);
+
+  // The branch that corrects such a value verifies itself and gets its stamp. Until the base has the correction, a row the base cannot select runs.
+  const correcting = makeRepo(
+    'correcting',
+    [
+      check('bad-covers', node('-e', ''), { covers: ['src'] }),
+      check('bad-platform', node('-e', ''), { platforms: ['ubuntu'] }),
+      check('narrowed', node('-e', ''), { covers: ['src/'] }),
+    ],
+    [],
+    { 'src/a.js': 'a\n' },
+  );
+  git(correcting.repo, 'update-ref', 'refs/remotes/origin/main', correcting.head);
+  const manifest = join(correcting.repo, '.factory/verification.json');
+  const corrected = JSON.parse(readFileSync(manifest, 'utf8'));
+  corrected.checks[0].covers = ['src/'];
+  corrected.checks[1].platforms = [process.platform];
+  writeFileSync(manifest, JSON.stringify(corrected));
+  git(correcting.repo, 'commit', '-qam', 'correct the rows');
+  const fixed = await verify(correcting.repo, '--tier', 'job');
+  assert.equal(fixed.status, 0, fixed.out.message);
+  assert.deepEqual(
+    fixed.out.results.map(({ checkId, status }) => [checkId, status]),
+    [
+      ['bad-covers', 'passed'],
+      ['bad-platform', 'passed'],
+      ['narrowed', 'not run'],
+    ],
+  );
+  assert.equal(fixed.out.stamp.written, true);
+  // Without the correction the refusal says where to make it.
+  const uncorrected = await verify(correcting.repo, '--base', correcting.head, '--table');
+  assert.equal(uncorrected.status, 0, 'the table reads the corrected file too');
+  git(correcting.repo, 'reset', '-q', '--hard', correcting.head);
+  assert.match((await verify(correcting.repo, '--tier', 'job')).out.message, /correct it on this branch/u);
   const own = await verify(
     resolve(process.argv[2] || '.'),
     '--base',
