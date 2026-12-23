@@ -71,6 +71,20 @@ try {
     '',
     /docs\/en\/records\.md.*not in the release package/u,
   );
+  const howto = '.agents/skills/isswf-howto/SKILL.md';
+  const title = '# Route the operator to the right isSWF resource\n';
+  await mutate(
+    howto,
+    title,
+    `${title}\nSee the "No such rule" section of \`docs/en/guards.md\`.\n`,
+    /names no section "No such rule"/u,
+  );
+  await mutate(
+    howto,
+    title,
+    `${title}\nRead \`docs/en/development.md\`.\n`,
+    /isswf-howto.*development\.md is named and is not in the release package/u,
+  );
   check();
   console.log(
     'PASS documentation: current links and mirrors, historical-procedure refusal; disposable mutations only, no examples executed',
