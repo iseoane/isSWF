@@ -104,7 +104,7 @@ export function riskFloors({ changes, guards, globs, stamp, briefChecks, checks,
 
 const MAX_REASONS = 3;
 const NO_FLOOR =
-  'none (no person-only path, guard, check, authority, persisted-key or state-directory change, missing stamp or unrun brief check applies)';
+  'none (no person-only path, guard, check, authority, persisted-key or state-directory change, weakened or deleted test, missing stamp or unrun brief check applies)';
 
 /** The one-line floor statement: `none (...)`, or one `<dimension>:<level> (<reasons>)` segment per floored dimension, joined with ` | `. */
 export function floorLine(floors) {
