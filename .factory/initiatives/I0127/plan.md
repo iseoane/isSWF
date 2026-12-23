@@ -14,6 +14,7 @@ Integration: initiative-branch
 - 2026-12-23: Audit before the close. The operator wrote "Antes de cerrar la iniciativa por favor lanza una auditoría" and then set its scope: "La auditoría completa, no solo de los cambios que hemos hecho". After the last job is integrated and before the pull request merges, an independent read-only audit covers the whole of isSWF on the closing head, like the external audit of 1.13.0: guards and authority, tools, hooks, dependencies, CI, packaging, skills and roles, tests, and guides in both languages, judged also in a foreign project and on Windows. It also says whether each of the eleven findings and the identity finding is really fixed. Its findings are reported to the operator, and the initiative does not close while one that blocks is open.
 - 2026-12-23: Performance audit. The operator wrote "Haz también una auditoría independiente para ver como podemos optimizar en tiempos, consumo de memoria y consumo de cpu". It is a second independent read-only audit, separate from the full one and at the same point: on the closing head, with no other work running that would distort a measurement. It covers wall-clock time, memory and CPU of what an operator of any project waits for (the hooks and guards of each call, dispatch, and the plan, review, verify and integrate commands) and of the development of isSWF (test tiers, CI and temporary files). Each proposal has a measurement, its expected gain and its risk. The proposals are reported to the operator, who decides which ones to do. They do not hold the close.
 - 2026-12-23: Parallel jobs. The operator wrote "Recuerda que si quieres paralelizar puedes la máquina deberis estar solo con esto y puedes cerrar edge si quieres". J006 and J007 need nothing from J005 or J009, so they now depend on J004 and run beside J005, each in its own worktree, with at most three agents and one job tier at a time. They are integrated one by one. J009 still needs J005, and J008 waits for all of them because it divides a page they edit. J007 is now M: the recorded run directory has readers in both panes.
+- 2026-12-23: Temporary folders and private reports. The coordinator asked whether to turn on private vulnerability reporting on GitHub, and whether to delete about 2,900 `isswf-*` folders of `/tmp` and correct the tests that leave them. The operator answered "1 ok 2 ok, esto son carpetas que generas tu?? Quizás deberíamos hacer algo para no dejar basura...". Private reporting is on. The coordinator deleted 2,989 folders older than one hour, all of them fixtures of this repository's tests, and added J010, which corrects the tests and makes the full check fail when a test leaves something behind.
 
 ## J001
 
@@ -175,15 +176,35 @@ Integration: initiative-branch
 
 - None.
 
+## J010
+
+- Status: pending
+- Size: S, six tests that clean up and one check in the runner of the full suite
+- Objective: The tests of this repository leave nothing in the temporary folder
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J010/brief-r1.md)
+- Blocker: None.
+- Next step: Wait for J005.
+
+### Acceptance
+
+- `isswf-worktree`, `factory-tools-install`, `release-source-batch`, `package-metadata`, `isswf-command-guard` and `isswf-review-prepare-replay` remove what they create, also when an assertion fails. The replay test removes the folder that it locks on purpose, which is the origin of most of the leftovers.
+- The full check gives the tests a temporary folder of its own, fails naming the test that leaves something in it, and removes it at the end. A test shows the failure. It works on Linux and Windows.
+- The product keeps its behavior: a tool that cannot remove its folder still says so.
+
+### Evidence
+
+- None.
+
 ## J008
 
 - Status: pending
 - Size: M, one page of 43,000 words divided in two languages without a change of meaning
 - Objective: The operations guide holds daily use, and a reference per tool holds the detail
-- Depends on: J005, J006, J007, J009
+- Depends on: J005, J006, J007, J009, J010
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Wait for J005, J006, J007 and J009.
+- Next step: Wait for J005, J006, J007, J009 and J010.
 
 ### Acceptance
 
