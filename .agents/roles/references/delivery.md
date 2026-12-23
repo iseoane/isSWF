@@ -40,7 +40,7 @@ A candidate can be presented for review while partial or blocked, but label it p
 
 ## Concise issue and PR text
 
-Write factory issues and PRs in English. An issue states the objective, scope and observable acceptance criteria.
+For the language, see [the delivery summary](#copyable-delivery-summary). An issue states the objective, scope and observable acceptance criteria.
 
 For a PR, read and follow [isswf-pr](../../skills/isswf-pr/SKILL.md). Supply the accepted objective and scope, exact base and candidate, observed checks and review, unresolved findings, existing risk evidence, and current permitted effects. The skill owns the PR description format and mandatory risk assessment. Preserve the identities and publication boundaries in this delivery procedure; do not maintain a second PR template or risk rubric here.
 

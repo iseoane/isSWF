@@ -979,8 +979,8 @@
           "to": "ok",
           "ask": { "en": "Does the review cover this exact change?", "es": "¿La revisión cubre este cambio exacto?" },
           "yes": {
-            "en": "It presents the change for your approval with the review attached.",
-            "es": "Te presenta el cambio para tu visto bueno con la revisión adjunta."
+            "en": "It presents the change with the review attached.",
+            "es": "Presenta el cambio con la revisión adjunta."
           },
           "no": {
             "en": "It says so plainly: the review is missing, or covers only an earlier version. It is never assumed to be fine.",
@@ -1062,8 +1062,8 @@
       "label": { "en": "You approve", "es": "Tú das el visto bueno" },
       "sub": { "en": "then a look back at what was learned", "es": "y luego, repaso de lo aprendido" },
       "who": {
-        "en": "Integrating the change is your decision. When an initiative closes, a retrospective can suggest improvements to the process.",
-        "es": "Integrar el cambio es decisión tuya. Al cerrar una iniciativa, un repaso puede proponer mejoras del proceso."
+        "en": "You check the result. Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not, so then you decide whether to merge. When an initiative closes, a retrospective can suggest improvements to the process.",
+        "es": "Compruebas el resultado. Iniciar una iniciativa cubre fusionar su trabajo en la rama base con la CI en verde; iniciar un solo trabajo o una sola funcionalidad no, y entonces tú decides si se fusiona. Al cerrar una iniciativa, un repaso puede proponer mejoras del proceso."
       },
       "questions": [
         {

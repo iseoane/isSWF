@@ -23,7 +23,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - `build-release` in a shallow clone names the missing commit and `git fetch --unshallow`.
 - The README and the installation guides explain how to download, check and install a release.
 - New security policy, contribution guide and issue templates.
-- The guides say what the default flow needs before the first initiative (remote, CI, records-only grant, base branch), setup sets `isswf.baseBranch` when the remote's default branch is not `main`, and no guide offers a pull request path for records or says an initiative's merge waits for you.
+- The guides say what the default flow needs before the first initiative (remote, CI, records-only grant, base branch), setup sets `isswf.baseBranch` when the remote's default branch is not `main`, and no guide offers a pull request path for closing records or says an initiative's merge waits for you.
 
 ## 1.13.0 (2026-12-22)
 

@@ -29,8 +29,8 @@ Check these before you start your first initiative. A project without a remote o
 | --- | --- | --- |
 | A GitHub remote named `origin` that you can push to, and the GitHub CLI `gh` signed in | `isswf-integrate` stops with `git fetch failed`, and no pull request can be opened or merged | Add the remote, push the base branch and run `gh auth login` |
 | A CI workflow that runs on pull requests | The pull request has no checks, which counts as pending, and the merge is refused with `ci-not-green` | Add the workflow and commit it to the base branch |
-| The records-only grant: the line `- Records-only direct push: granted` in `project-setup.md`, committed and pushed to the base branch | `integrate` and `close` refuse with `records-push-not-granted` | Say yes when setup offers it. It is your decision, and with a no this flow cannot record or close an initiative's work. The remote must also accept that direct push: a branch protection that requires a pull request rejects it |
-| The base branch named to the tools, when it is not `main` | `integrate` and `close` refuse with `primary-not-on-base`, and `isswf-verify` looks for `origin/main` | Setup sets it when you accept the setup, or run the command below |
+| The records-only grant: the line `- Records-only direct push: granted` in `project-setup.md`, committed and pushed to the base branch | `integrate` refuses with `records-push-not-granted`, and `close` refuses with `close-preflight` and lists that code under `missing` | Say yes when setup offers it. It is your decision, and with a no this flow cannot record or close an initiative's work. If you change your mind later, add the line through a pull request, because the setup file is not a record. The remote must also accept that direct push: a branch protection that requires a pull request rejects it |
+| The base branch named to the tools, when it is not `main` | `integrate` refuses with `primary-not-on-base`, `close` refuses with `job-not-found` because it looks for the plan on `origin/main`, and `isswf-verify` looks for that branch too | Setup sets it when you accept the setup, or run the command below |
 
 The base branch key is local to each clone and is never committed, so set it again in every other clone. For a base branch named `master`:
 
@@ -92,7 +92,7 @@ Replace `/path/to/isswf-release` in the commands on this page with the absolute 
 ```bash
 PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/isswf/acpx"
 mkdir -p "$PREFIX"
-cp /path/to/isswf-release/delegation/package.json /path/to/isswf-release/delegation/package-lock.json "$PREFIX"/
+cp "/path/to/isswf-release/delegation/package.json" "/path/to/isswf-release/delegation/package-lock.json" "$PREFIX"/
 npm ci --prefix "$PREFIX" --ignore-scripts
 ```
 
@@ -101,7 +101,7 @@ Windows, with PowerShell:
 ```powershell
 $prefix = "$env:LOCALAPPDATA\isswf\acpx"
 New-Item -ItemType Directory -Force $prefix | Out-Null
-Copy-Item /path/to/isswf-release/delegation/package.json, /path/to/isswf-release/delegation/package-lock.json $prefix
+Copy-Item "/path/to/isswf-release/delegation/package.json", "/path/to/isswf-release/delegation/package-lock.json" $prefix
 npm ci --prefix $prefix --ignore-scripts
 ```
 

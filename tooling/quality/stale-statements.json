@@ -1064,6 +1064,21 @@
       "phrase": "The resource package contains no executable files",
       "reason": "the package ships modules that Pi loads as extensions",
       "since": "I0127/J015"
+    },
+    {
+      "phrase": "Integrating the change is your decision",
+      "reason": "an initiative start covers the merge on green CI",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "Integrar el cambio es decisión tuya",
+      "reason": "the Spanish flow data also states the merge rule",
+      "since": "I0127/J015"
+    },
+    {
+      "phrase": "Write factory issues and PRs in English",
+      "reason": "the project's language rule applies, and English only without one",
+      "since": "I0127/J015"
     }
   ]
 }

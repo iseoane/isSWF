@@ -29,8 +29,8 @@ Compruébalo antes de iniciar tu primera iniciativa. Un proyecto sin remoto o si
 | --- | --- | --- |
 | Un remoto de GitHub llamado `origin` al que puedas subir, y la CLI de GitHub `gh` con la sesión iniciada | `isswf-integrate` se detiene con `git fetch failed` y no se puede abrir ni fusionar ningún pull request | Añade el remoto, sube la rama base y ejecuta `gh auth login` |
 | Un flujo de CI que se ejecute en los pull requests | El pull request no tiene comprobaciones, lo que cuenta como pendiente, y la fusión se rechaza con `ci-not-green` | Añade el flujo y confírmalo en la rama base |
-| La autorización de solo registros: la línea `- Records-only direct push: granted` en `project-setup.md`, confirmada y subida a la rama base | `integrate` y `close` se rechazan con `records-push-not-granted` | Responde que sí cuando la configuración la ofrezca. Es tu decisión, y si respondes que no este recorrido no puede registrar ni cerrar el trabajo de una iniciativa. El remoto también debe aceptar esa subida directa: una protección de rama que exija un pull request la rechaza |
-| La rama base indicada a las herramientas, cuando no es `main` | `integrate` y `close` se rechazan con `primary-not-on-base`, e `isswf-verify` busca `origin/main` | La configuración la define cuando aceptas la configuración, o ejecuta el comando de abajo |
+| La autorización de solo registros: la línea `- Records-only direct push: granted` en `project-setup.md`, confirmada y subida a la rama base | `integrate` se rechaza con `records-push-not-granted`, y `close` se rechaza con `close-preflight` y muestra ese código en `missing` | Responde que sí cuando la configuración la ofrezca. Es tu decisión, y si respondes que no este recorrido no puede registrar ni cerrar el trabajo de una iniciativa. Si más adelante cambias de idea, añade la línea mediante un pull request, porque el archivo de configuración no es un registro. El remoto también debe aceptar esa subida directa: una protección de rama que exija un pull request la rechaza |
+| La rama base indicada a las herramientas, cuando no es `main` | `integrate` se rechaza con `primary-not-on-base`, `close` se rechaza con `job-not-found` porque busca el plan en `origin/main`, e `isswf-verify` también busca esa rama | Se define durante la configuración, cuando la aceptas, o ejecuta el comando de abajo |
 
 La clave de la rama base es local a cada clon y nunca se confirma en Git, así que vuelve a definirla en cada otro clon. Para una rama base llamada `master`:
 
@@ -92,7 +92,7 @@ Sustituye `/path/to/isswf-release` en los comandos de esta página por la ruta a
 ```bash
 PREFIX="${XDG_DATA_HOME:-$HOME/.local/share}/isswf/acpx"
 mkdir -p "$PREFIX"
-cp /path/to/isswf-release/delegation/package.json /path/to/isswf-release/delegation/package-lock.json "$PREFIX"/
+cp "/path/to/isswf-release/delegation/package.json" "/path/to/isswf-release/delegation/package-lock.json" "$PREFIX"/
 npm ci --prefix "$PREFIX" --ignore-scripts
 ```
 
@@ -101,7 +101,7 @@ Windows, con PowerShell:
 ```powershell
 $prefix = "$env:LOCALAPPDATA\isswf\acpx"
 New-Item -ItemType Directory -Force $prefix | Out-Null
-Copy-Item /path/to/isswf-release/delegation/package.json, /path/to/isswf-release/delegation/package-lock.json $prefix
+Copy-Item "/path/to/isswf-release/delegation/package.json", "/path/to/isswf-release/delegation/package-lock.json" $prefix
 npm ci --prefix $prefix --ignore-scripts
 ```
 
