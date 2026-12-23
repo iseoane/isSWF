@@ -82,6 +82,7 @@ For an explicit isSWF repository release request, read `.claude/skills/project-r
 ## Verification and delivery
 
 - Each functional unit must support Linux and Windows and consider both Pi and Claude Code within its accepted scope; verify the affected platform/host paths through their native mechanisms; shared behavior needs shared evidence, not unnecessary duplicate model calls. Missing capability or evidence is an explicit blocker, not a reason to accept Linux-only or single-host behavior, and does not widen the unit into a repository-wide portability rewrite. Do not weaken identity, authority, durability or recovery guarantees to claim parity.
+- isSWF is a product for other repositories. Test a change to a tool, guard or message in a project of another kind, with another language, CI and layout and none of this repository's folders, and also in a repository without isSWF when the change is a guard: extend `tests/isswf-foreign-projects.mjs`. A message names a file or tool of isSWF only as isSWF's own, for example with `<factory-root>/` before its path.
 - Select verification with `.agents/roles/references/review.md`; the author cannot supply required independent judgment. Keep failures and inconclusive results visible, and inspect the actual artifact before claiming success.
 - Technical verification, operator acceptance, publication and merge are separate states. CI must pass on the exact head before an authorized merge. For issue/PR content, use `.agents/roles/references/delivery.md`.
 

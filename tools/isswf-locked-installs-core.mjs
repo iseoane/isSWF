@@ -101,6 +101,16 @@ const declaredNote = ({ installs, problem, branch, ref }) => {
   return `This project declares no locked install. To declare one, add \`"lockedInstalls": ["<exact command>"]\` to \`${PROJECT_GUARDS_FILE}\` in its state directory (\`.isswf/\` or \`.factory/\`) on the base branch \`${branch}\` (<factory-root>/docs/en/operations.md, Declared locked installs).`;
 };
 
+// A command of the line that hides the directory is why a declared command, typed exactly, is still refused.
+const untrackedNote = (command, { installs }) => {
+  const hiding = installs.length
+    ? tokenize(command).find((segment) => DIRECTORY_COMMANDS_UNTRACKED.has(segment.command))?.command
+    : undefined;
+  return hiding === undefined
+    ? ''
+    : ` This line has \`${hiding}\`, which hides the directory it runs in, so no declared command is allowed in it: run the command without it, and declare the program by its path instead of activating an environment (<factory-root>/docs/en/operations.md, Declared locked installs).`;
+};
+
 const toolingNote = (tooling) =>
   tooling.length
     ? ` Also allowed: ${tooling.map((name) => `\`npm ci --prefix ${name} --ignore-scripts\``).join(' and ')}.`
@@ -168,5 +178,6 @@ export async function guardShellCommand(command, { cwd, git, toNative = (dir) =>
   } catch (error) {
     declaration = { ...declaration, installs: [], problem: error.message };
   }
-  return { deny: denyText(packageRefusal(`${declaredNote(declaration)}${toolingNote(declaration.tooling)}`)) };
+  const note = `${declaredNote(declaration)}${untrackedNote(command, declaration)}${toolingNote(declaration.tooling)}`;
+  return { deny: denyText(packageRefusal(note)) };
 }

@@ -1225,7 +1225,7 @@ assert.match(
     const pinnedReason = JSON.parse(pinned.stdout).hookSpecificOutput.permissionDecisionReason;
     assert.ok(
       pinnedReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.') &&
-        pinnedReason.includes("must hold the release's delegation/package.json"),
+        pinnedReason.includes("must hold the release's <factory-root>/delegation/package.json"),
       pinnedReason,
     );
 

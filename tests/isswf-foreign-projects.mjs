@@ -150,7 +150,7 @@ const ONLY_HERE =
 function foreignText(project, guard, text) {
   const rest = [source, source.replaceAll('\\', '/')]
     .reduce((message, path) => message.replaceAll(path, '<factory-root>'), text)
-    .replaceAll(`\`${project.install}\``, '')
+    .replaceAll(project.install, '')
     .replace(/isSWF's (?:pinned delegation install `[^`]*`|proposals pages \([^)]*\))|\{"owner":"isSWF"[^}]*\}/gu, '');
   const found = ONLY_HERE.exec(rest);
   return found

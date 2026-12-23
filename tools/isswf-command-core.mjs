@@ -355,11 +355,11 @@ function sleepSeconds({ command, args }) {
 
 const SHARED_NOTE =
   'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
-const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see .agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
+const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node <factory-root>/tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see <factory-root>/.agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
 /** The package refusal; `note` says what installs the project where the command runs allows. */
 export const packageRefusal = (note = '') => ({
   rule: 'package-acquisition',
-  reason: `Package acquisition is refused. Use the tools already installed. ${note}${note ? ' ' : ''}The pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` is allowed (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`,
+  reason: `Package acquisition is refused. Use the tools already installed. ${note}${note ? ' ' : ''}isSWF's pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` is allowed (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`,
 });
 
 // `node <path>/isswf-ci-state.mjs` reads a PR's CI state once, so it is a bounded check like `gh`.
@@ -568,7 +568,7 @@ export async function checkPinnedInstallInputs(command, { readRelease, readPrefi
   const releaseOverride = await readRelease(LOCK_OVERRIDE).catch(() => undefined);
   if (typeof releaseOverride === 'string')
     return refusePinned(
-      `The release delegation directory must not ship ${LOCK_OVERRIDE}; npm would use it instead of delegation/package-lock.json.`,
+      `The delegation directory of the isSWF release must not ship ${LOCK_OVERRIDE}; npm would use it instead of <factory-root>/delegation/package-lock.json.`,
     );
   for (const prefix of prefixes) {
     const prefixOverride = await readPrefix(prefix, LOCK_OVERRIDE).catch(() => undefined);
@@ -581,7 +581,7 @@ export async function checkPinnedInstallInputs(command, { readRelease, readPrefi
       const actual = await readPrefix(prefix, file).catch(() => undefined);
       if (typeof shipped !== 'string' || actual !== shipped)
         return refusePinned(
-          `The pinned delegation prefix ${prefix} must hold the release's delegation/package.json and delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`,
+          `The pinned delegation prefix ${prefix} must hold the release's <factory-root>/delegation/package.json and <factory-root>/delegation/package-lock.json unchanged; ${file} is missing or differs from the release copy.`,
         );
     }
   }

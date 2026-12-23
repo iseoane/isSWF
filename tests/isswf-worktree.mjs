@@ -57,8 +57,8 @@ assert.equal(
 assert.deepEqual(
   success.out.installs,
   [
-    { name: 'tooling/quality', status: 'not-applicable' },
-    { name: 'tooling/host-tests', status: 'not-applicable' },
+    { owner: 'isSWF', name: 'tooling/quality', status: 'not-applicable' },
+    { owner: 'isSWF', name: 'tooling/host-tests', status: 'not-applicable' },
   ],
   'a project without the locked prefixes reports each install as not-applicable',
 );
@@ -302,8 +302,8 @@ const WIN_BASE = 'a'.repeat(40);
   assert.equal(result.ok, true);
   assert.equal(result.path, destination);
   assert.deepEqual(result.installs, [
-    { name: 'tooling/quality', status: 'installed' },
-    { name: 'tooling/host-tests', status: 'installed' },
+    { owner: 'isSWF', name: 'tooling/quality', status: 'installed' },
+    { owner: 'isSWF', name: 'tooling/host-tests', status: 'installed' },
   ]);
   const add = fake.calls.find((call) => call.argv[3] === 'worktree');
   assert.deepEqual(add, {

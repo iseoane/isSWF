@@ -321,6 +321,7 @@ const testTable = [
   ['docsOnlyResult', 'tests/docs-only.mjs'],
   ['auditDependenciesResult', 'tests/audit-dependencies.mjs'],
   ['gitBlobsResult', 'tests/git-blobs.mjs'],
+  ['foreignProjectsResult', 'tests/isswf-foreign-projects.mjs'],
 ];
 const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
 const tasks = [

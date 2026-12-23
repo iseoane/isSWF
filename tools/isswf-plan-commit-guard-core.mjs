@@ -602,7 +602,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
     )
       return {};
     const unreadable = problems.length
-      ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map((item) => `- ${item}`).join('\n')}\nFix the plan with tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.`
+      ? `isSWF plan commit guard: git commit refused. isswf-status cannot read back ${problems.length === 1 ? 'this plan' : 'these plans'}:\n${problems.map((item) => `- ${item}`).join('\n')}\nFix the plan with <factory-root>/tools/isswf-plan-edit.mjs or by hand, stage it, and commit again.`
       : '';
     // A local record often cannot pass on Windows, where checks limited to other platforms do not run, so the CI record leads there.
     const route = (initiative) =>
@@ -610,7 +610,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         ? `Record a passing CI run with \`source: "ci"\` and its run URL (or run \`isswf-verify --tier initiative --record ${initiative}\` if every check runs on Windows)`
         : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`;
     const malformed = violations.length
-      ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map((item) => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node tools/isswf-record-check.mjs\` reports the same violations.`
+      ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map((item) => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node <factory-root>/tools/isswf-record-check.mjs\` reports the same violations.`
       : '';
     const open = closes.map(
       ({ initiative, found }) =>

@@ -112,7 +112,7 @@ export async function checkRecordsPush({ command, cwd, git }) {
         const offending = others.find((path) => !isTypedRecordPath(setup.state, path) || !regular.has(path));
         if (offending !== undefined)
           return {
-            deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, a regular Markdown file directly under ${setup.state}/retrospectives/ or docs/en|es/future-actions.md, so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+            deny: `isSWF records push guard: git push to ${base} refused. ${offending} is not a work record under ${setup.state}/initiatives/, a regular Markdown file directly under ${setup.state}/retrospectives/ or isSWF's proposals pages (\`docs/en/future-actions.md\`, \`docs/es/future-actions.md\`), so the change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
           };
         if (!setup.granted)
           return {
