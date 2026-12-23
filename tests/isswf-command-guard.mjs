@@ -12,6 +12,18 @@ const { HEREDOC, QUOTED, tokenize, checkCommand, guardCommand } = await load('to
 const { gitFixtureArgs, initRepository } = await load('tests/support/git-fixture.mjs');
 const { default: registerGuard } = await load('tools/isswf-command-guard-pi-extension.mjs');
 const { checkRecordLocation } = await load('tools/isswf-record-guard-core.mjs');
+const { guardShellCommand } = await load('tools/isswf-locked-installs-core.mjs');
+// A refused install names what the checkout's declaration allows, so the hooks' expected text depends on the checkout.
+const installDenyAt = async (command, cwd) =>
+  (
+    await guardShellCommand(command, {
+      cwd,
+      git: async (argv, dir) => {
+        const { status, stdout } = spawnSync('git', argv, { cwd: dir, encoding: 'utf8', windowsHide: true });
+        return { exitCode: status, stdout: stdout ?? '' };
+      },
+    })
+  ).deny;
 const fallbackPins = {
   acpx: { name: 'acpx', version: '0.27.1', bin: 'acpx' },
   adapters: {
@@ -821,8 +833,12 @@ assert.deepEqual(guardCommand(''), {});
 const hooks = await readFile(join(source, 'hooks/register.tsx'), 'utf8');
 const hook = hooks.slice(hooks.indexOf("on('tool.call'"));
 const coreImport = /import \{([^}]*)\} from '\.\.\/tools\/isswf-command-core\.mjs'/u.exec(hooks)?.[1] ?? '';
-assert.ok(/\bguardCommand\b/u.test(coreImport), 'the hook imports the shared core');
-const shellAt = hook.indexOf('guardCommand(');
+assert.match(
+  hooks,
+  /import \{ guardShellCommand \} from '\.\.\/tools\/isswf-locked-installs-core\.mjs'/u,
+  'the hook imports the shared verdict',
+);
+const shellAt = hook.indexOf('guardShellCommand(');
 assert.ok(hook.slice(0, shellAt).includes('branches.usesIsswf('), 'the command guard applies only where isSWF is used');
 assert.ok(shellAt > 0 && shellAt < hook.indexOf('await next(e)'), 'the guard runs before the tool is called');
 assert.ok(
@@ -1162,7 +1178,13 @@ assert.match(
 
     // A shell call goes through the command guard.
     const install = 'npm install left-pad';
-    denies(hook(event('Bash', { command: install })), guardCommand(install).deny, 'package install');
+    const installed = hook(event('Bash', { command: install }));
+    assert.equal(installed.status, 0, installed.stderr);
+    // The reason is the core's, plus what the checkout's declaration allows.
+    const installReason = JSON.parse(installed.stdout).hookSpecificOutput.permissionDecisionReason;
+    assert.ok(installReason.startsWith('isSWF command guard (package-acquisition): Package acquisition is refused.'));
+    assert.match(installReason, /could not be read, so none is allowed: neither refs\/remotes\/origin\/main/u);
+    assert.equal(installed.stdout, denial(installReason), 'package install');
     const waiting = 'sleep 901 && gh pr checks 1';
     assert.equal(typeof guardCommand(install).deny, 'string');
     assert.equal(typeof guardCommand(waiting).deny, 'string');
@@ -1288,7 +1310,7 @@ assert.match(
         refused(readOnly('{not json', flags), `${mode}: malformed input`);
         assert.equal(
           readOnly(event('Bash', { command: install }), flags).stdout,
-          denial(guardCommand(install).deny),
+          denial(await installDenyAt(install, checkout)),
           mode,
         );
         assert.equal(
@@ -1437,7 +1459,9 @@ assert.match(
     // `shell` goes through the shared shell-call decision: a guarded command is denied with the guard's reason, a plain one allowed.
     const install = 'npm install left-pad';
     assert.equal(typeof guardCommand(install).deny, 'string');
-    deniedCall(hook(call('shell', { command: install })), 'package install', guardCommand(install).deny);
+    const installDeny = await installDenyAt(install, checkout);
+    assert.ok(installDeny.startsWith('isSWF command guard (package-acquisition):'));
+    deniedCall(hook(call('shell', { command: install })), 'package install', installDeny);
     for (const command of ['ls -la', 'git status --short', 'node tests/isswf-dispatch.mjs .'])
       allowedCall(hook(call('shell', { command })), `a plain command is allowed: ${command}`);
 
@@ -1557,7 +1581,7 @@ assert.match(
     const guard = await register({ nodePath: process.execPath, hookScript: hookPath, checkout, branch: 'assigned' });
     assert.equal(await guard({ tool: 'shell', input: { command: 'ls -la' } }), undefined, 'an allowed call returns');
     await assert.rejects(guard({ tool: 'shell', input: { command: install } }), {
-      message: guardCommand(install).deny,
+      message: installDeny,
     });
     await assert.rejects(guard({ tool: 'write', input: { path: outside, content: 'x' } }), { message: refusedWrite });
     await assert.rejects(guard({ tool: 'webfetch', input: { url: 'https://example.invalid' } }), /webfetch/u);

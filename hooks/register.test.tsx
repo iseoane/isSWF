@@ -1403,9 +1403,9 @@ function declaringHost(on: any) {
   on('state.set', () => ({ value: { isSet: true, version: 1 } }));
   on('env.get', () => ({ value: undefined }));
   on('fs.read', () => ({ deny: 'ENOENT' }));
-  on('process.run', (_: unknown, e: { argv: string[]; cwd?: string; options?: { cwd?: string } }) => {
+  on('process.run', (_: unknown, e: { argv: string[]; init?: { cwd?: string } }) => {
     const command = e.argv.filter((word) => word !== '--no-optional-locks' && word !== '--no-replace-objects').slice(1);
-    const cwd = e.cwd ?? e.options?.cwd ?? '/p';
+    const cwd = e.init?.cwd ?? '/p';
     const answers: Record<string, string> = {
       'rev-parse --show-toplevel': '/p\n',
       'ls-files --cached --others -- .isswf .factory': '.isswf/project-guards.json\n',

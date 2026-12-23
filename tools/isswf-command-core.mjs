@@ -197,7 +197,8 @@ function parseGit(args, vars) {
 /**
  * Splits a command into segments on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text.
  * Each segment has its `words`, its normalized `command` (a lower-case basename without `.cmd` or `.exe`) with its `args`, the
- * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`).
+ * parenthesis and brace `depth`, and the ids of the loops it is inside (`loops`). `raw` holds its words before keywords, redirections
+ * and prefixes are dropped, and `before` and `after` the operators around it (undefined at either end of the command).
  * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
  * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
  * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
@@ -225,8 +226,11 @@ export function tokenize(command) {
     for (let i = loops.length - 1; i >= 0; i--) if (loops[i].awaiting) loops.splice(i, 1);
   };
 
-  const endSegment = () => {
+  // The operator before the segment being read.
+  let before;
+  const endSegment = (after) => {
     let rest = current;
+    const raw = current;
     current = [];
     if (!rest.length) return;
     let valueHeader = false;
@@ -255,6 +259,9 @@ export function tokenize(command) {
     if (BRACE_LOOP_COMMANDS.has(name)) openLoop().awaiting = true;
     const segment = {
       words: rest,
+      raw,
+      before,
+      after,
       command: name,
       args: words.slice(1),
       depth,
@@ -285,7 +292,8 @@ export function tokenize(command) {
       continue;
     }
     header = undefined;
-    endSegment();
+    endSegment(token.op);
+    before = token.op;
     if (token.op === '(') {
       if (header) header.paren = depth;
       else dropAwaiting();
@@ -348,7 +356,11 @@ function sleepSeconds({ command, args }) {
 const SHARED_NOTE =
   'This is a process rule, not a retry signal: do not rephrase the command to get past it. Use the alternative, or report the blocker.';
 const CI_REASON = `Continuous CI waiting is refused. Use a native completion event (\`gh pr checks --watch\` or \`gh run watch\`, in the background where the host supports it), one bounded deferred check (one sleep of at most ${MAX_SLEEP_SECONDS} seconds, then one \`gh pr checks\` or \`node tools/isswf-ci-state.mjs --pr <n>\`), or report CI as pending; see .agents/roles/references/feature-delivery.md. ${SHARED_NOTE}`;
-const PACKAGE_REASON = `Package acquisition is refused. Use the installed local tools: \`node tooling/quality/node_modules/oxlint/bin/oxlint --config tooling/quality/oxlint.config.json tools tests tooling/quality\` and \`node tooling/quality/node_modules/knip/bin/knip.js --config tooling/quality/knip.json --no-progress\` (docs/en/development.md, Quality checks). The only installs allowed are \`npm ci --prefix tooling/quality --ignore-scripts\`, \`npm ci --prefix tooling/host-tests --ignore-scripts\`, and the pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`;
+/** The package refusal; `note` says what installs the project where the command runs allows. */
+export const packageRefusal = (note = '') => ({
+  rule: 'package-acquisition',
+  reason: `Package acquisition is refused. Use the tools already installed. ${note}${note ? ' ' : ''}The pinned delegation install \`npm ci --prefix <pinned prefix> --ignore-scripts\` is allowed (the pinned prefix is an absolute path ending in /isswf/acpx, with optional --no-audit and --no-fund). ${SHARED_NOTE}`,
+});
 
 // `node <path>/isswf-ci-state.mjs` reads a PR's CI state once, so it is a bounded check like `gh`.
 const CI_STATE_TOOL = /(?:^|[\\/])isswf-ci-state\.mjs$/u;
@@ -461,6 +473,8 @@ const VALUE_FLAGS = new Set([
   '--dir',
   '-C',
   '--filter',
+  '--directory',
+  '--project',
 ]);
 // The first word that is neither a flag nor the value of a flag that takes one.
 function subcommand(args, from = 0) {
@@ -472,21 +486,35 @@ function subcommand(args, from = 0) {
 }
 
 const INSTALLERS = {
-  npm: ['install', 'i', 'add', 'exec', 'x'],
+  npm: ['install', 'i', 'add', 'exec', 'x', 'update', 'up', 'upgrade', 'udpate', 'create'],
   // `pnpm exec` runs a binary the project already installed; it never fetches one, unlike `npm exec` and `pnpm dlx`.
   pnpm: ['dlx', 'add', 'install', 'i'],
   yarn: ['dlx', 'add', 'install'],
   bun: ['add', 'install', 'i', 'x'],
+  go: ['install', 'get'],
+  poetry: ['add', 'install'],
+  uv: ['add', 'sync'],
+  gem: ['install', 'i'],
+  composer: ['install', 'i'],
 };
-const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'corepack']);
+const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'pipx', 'corepack']);
+// A bare call of these installs; with only a version or help flag it prints and exits.
+const BARE_INSTALLERS = new Set(['yarn', 'bundle']);
+const INFORMATION_FLAG = /^(?:-v|--version|-h|--help)$/u;
 
-function acquires({ command, args }) {
+export function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
   const { name, next } = subcommand(args);
   if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
-  if (command === 'yarn' && name === undefined) return !args.some((arg) => /^(?:-v|--version|-h|--help)$/u.test(arg));
+  // `npm init <package>` downloads and runs a `create-<package>`; without one it only writes a manifest.
+  if (command === 'npm' && (name === 'init' || name === 'innit')) return subcommand(args, next).name !== undefined;
+  if (BARE_INSTALLERS.has(command) && name === undefined) return !args.some((arg) => INFORMATION_FLAG.test(arg));
+  if (command === 'bundle') return name === 'install';
   if (command === 'pip' || command === 'pip3') return name === 'install';
-  if (command === 'uv') return (name === 'pip' || name === 'tool') && subcommand(args, next).name === 'install';
+  if (command === 'uv' && (name === 'pip' || name === 'tool')) return subcommand(args, next).name === 'install';
+  // `cargo +<toolchain> install` names the toolchain first.
+  if (command === 'cargo') return (name?.startsWith('+') ? subcommand(args, next).name : name) === 'install';
+  if (command === 'dotnet') return name === 'add' && args.slice(next, next + 2).includes('package');
   if (/^(?:python[\d.]*|py)$/u.test(command)) {
     const at = args.indexOf('-m');
     return at >= 0 && /^pip[\d.]*$/u.test(args[at + 1] ?? '') && subcommand(args, at + 2).name === 'install';
@@ -494,8 +522,7 @@ function acquires({ command, args }) {
   return INSTALLERS[command]?.includes(name) ?? false;
 }
 
-const packageAcquisition = (segments) =>
-  segments.some(acquires) ? { rule: 'package-acquisition', reason: PACKAGE_REASON } : undefined;
+const packageAcquisition = (segments) => (segments.some(acquires) ? packageRefusal() : undefined);
 
 const PINNED_FILES = ['package.json', 'package-lock.json'];
 const LOCK_OVERRIDE = 'npm-shrinkwrap.json';
@@ -608,6 +635,8 @@ export function checkCommand(command, rules = RULES) {
   return undefined;
 }
 
+export const denyText = ({ rule, reason }) => `isSWF command guard (${rule}): ${reason}`;
+
 /**
  * The verdict a host applies before a shell command runs: `{ deny }` with the refusal text, or `{}`.
  * It fails open: this guard enforces a process rule, not an authority, so an error in it must not block every shell call.
@@ -615,7 +644,7 @@ export function checkCommand(command, rules = RULES) {
 export function guardCommand(command, rules) {
   try {
     const refusal = checkCommand(command, rules);
-    return refusal ? { deny: `isSWF command guard (${refusal.rule}): ${refusal.reason}` } : {};
+    return refusal ? { deny: denyText(refusal) } : {};
   } catch {
     return {};
   }

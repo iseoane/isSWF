@@ -2,7 +2,7 @@ import { update } from 'claude-code';
 import type { EngineInterface, Register, Timer } from 'claude-code';
 
 import { assignmentOf, checkBranch, observeBranch, refreshBranches } from '../tools/isswf-branch-guard-core.mjs';
-import { checkPinnedInstallInputs, guardCommand, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs';
+import { checkPinnedInstallInputs, HEREDOC, QUOTED } from '../tools/isswf-command-core.mjs';
 import {
   compactionInstructions,
   isCoordinatorSkill,
@@ -23,6 +23,7 @@ import { acceptedLaunches, checkPlanCommit } from '../tools/isswf-plan-commit-gu
 import { checkVerificationCommit } from '../tools/isswf-verification-guard-core.mjs';
 import { checkRecordsPush } from '../tools/isswf-records-push-guard-core.mjs';
 import { checkIntegrationGate } from '../tools/isswf-integration-gate-core.mjs';
+import { guardShellCommand } from '../tools/isswf-locked-installs-core.mjs';
 import { gateCoverage } from '../tools/isswf-handoff-coverage-core.mjs';
 import { findUndispatched, freshUndispatched, undispatchedWarning } from '../tools/isswf-undispatched-core.mjs';
 import { checkRecordLocation, guardRecord } from '../tools/isswf-record-guard-core.mjs';
@@ -874,11 +875,27 @@ export const register: Register = (on, options) => {
     // A delegated child's shell calls reach this hook too. Both cores fail open, so a fault in them never blocks a call.
     if (e.tool === 'Bash' || e.tool === 'PowerShell') {
       const command = (e as { command?: unknown }).command;
+      // The hook runtime has no process platform; Windows sets OS=Windows_NT, and an unknown platform, or a failed lookup, gets the default wording.
+      // The lookup has its own try so that a fault in it cannot skip the guards below.
+      let platform: string | undefined;
+      try {
+        platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : undefined;
+      } catch {}
       // Like the branch, push and integration guards, the command guard applies only in a Git checkout that uses isSWF.
       try {
         const top = await gitRun($, ['rev-parse', '--show-toplevel'], await $.session.cwd());
         if (top.exitCode === 0 && (await branches.usesIsswf(top.stdout.trim()))) {
-          const verdict = guardCommand(command);
+          const verdict = await guardShellCommand(command, {
+            cwd: await $.session.cwd(),
+            // A truncated declaration would be judged as if complete, so it counts as unreadable.
+            git: async (argv: string[], cwd: string) => {
+              const { exitCode, stdout, isStdoutTruncated } = await gitRun($, argv, cwd);
+              if (isStdoutTruncated) throw new Error('git-output-limit');
+              return { exitCode, stdout };
+            },
+            // Git Bash on Windows spells `C:/repo` as `/c/repo`.
+            toNative: (dir: string) => (platform === 'win32' ? dir.replace(/^\/([A-Za-z])(?=\/|$)/u, '$1:') : dir),
+          });
           if ('deny' in verdict) return { deny: verdict.deny };
           const inputs = await checkPinnedInstallInputs(command, {
             readRelease: (file: string) => $.fs.read(joiner($.plugin.root)($.plugin.root, 'delegation', file)),
@@ -886,12 +903,6 @@ export const register: Register = (on, options) => {
           });
           if (inputs !== undefined) return { deny: `isSWF command guard (${inputs.rule}): ${inputs.reason}` };
         }
-      } catch {}
-      // The hook runtime has no process platform; Windows sets OS=Windows_NT, and an unknown platform, or a failed lookup, gets the default wording.
-      // The lookup has its own try so that a fault in it cannot skip the guards below.
-      let platform: string | undefined;
-      try {
-        platform = (await $.env.get('OS')) === 'Windows_NT' ? 'win32' : undefined;
       } catch {}
       try {
         const assignment = e.agentId === undefined ? undefined : (await $.state.get(ASSIGNED)).value?.[e.agentId];

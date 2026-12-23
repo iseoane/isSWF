@@ -1,6 +1,8 @@
 // Creates one job worktree and prepares it: `git worktree add -b <branch> <path> <base>` followed by the two locked
-// installs, refusing an existing path or branch before anything is created. The platform's own path module and the
+// installs and the ones the project declares, refusing an existing path or branch before anything is created. The platform's own path module and the
 // process runner are injected, so the Windows path semantics are testable on either host.
+
+import { readDeclaration } from './isswf-locked-installs-core.mjs';
 
 // The locked installs a prepared worktree needs before lint, dead-code and the host hook tests can run.
 export const LOCKED_INSTALLS = ['tooling/quality', 'tooling/host-tests'];
@@ -68,9 +70,19 @@ async function compareWithInitiativeTip(git, initiative, baseSha, allowBase) {
   return { initiative: { ref, tip, ...relation }, allowBase };
 }
 
+// A declared command is plain words, so it needs no shell. On Windows it runs through `cmd`, which finds a `.cmd` shim as a
+// process start does not, and reads a `/` in the command's own path as a switch.
+function declaredArgv(command, pathApi) {
+  const [program, ...args] = command.split(' ');
+  return pathApi.sep === '\\'
+    ? ['cmd.exe', '/d', '/s', '/c', program.replaceAll('/', '\\'), ...args]
+    : [program, ...args];
+}
+
 /**
  * Validates the assignment, creates the worktree on the new branch at the base and runs every locked install that
- * the created worktree's tree carries (one whose prefix has no package.json in that tree is `not-applicable`).
+ * the created worktree's tree carries (one whose prefix has no package.json in that tree is `not-applicable`), then the
+ * `lockedInstalls` the base branch declares (`readDeclaration`), each reported with its `command`.
  * With `initiative`, the resolved base must be the tip of that initiative's branch, read without network access from
  * `refs/remotes/origin/initiative/<id>` when it exists (where `isswf-integrate` pushes) unless the local branch is its descendant, else from the local branch;
  * `allowBase` (a stated reason) accepts another base and is reported.
@@ -117,6 +129,18 @@ export async function prepareWorktree({ project, branch, path: destination, base
     });
   const comparison =
     initiative === undefined ? undefined : await compareWithInitiativeTip(git, initiative, baseSha, allowBase);
+  const declaration = await readDeclaration({
+    git: async (argv, cwd) => {
+      const { status, stdout } = await deps.run(['git', '-C', cwd, ...argv], cwd);
+      return { exitCode: status, stdout };
+    },
+    dir: project,
+  });
+  // A repository without the base branch has no declaration to run; a declaration that cannot be read stops here.
+  if (declaration.problem !== undefined && !declaration.noBase)
+    throw Object.assign(new Error(`project-guards-invalid: ${declaration.problem}`), {
+      code: 'project-guards-invalid',
+    });
   await step(
     deps.run,
     ['git', '-C', project, 'worktree', 'add', '-b', branchName, target, baseSha],
@@ -143,6 +167,10 @@ export async function prepareWorktree({ project, branch, path: destination, base
       installs.push({ name, status: 'failed' });
       throw error;
     }
+  }
+  for (const command of declaration.installs) {
+    await step(deps.run, declaredArgv(command, pathApi), target, 'install-failed', { step: command });
+    installs.push({ command, status: 'installed' });
   }
   return {
     ok: true,
