@@ -35,13 +35,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, the risk floor, its caller and a project declaration read at the base by three commands
 - Objective: The merge-risk floor reads the content of the change, and a project can declare its own CI and quality paths
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -51,7 +51,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V003 pass with no findings; job tier passed at 3d0cf031 (60 passed); the floors read test changes and project-guards.json is read at the base
+- merge risk: medium (V003)
 
 ## J003
 
