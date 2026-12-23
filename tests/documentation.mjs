@@ -21,6 +21,9 @@ try {
   for (const path of [
     'docs',
     '.agents',
+    'tools',
+    'hooks',
+    'package.json',
     'README.md',
     'README.es.md',
     'GLOSSARY.md',
@@ -51,6 +54,18 @@ try {
   await writeFile(technical, Buffer.concat([guide, Buffer.from('\nRun `node .audit/verify-obsolete.mjs`.\n')]));
   check(/Stale statement in current guide/u);
   await writeFile(technical, guide);
+  check();
+  // A file that names a guide section or page is checked against the pages and against what the release ships.
+  const mutate = async (path, from, to, expected) => {
+    const file = join(root, path);
+    const text = await readFile(file, 'utf8');
+    assert.ok(text.includes(from), `${path} holds ${from}`);
+    await writeFile(file, text.replaceAll(from, to));
+    check(expected);
+    await writeFile(file, text);
+  };
+  await mutate('.agents/roles/worker.md', '"Record creation"', '"Record making"', /names no section "Record making"/u);
+  await mutate('tools/factory-package.mjs', "  'docs/en/records.md',\n", '', /docs\/en\/records\.md.*not in the release package/u);
   check();
   console.log(
     'PASS documentation: current links and mirrors, historical-procedure refusal; disposable mutations only, no examples executed',
