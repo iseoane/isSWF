@@ -353,13 +353,13 @@ Integration: initiative-branch
 
 ## J017
 
-- Status: in-progress
+- Status: completed
 - Size: M, an optional field of the verification runner, its consumer, the order of the rows and two tests
 - Objective: The job tier takes less time with the same checks and the same evidence
 - Depends on: J012, J016
 - Brief: [brief-r1.md](jobs/J017/brief-r1.md)
 - Blocker: None.
-- Next step: Worker attempt A001 on `i0127-j017-a001`.
+- Next step: None.
 
 ### Acceptance
 
@@ -369,7 +369,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 and V002 pass, F1 to F4 fixed; job tier green with 73 passed; the full budget comparison went from 350 s to 184 s
+- merge risk: medium (V002)
 
 ## J018
 
