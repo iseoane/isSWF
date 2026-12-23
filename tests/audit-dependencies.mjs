@@ -71,7 +71,7 @@ process.exitCode = answer.includes('GHSA') || answer.includes('message') ? 1 : 0
   for (const directory of DIRECTORIES) assert.match(passed.stdout, new RegExp(`^${directory}: 0 alert`, 'mu'));
 
   for (const directory of DIRECTORIES)
-    for (const severity of ['high', 'critical']) {
+    for (const severity of ['high', 'critical', 'unheard-of']) {
       const refused = await audit({ answers: { [directory]: alert(severity) } });
       assert.equal(refused.status, 1, `${severity} in ${directory}`);
       assert.match(refused.stdout, new RegExp(`ALERT: ${directory}: child, ${severity}, GHSA-aaaa-bbbb-cccc`, 'u'));

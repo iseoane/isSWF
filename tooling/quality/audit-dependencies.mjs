@@ -8,7 +8,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const AUDITED = ['delegation', 'tooling/host-tests', 'tooling/quality'];
-const BLOCKING = ['high', 'critical'];
+// Every other severity blocks, so one that npm adds later is not let through.
+const NOT_BLOCKING = ['info', 'low', 'moderate'];
 const KEYS = ['advisory', 'directory', 'expires', 'reason'];
 
 const isDate = (value) =>
@@ -70,7 +71,7 @@ function judge({ directory, alerts, exceptions, today }) {
   for (const { advisory, name, severity, title } of alerts) {
     const what = `${directory}: ${name}, ${severity}, ${advisory} (${title})`;
     const exception = exceptions.find((entry) => entry.directory === directory && entry.advisory === advisory);
-    if (!BLOCKING.includes(severity) && severity !== undefined) lines.push(`below the limit: ${what}`);
+    if (NOT_BLOCKING.includes(severity)) lines.push(`below the limit: ${what}`);
     else if (exception !== undefined && exception.expires >= today)
       lines.push(`accepted until ${exception.expires}: ${what}: ${exception.reason}`);
     else {
