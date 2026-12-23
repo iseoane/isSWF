@@ -280,6 +280,7 @@ try {
     'tools/isswf-handoff-core.mjs',
     'tools/isswf-command-guard-pi-extension.mjs',
     'tools/isswf-command-core.mjs',
+    'tools/isswf-locked-installs-core.mjs',
     'tools/isswf-branch-guard-core.mjs',
     'tools/isswf-compaction-pi-extension.mjs',
     'tools/isswf-initiatives-pi-extension.mjs',

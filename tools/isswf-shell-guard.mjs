@@ -5,9 +5,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBranch, observeFromFiles, refreshBranches, targetDir } from './isswf-branch-guard-core.mjs';
-import { checkPinnedInstallInputs, guardCommand, tokenize } from './isswf-command-core.mjs';
+import { checkPinnedInstallInputs, tokenize } from './isswf-command-core.mjs';
 import { gateCoverage } from './isswf-handoff-coverage-core.mjs';
 import { checkIntegrationGate, ghPullRequests } from './isswf-integration-gate-core.mjs';
+import { guardShellCommand } from './isswf-locked-installs-core.mjs';
 import { acceptedLaunches, checkPlanCommit } from './isswf-plan-commit-guard-core.mjs';
 import { checkRecordsPush } from './isswf-records-push-guard-core.mjs';
 import { checkVerificationCommit } from './isswf-verification-guard-core.mjs';
@@ -64,8 +65,8 @@ export async function repositoryUsesIsswf(dir) {
 }
 
 /** The reason a worker's shell `command` is refused (a guarded command, or a pinned delegation install whose inputs differ from the release's), or undefined when it is allowed. */
-async function shellCommandDeny(command) {
-  const { deny } = guardCommand(command);
+async function shellCommandDeny(command, cwd) {
+  const { deny } = await guardShellCommand(command, { cwd, git, toNative: nativeDir });
   if (deny !== undefined) return deny;
   const inputs = await checkPinnedInstallInputs(command, {
     readRelease: (file) => readFile(join(RELEASE_ROOT, 'delegation', file), 'utf8'),
@@ -108,7 +109,7 @@ export async function shellCallDecision({ command, cwd, store, assignment }) {
   // Like the branch, push and integration guards, the command guard applies only in a Git checkout that uses isSWF.
   const top = await git(['rev-parse', '--show-toplevel'], cwd);
   if (top.exitCode === 0 && (await usesIsswf(top.stdout.trim()))) {
-    const deny = await shellCommandDeny(command);
+    const deny = await shellCommandDeny(command, cwd);
     if (deny !== undefined) return { deny };
   }
   if (assignment !== undefined) {

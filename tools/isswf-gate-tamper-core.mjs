@@ -3,6 +3,7 @@
 // (I0108 J015) can read the same flags. Paths are matched in lower case with `/` separators, so a Windows or case-insensitive spelling is flagged too;
 // only the Java, Kotlin and C# test names are matched in their own case. A project adds CI and quality paths in `<state>/project-guards.json`.
 
+import { stripPrefixes } from './isswf-command-core.mjs';
 import { matchPersonPaths } from './isswf-person-paths-core.mjs';
 
 const CHECK_TOOLS = [
@@ -137,11 +138,23 @@ export function patchLines(patch) {
 }
 
 export const PROJECT_GUARDS_FILE = 'project-guards.json';
-const GUARD_LISTS = ['ciPaths', 'qualityPaths'];
-const NO_GUARDS = { ciPaths: [], qualityPaths: [] };
+const GUARD_LISTS = ['ciPaths', 'qualityPaths', 'lockedInstalls'];
+const NO_GUARDS = { ciPaths: [], qualityPaths: [], lockedInstalls: [] };
+// Words that every shell and a process started without one read alike, on Linux and Windows.
+const PLAIN_COMMAND = /^[\w@./:=+,-]+(?: [\w@./:=+,-]+)*$/u;
+
+// Why a locked install cannot be run and compared as written, or undefined when it can.
+function commandFault(command) {
+  if (!PLAIN_COMMAND.test(command))
+    return 'must be plain words separated by single spaces (letters, digits and _ @ . / : = + , -), with no shell operator, quote, expansion or redirection';
+  const words = command.split(' ');
+  if (/^[A-Za-z_]\w*\+?=/u.test(words[0])) return 'must not start with an environment assignment';
+  if (words[0] === 'time' || stripPrefixes(words) !== words) return 'must not start with a wrapper prefix';
+  return undefined;
+}
 
 /**
- * The `{ ciPaths, qualityPaths }` a project declares; both empty when there is no file (`source` undefined). A file that does not parse
+ * The `{ ciPaths, qualityPaths, lockedInstalls }` a project declares; all empty when there is no file (`source` undefined). A file that does not parse
  * or breaks the schema throws code `project-guards-invalid` with the reason in `detail`, so it is never read as absent.
  */
 export function parseProjectGuards(source) {
@@ -157,14 +170,23 @@ export function parseProjectGuards(source) {
   if (record?.schemaVersion !== 1) throw invalid('"schemaVersion" must be 1');
   const unknown = Object.keys(record).find((key) => key !== 'schemaVersion' && !GUARD_LISTS.includes(key));
   if (unknown !== undefined) throw invalid(`unknown key "${unknown}"`);
-  return Object.fromEntries(
+  const guards = Object.fromEntries(
     GUARD_LISTS.map((key) => {
       const list = Object.hasOwn(record, key) ? record[key] : [];
-      if (!Array.isArray(list) || !list.every((glob) => typeof glob === 'string' && glob.trim() !== ''))
-        throw invalid(`"${key}" must be an array of non-empty strings`);
+      const blankAllowed = key === 'lockedInstalls';
+      if (
+        !Array.isArray(list) ||
+        !list.every((entry) => typeof entry === 'string' && (blankAllowed || entry.trim() !== ''))
+      )
+        throw invalid(`"${key}" must be an array of ${blankAllowed ? '' : 'non-empty '}strings`);
       return [key, list];
     }),
   );
+  for (const command of guards.lockedInstalls) {
+    const fault = commandFault(command);
+    if (fault) throw invalid(`"lockedInstalls" entry ${JSON.stringify(command)} ${fault}`);
+  }
+  return guards;
 }
 
 /**

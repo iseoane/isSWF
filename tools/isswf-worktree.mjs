@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Coordinator command that creates a job worktree and prepares it: `git worktree add -b <branch> <path> <base>`
-// followed by the two locked installs (`tooling/quality` and `tooling/host-tests`), refusing an existing path or
+// followed by the two locked installs (`tooling/quality` and `tooling/host-tests`) and the project's declared ones, refusing an existing path or
 // branch before anything is created and reporting one JSON object.
 import { lstat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -46,12 +46,20 @@ const run = (argv, cwd) =>
     execFile(
       argv[0],
       argv.slice(1),
-      { cwd, windowsHide: true, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 },
+      {
+        cwd,
+        windowsHide: true,
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+        // `cmd` then finds a program on PATH only, not one that the checkout holds under the same name.
+        env: { ...process.env, NoDefaultCurrentDirectoryInExePath: '1' },
+      },
       (error, stdout, stderr) => {
         done({
           status: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
           stdout: stdout ?? '',
-          stderr: stderr ?? '',
+          // A program that did not start, such as one that is not installed, has only the error's text.
+          stderr: stderr || (error?.message ?? ''),
         });
       },
     );

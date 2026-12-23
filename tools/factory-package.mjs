@@ -33,6 +33,7 @@ export const nativePiResources = [
   'tools/isswf-command-guard-pi-extension.mjs',
   'tools/isswf-codegraph-guard-core.mjs',
   'tools/isswf-command-core.mjs',
+  'tools/isswf-locked-installs-core.mjs',
   'tools/isswf-shell-guard.mjs',
   'tools/isswf-acpx-pins.mjs',
   'tools/isswf-branch-guard-core.mjs',

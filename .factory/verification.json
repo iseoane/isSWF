@@ -260,7 +260,9 @@
         "tests/isswf-integration-gate.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/integration-gate-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -288,7 +290,9 @@
         "tests/isswf-integration-gate-config.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/integration-gate-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -316,7 +320,9 @@
         "tests/isswf-integration-gate-pi.mjs",
         "tests/support/git-fixture.mjs",
         "tests/support/integration-gate-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -336,7 +342,9 @@
         "tools/isswf-undispatched-core.mjs",
         "hooks/register.tsx",
         "tests/isswf-undispatched.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -668,7 +676,8 @@
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-risk-floor-core.mjs",
-        "tools/isswf-review-checks-core.mjs"
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -702,7 +711,8 @@
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-risk-floor-core.mjs",
-        "tools/isswf-review-checks-core.mjs"
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -976,6 +986,7 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-locked-installs-core.mjs",
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
@@ -1048,6 +1059,7 @@
         "tools/isswf-base-branch.mjs",
         "tools/isswf-branch-guard-core.mjs",
         "tools/isswf-command-core.mjs",
+        "tools/isswf-locked-installs-core.mjs",
         "tools/isswf-acpx-pins.mjs",
         "tools/isswf-compaction-core.mjs",
         "tools/isswf-dispatch-guard-core.mjs",
@@ -1114,7 +1126,13 @@
         "tests/isswf-worktree.mjs",
         "tests/support/git-fixture.mjs",
         "tools/isswf-worktree-core.mjs",
-        "tools/isswf-worktree.mjs"
+        "tools/isswf-worktree.mjs",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
+        "tools/isswf-person-paths-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1306,6 +1324,7 @@
       "cost": "job",
       "covers": [
         "tools/isswf-command-core.mjs",
+        "tools/isswf-locked-installs-core.mjs",
         "tools/isswf-command-guard-pi-extension.mjs",
         "tools/isswf-shell-guard.mjs",
         "tools/isswf-codex-guard-hook.mjs",
@@ -1339,7 +1358,9 @@
         "hooks/register.tsx",
         "tests/isswf-dispatch-guard.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 300
     },
@@ -1406,7 +1427,8 @@
       "cost": "job",
       "covers": [
         "tools/isswf-gate-tamper-core.mjs",
-        "tests/isswf-gate-tamper.mjs"
+        "tests/isswf-gate-tamper.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1426,7 +1448,8 @@
         "tools/isswf-risk-floor-core.mjs",
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
-        "tests/isswf-risk-floor.mjs"
+        "tests/isswf-risk-floor.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1656,7 +1679,9 @@
         "tests/stale-statements.mjs",
         "hooks/register.tsx",
         "tooling/quality/check-docs.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -1816,7 +1841,8 @@
         "tools/isswf-handoff.mjs",
         "tests/isswf-integrate-initiative.mjs",
         "tests/support/",
-        "tools/isswf-gate-tamper-changes.mjs"
+        "tools/isswf-gate-tamper-changes.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -2115,7 +2141,8 @@
         "tools/isswf-review-checks-core.mjs",
         "tools/isswf-risk-floor-core.mjs",
         "tools/isswf-snapshot-core.mjs",
-        "tests/isswf-record-templates.mjs"
+        "tests/isswf-record-templates.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2281,7 +2308,8 @@
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
-        "tests/git-evidence.mjs"
+        "tests/git-evidence.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2303,7 +2331,8 @@
         "tools/isswf-gate-tamper-core.mjs",
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-handoff-core.mjs",
-        "tests/git-content.mjs"
+        "tests/git-content.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2335,7 +2364,11 @@
         "tools/isswf-snapshot-core.mjs",
         "tools/isswf-worktree-core.mjs",
         "tools/review-checks.mjs",
-        "tests/review-checks.mjs"
+        "tests/review-checks.mjs",
+        "tools/isswf-locked-installs-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-branch-guard-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2361,7 +2394,8 @@
         "tools/git-evidence-pi-extension.mjs",
         "tooling/host-tests/package.json",
         "tooling/host-tests/package-lock.json",
-        "tests/git-evidence-pi.mjs"
+        "tests/git-evidence-pi.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 180
     },
@@ -2385,7 +2419,8 @@
         "tools/isswf-handoff-core.mjs",
         "tools/git-evidence-invoke.mjs",
         "tools/git-evidence-mcp.mjs",
-        "tests/git-evidence-mcp.mjs"
+        "tests/git-evidence-mcp.mjs",
+        "tools/isswf-command-core.mjs"
       ],
       "timeoutSeconds": 300
     },
