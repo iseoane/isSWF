@@ -1595,7 +1595,8 @@ async function runDispatch(
   // The session ID exists only once acpx starts, so a worker's hand-off line carries the dispatch ID, which result.json links to that session.
   const dispatchId = randomUUID();
   // The worker copies the line into a published record, so a directory inside the home directory is written as `~/...`.
-  const home = (platform === 'win32' ? inheritedEnv.USERPROFILE : inheritedEnv.HOME) || homedir();
+  // On Windows `inheritedEnv` names the temporary home made for acpx, so the user's own comes from the caller's environment.
+  const home = (platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir();
   const runLine =
     role === 'isswf-worker'
       ? `Run line for your attempt record (copy it as is): - Run: dispatch id=${dispatchId} dir=${portablePath(recordDir, { home })}\n`
