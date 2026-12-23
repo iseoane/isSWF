@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 import { decideFlow, flowBlockOf, nextStep, parseRawDiff, sensitiveGlobs } from './isswf-flow-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
-import { unstampedCommit } from './isswf-integration-gate-core.mjs';
+import { mergeStateOf, unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 import { budgetOf, parsePlan, planIntegration } from './isswf-plan-core.mjs';
 import { stateDirectory } from './project-state.mjs';
@@ -308,6 +308,13 @@ export async function flowFacts({
     .filter(([, roles]) => roles?.['isswf-reviewer'] ?? roles?.['isswf:isswf-reviewer'])
     .map(([host]) => host);
 
+  const merged =
+    head !== undefined && targetRef !== undefined
+      ? await mergeStateOf(project, head, targetRef, async (argv, cwd) => {
+          const run = git(cwd, argv);
+          return { exitCode: run.status, stdout: run.stdout.trim() };
+        })
+      : 'unmerged';
   const facts = {
     initiative,
     job,
@@ -341,10 +348,9 @@ export async function flowFacts({
     recordsMissing,
     stamped,
     targetExists: targetRef !== undefined,
-    merged:
-      head !== undefined &&
-      targetRef !== undefined &&
-      git(project, ['merge-base', '--is-ancestor', head, targetRef]).status === 0,
+    merged: merged === 'merged',
+    noOwnCommits: merged === 'no-own-commits',
+    baseRecords: [...onBase.keys()],
   };
   return { verdict, facts };
 }

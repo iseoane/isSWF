@@ -463,6 +463,10 @@ export function nextStep(facts) {
       };
     if (!facts.attempts.length)
       return { name: 'implement', missing: ['an attempt record A001'], ...dispatchWorker(facts) };
+    if (facts.noOwnCommits)
+      return operator(
+        `${facts.branch} has no commits of its own above ${facts.remote}/initiative/${facts.initiative}, so none of the job is merged by it. Commit the job's work on the branch, or close the job by hand if it was merged by fast-forward?`,
+      );
     if (facts.conflicts.length)
       return operator(
         `${facts.conflicts.join(', ')} differ between the job branch and ${facts.remote}/${facts.baseBranch}. Which copy is the record?`,
@@ -507,6 +511,16 @@ export function nextStep(facts) {
       );
     return { name: 'integrate', missing: [], ...close };
   }
+  const published = (pattern) => facts.baseRecords.some((name) => pattern.test(name));
+  const absent = [
+    !published(/^brief-r\d+\.md$/u) && 'brief',
+    !published(/^A\d{3}\.md$/u) && 'attempt',
+    !published(/^V\d{3}\.md$/u) && !(facts.flow === 'light' && !lightEvidence(facts).missing.length) && 'review',
+  ].filter(Boolean);
+  if (absent.length)
+    return operator(
+      `${facts.branch} is merged but ${facts.remote}/${facts.baseBranch} holds no ${absent.join(', ')} record of the job. Commit the records there, or close the job by hand?`,
+    );
   return {
     name: 'integrate',
     missing: [],

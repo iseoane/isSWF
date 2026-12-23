@@ -27,7 +27,7 @@ import { GRANT_LINE } from './isswf-records-push-guard-core.mjs';
 import { editPlanFile } from './isswf-plan-edit.mjs';
 import { appendEvidence, isIdentifier, setField } from './isswf-plan-edit-core.mjs';
 import { parsePlan, planIntegration } from './isswf-plan-core.mjs';
-import { unstampedCommit } from './isswf-integration-gate-core.mjs';
+import { mergeStateOf, unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { lastReview, mergeRiskMode, mergeRiskVerdict } from './isswf-merge-risk-core.mjs';
 import { stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
@@ -112,6 +112,31 @@ function cleanupSteps({ git, root, branch, head }) {
   if (git(root, ['rev-parse', '--verify', '-q', `refs/heads/${branch}`], { check: false }).status === 0)
     steps.push(`git -C ${arg(root)} update-ref -d refs/heads/${branch} ${head}`);
   return steps.length ? { next: steps.join(' && ') } : {};
+}
+
+// `git` as the gate core calls it.
+const coreRunner = (git) => async (argv, cwd) => {
+  const run = git(cwd, argv, { check: false });
+  return { exitCode: run.status, stdout: run.stdout };
+};
+
+// The steps that close a job by hand, for one whose merge these commands cannot confirm.
+function closeByHand({ git, root, initiative, job, branch, head, stateDir, base, remote }) {
+  const tool = arg(fileURLToPath(new URL('./isswf-plan-edit.mjs', import.meta.url)));
+  const target = `--project ${arg(root)} --initiative ${initiative} --job ${job}`;
+  const edit = (field, value) => `node ${tool} set ${target} --field ${arg(field)} --value ${arg(value)}`;
+  const { next: cleanup } = cleanupSteps({ git, root, branch, head });
+  return [
+    edit('Status', 'completed'),
+    edit('Next step', 'None.'),
+    edit('Blocker', 'None.'),
+    `node ${tool} append-evidence ${target} --value "<how the job was merged and reviewed>"`,
+    `git -C ${arg(root)} commit -m "docs: close ${job} by hand" -- ${stateDir}/initiatives/${initiative}/plan.md`,
+    `git -C ${arg(root)} push ${remote} ${base}`,
+    cleanup,
+  ]
+    .filter(Boolean)
+    .join(' && ');
 }
 
 // The identity problems of what a merge of `head` into `tip` would add: its commits, and the merge commit under the configured identity.
@@ -253,10 +278,7 @@ const unstampedAt = ({ git, root, head, into, stateDir }) =>
     head,
     into,
     stateDir,
-    async (argv, cwd) => {
-      const run = git(cwd, argv, { check: false });
-      return { exitCode: run.status, stdout: run.stdout };
-    },
+    coreRunner(git),
     (path) => readFile(path, 'utf8'),
     (dir) => readdir(dir),
   );
@@ -346,30 +368,55 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   const into = target?.upstream ?? upstream;
   // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head.
   const records = target ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
-  facts.merged = git(root, ['merge-base', '--is-ancestor', head, into], { check: false }).status === 0;
-  if (facts.merged) {
-    const localBase = `refs/heads/${base}`;
-    const hasLocalBase = git(root, ['rev-parse', '--verify', '-q', localBase], { check: false }).status === 0;
-    const detail = hasLocalBase ? (localDivergence({ git, root, ref: localBase, upstream, remote, base }) ?? {}) : {};
-    return {
-      ...found,
-      records,
-      facts: { ...facts, brief: true, attempt: true, review: true, covered: true, ciGreen: true },
-      detail,
-      state: 'merged',
-    };
-  }
-  const names = git(root, ['ls-tree', '--name-only', records, `${stateDir}/initiatives/${initiative}/jobs/${job}/`])
+  const merged = await mergeStateOf(root, head, into, coreRunner(git));
+  facts.merged = merged === 'merged';
+  const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
+  const names = git(root, ['ls-tree', '--name-only', records, dir])
     .stdout.split(/\r?\n/u)
     .map((path) => path.split('/').pop());
   facts.brief = names.some((name) => /^brief-r\d+\.md$/u.test(name));
   facts.attempt = names.some((name) => /^A\d{3}\.md$/u.test(name));
   facts.review = names.some((name) => /^V\d{3}\.md$/u.test(name));
+  // Where the lifecycle reads the records, as a refusal names it.
+  const held = target ? upstream : branch;
+  const absent = [
+    !facts.brief && `${dir}brief-r<n>.md on ${held}`,
+    !facts.attempt && `${dir}A<nnn>.md on ${held}`,
+    !facts.review && `${dir}V<nnn>.md on ${held}`,
+  ].filter(Boolean);
+  const byHand = () => closeByHand({ git, root, initiative, job, branch, head, stateDir, base, remote });
+  if (merged === 'no-own-commits')
+    return {
+      error: refuse('no-own-commits', {
+        branch,
+        into: target?.branch ?? base,
+        missing: [`a commit of the job's own on ${branch}, merged by a merge commit`, ...absent],
+        next: `if the job is not worked yet, commit its work on ${branch}; if it was merged by fast-forward, close it by hand: ${byHand()}`,
+      }),
+    };
   const detail = {};
   if (target && facts.brief && facts.attempt && !facts.review) {
     const missing = await lightMissing({ root, initiative, job, branch, remote, planText: planText.stdout, upstream });
     if (missing?.length) Object.assign(detail, { flow: 'light', missing });
     else if (missing) facts.lightEvidence = true;
+  }
+  if (facts.merged) {
+    if (!facts.brief || !facts.attempt || !(facts.review || facts.lightEvidence))
+      return {
+        error: refuse('merged-without-records', {
+          missing: [...absent, ...(detail.missing ?? [])],
+          next: `commit the missing records to ${held} and rerun this command, or close the job by hand: ${byHand()}`,
+        }),
+      };
+    const localBase = `refs/heads/${base}`;
+    const hasLocalBase = git(root, ['rev-parse', '--verify', '-q', localBase], { check: false }).status === 0;
+    return {
+      ...found,
+      records,
+      facts: { ...facts, covered: facts.review, ciGreen: true },
+      detail: hasLocalBase ? (localDivergence({ git, root, ref: localBase, upstream, remote, base }) ?? {}) : {},
+      state: 'merged',
+    };
   }
   if (facts.brief && facts.attempt && facts.review) {
     try {
@@ -846,10 +893,10 @@ export async function close(request) {
       gh: request.gh,
       detect: request.detect,
     };
-    // A job already merged or closed has nothing left for the preflight: `integrate` resumes it or names what remains.
+    // A job already closed, merged or without commits of its own has nothing for the preflight: `integrate` resumes or refuses it.
     if (
       entry.reportedStatus === 'completed' ||
-      git(root, ['merge-base', '--is-ancestor', head, target.upstream], { check: false }).status === 0
+      (await mergeStateOf(root, head, target.upstream, coreRunner(git))) !== 'unmerged'
     )
       return await integrate(forward);
 
