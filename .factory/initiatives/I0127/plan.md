@@ -203,19 +203,58 @@ Integration: initiative-branch
 
 ## J008
 
-- Status: in-progress
+- Status: completed
 - Size: M, one page of 43,000 words divided in two languages without a change of meaning
 - Objective: The operations guide holds daily use, and a reference per tool holds the detail
 - Depends on: J005, J006, J007, J009, J010
 - Brief: [brief-r1.md](jobs/J008/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: None.
 
 ### Acceptance
 
 - `docs/en/operations.md` covers the daily use, and the detail of each tool is in its own reference pages. Every link and quoted section name in the repository resolves. No rule is lost: each paragraph of the old page is in one of the new ones. The Spanish mirror matches. Audit finding 7.
 - An installed release holds each guide page that its own files name. Today the package ships instructions and messages that name `docs/en/operations.md`, but not the page.
 - The message check of `tests/isswf-foreign-projects.mjs` accepts a correct pointer into the installed isSWF at any depth (J009, V002-F1).
+
+### Evidence
+
+- V002 pass with no findings after V001 fail; job tier stamped at 71fd1705 (71 passed), only records after it; the quality and check-tool flags are justified by name in V002
+- merge risk: high (V002)
+
+## J011
+
+- Status: pending
+- Size: M, one read-only audit in three areas and the reproduction of its findings
+- Objective: The operator has an independent assessment of the whole of isSWF at the closing head
+- Depends on: J008
+- Brief: [brief-r1.md](jobs/J011/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief.
+
+### Acceptance
+
+- Three independent reports cover guards and authority, tools and delivery, and instructions and guides, judged also in a foreign project, without isSWF and on Windows. Each of the eleven findings and the identity finding has a verdict.
+- The coordinator reproduces each finding before it reports it. The initiative does not close while a blocking one is open.
+
+### Evidence
+
+- None.
+
+## J012
+
+- Status: pending
+- Size: S, one measurement session and one report
+- Objective: The operator can choose, from measured proposals, how isSWF uses less time, memory and CPU
+- Depends on: J011
+- Brief: [brief-r1.md](jobs/J012/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief.
+
+### Acceptance
+
+- The measurements run with no other work on the machine and cover what an operator of any project waits for and what a developer of isSWF waits for.
+- Each proposal has its measurement, expected gain, risk and size. The operator decides which ones to do, and they do not hold the close.
 
 ### Evidence
 
