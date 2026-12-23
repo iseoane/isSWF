@@ -1009,6 +1009,32 @@ try {
       join(dataHome, 'isswf', 'acpx', 'node_modules', 'acpx', 'dist', 'cli.js'),
       'the standard pinned prefix ran',
     );
+
+    // A prefix that npm installed from another release runs, and the result says how to reinstall it.
+    const releaseLock = JSON.parse(await readFile(join(source, 'delegation/package-lock.json'), 'utf8')).packages;
+    const crossSpawn = 'node_modules/cross-spawn';
+    const noteWith = async (caseName, installed) => {
+      await put(join(standardModules, '.package-lock.json'), installed);
+      const { status, note } = await run(caseName, 'ok', {
+        acpx: undefined,
+        env: { ...envFor(caseName, 'ok'), XDG_DATA_HOME: dataHome, LOCALAPPDATA: dataHome },
+      });
+      assert.equal(status, 'finished', `${caseName}: the note refuses nothing`);
+      return note ?? '';
+    };
+    const record = (packages) => JSON.stringify({ lockfileVersion: 3, packages });
+    assert.doesNotMatch(result.note ?? '', /npm ci/u, 'no npm record, no note');
+    assert.doesNotMatch(
+      await noteWith('prefix-current', record({ [crossSpawn]: { version: releaseLock[crossSpawn].version } })),
+      /npm ci/u,
+    );
+    assert.doesNotMatch(await noteWith('prefix-unreadable', '{'), /npm ci/u);
+    const outdated = await noteWith('prefix-outdated', record({ [crossSpawn]: { version: '7.0.6' } }));
+    assert.match(outdated, /cross-spawn 7\.0\.6.*npm ci --prefix/u);
+    assert.match(
+      await noteWith('prefix-extra', record({ 'node_modules/pi-acp/node_modules/zod': { version: '3.25.76' } })),
+      /pi-acp\/node_modules\/zod 3\.25\.76.*npm ci --prefix/u,
+    );
   }
   // Both agents run acpx with the selected model and their own effort config option, and leave the stream and the result record.
   const workerEnvs = {};
