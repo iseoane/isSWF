@@ -32,7 +32,7 @@ El coordinador proporciona el alcance, el directorio de trabajo, el presupuesto 
 2. El coordinador despacha un worker para cada trabajo ([despachar roles](dispatch.md)).
 3. Las comprobaciones del proyecto se ejecutan sobre el commit del trabajo ([verificación](verification.md)).
 4. El flujo del trabajo decide si hace falta una revisión independiente ([flujo de un trabajo](integration.md#flujo-de-un-trabajo), [revisión](review.md)).
-5. Por defecto, cada trabajo aceptado se fusiona en `initiative/<ID>` y la iniciativa abre un único pull request ([integración de un trabajo](integration.md#integración-de-un-trabajo)). La fusión en la rama base espera tu decisión.
+5. Por defecto, cada trabajo aceptado se fusiona en `initiative/<ID>` y la iniciativa abre un único pull request ([integración de un trabajo](integration.md#integración-de-un-trabajo)). Iniciar una iniciativa cubre fusionar su trabajo en la rama base con la CI en verde; iniciar un solo trabajo o una sola funcionalidad no.
 
 Para ver en qué punto está el trabajo, usa los comandos de [Desde el código fuente](#desde-el-código-fuente) o la [instantánea de iniciativas](status-and-usage.md#instantánea-de-iniciativas).
 
@@ -53,7 +53,7 @@ Sin `--initiative` (`node tools/isswf-status.mjs --project /absolute/project`), 
 
 ## Desde una instalación preparada
 
-Aquí, `RELEASE` representa la ruta absoluta de un paquete ya preparado y de confianza. No es una dirección de descarga. No se presupone que exista una release pública.
+Aquí, `RELEASE` representa la ruta absoluta de un paquete ya preparado y de confianza, como la carpeta de una [versión descomprimida](installation.md#descargar-una-versión-publicada). No es una dirección de descarga.
 
 En Windows, utiliza `bin/isswf.exe`. Para una release Node heredada conservada, sigue su guía de instalación y su requisito de Node. Estos comandos no demuestran soporte nativo de mutaciones ni aislamiento fuera de Linux.
 

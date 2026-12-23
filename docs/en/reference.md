@@ -91,13 +91,13 @@ This was observed with Claude Code background workers on Windows. Foreground wor
 
 ## How changes reach main
 
-What happens to a finished change depends on the delivery choice recorded at setup. Starting an initiative authorizes the coordinator to merge its jobs into the base branch (`main` by default) once their review and checks pass. Starting one job or one feature never includes that integration, except for the optional grant below.
+What happens to a finished change depends on the delivery choice recorded at setup. Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not. The base branch is `main` by default, and the coordinator merges each job of a started initiative once its review and checks pass. The records-only grant below covers records only. The default flow needs it, a remote and CI: see [what the default flow needs](installation.md#what-the-default-flow-needs).
 
 | Mode | What happens |
 | --- | --- |
 | Default, with GitHub | The coordinator pushes the feature branch and opens a pull request (PR). Continuous integration (CI) must pass on the exact head. After an initiative start the coordinator then merges; otherwise you decide whether to merge. |
-| Records-only direct push (optional) | Setup offers this as a separate grant and records `- Records-only direct push: granted` in `project-setup.md` only if you say yes. Job and initiative close records, and other changes only under `initiatives/`, to a retrospective Markdown file directly under `retrospectives/`, or to the proposals page `docs/en/future-actions.md` and its Spanish mirror, then go straight to the base branch. Code, other docs, instructions, templates and tests always keep the PR and CI path. |
-| Local mode, no remote | Setup records local tracking: no GitHub account, repository, labels or remote calls are needed. Plans and jobs still live under `initiatives/`, and nothing leaves your machine until you publish it. |
+| Records-only direct push (needed by the default flow) | Setup offers this as a separate grant and records `- Records-only direct push: granted` in `project-setup.md` only if you say yes. Job and initiative close records, and other changes only under `initiatives/`, to a retrospective Markdown file directly under `retrospectives/`, or to the proposals page `docs/en/future-actions.md` and its Spanish mirror, then go straight to the base branch. Code, other docs, instructions, templates and tests always keep the PR and CI path. |
+| Local mode, no remote | Setup records local tracking: no GitHub account, repository, labels or remote calls are needed. Plans and jobs still live under `initiatives/`, and nothing leaves your machine until you publish it. With no remote, the default flow cannot finish an initiative. |
 
 The records push guard enforces the second row: it refuses a push to the base branch that carries any other path or lacks the grant. Like the other guards it is a process rule, not an authority. See [delivery](../../.agents/roles/references/delivery.md), [setup](../../.agents/skills/isswf-setup/SKILL.md) and the [records push guard](guards.md#records-push-guard).
 
@@ -208,7 +208,6 @@ An initiative is one tracked piece of work, with a stable ID such as `I0042`. Th
 
 ```text
 <state>/
-  templates/
   initiatives/
     I0042/
       plan.md
@@ -232,7 +231,7 @@ An initiative is one tracked piece of work, with a stable ID such as `I0042`. Th
 | `V001.md` | A review record: the verdict and findings of one review round. Written by the reviewer, or by the coordinator when the reviewer has no file-writing tool. |
 | `delivery.md` | A local summary of the delivered work, for the panel and for you. It does not publish anything. |
 
-The templates in `.factory/templates/` (in a project, `<state>/templates/`) define two more kinds of record, written only when needed: a correction inbox `C001.md` in the job folder, for a correction you send to a running coordinator, and a retrospective under `<state>/retrospectives/`. A job prepared from an issue also has an `intake.json`. Statuses are `pending`, `in-progress`, `blocked`, `awaiting-human` and `completed`; `isswf-status` reports `in-review` for a job whose attempts all have a review record, `ready` (ready to integrate) when the latest of those reviews passed, and a legacy plan that holds `in-review` still parses. The coordinator owns the plan and the briefs, a worker owns its attempt, a reviewer owns its review (the coordinator writes it down when the reviewer cannot), and you record acceptance in the plan through the coordinator. See [plans, records and evidence retention](../durable-work.md#project-records) and the [planning guidance](../../.agents/roles/references/planning.md).
+The templates that ship with isSWF, in its own `.factory/templates/`, define two more kinds of record, written only when needed: a correction inbox `C001.md` in the job folder, for a correction you send to a running coordinator, and a retrospective under `<state>/retrospectives/`. A job prepared from an issue also has an `intake.json`. Statuses are `pending`, `in-progress`, `blocked`, `awaiting-human` and `completed`; `isswf-status` reports `in-review` for a job whose attempts all have a review record, `ready` (ready to integrate) when the latest of those reviews passed, and a legacy plan that holds `in-review` still parses. The coordinator owns the plan and the briefs, a worker owns its attempt, a reviewer owns its review (the coordinator writes it down when the reviewer cannot), and you record acceptance in the plan through the coordinator. See [plans, records and evidence retention](../durable-work.md#project-records) and the [planning guidance](../../.agents/roles/references/planning.md).
 
 ## Opening issues from other repositories
 

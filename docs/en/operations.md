@@ -32,7 +32,7 @@ The coordinator supplies scope, working directory, budget and checks, then verif
 2. The coordinator dispatches a worker for each job ([dispatching roles](dispatch.md)).
 3. The checks of the project run on the job's commit ([verification](verification.md)).
 4. The job's flow decides whether an independent review is needed ([job flow](integration.md#job-flow), [review](review.md)).
-5. By default each accepted job is merged into `initiative/<ID>`, and the initiative opens one pull request ([job integration](integration.md#job-integration)). The merge into the base branch waits for your decision.
+5. By default each accepted job is merged into `initiative/<ID>`, and the initiative opens one pull request ([job integration](integration.md#job-integration)). Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not.
 
 To see where the work stands at any point, use the commands of [From a source checkout](#from-a-source-checkout) or the [initiative snapshot](status-and-usage.md#initiative-snapshot).
 
@@ -53,7 +53,7 @@ Without `--initiative` (`node tools/isswf-status.mjs --project /absolute/project
 
 ## From a prepared installation
 
-`RELEASE` below means the absolute directory of an already prepared, trusted package. It is not a download address. No public release is assumed.
+`RELEASE` below means the absolute directory of an already prepared, trusted package, such as the folder of an [unpacked release](installation.md#download-a-release). It is not a download address.
 
 Use `bin/isswf.exe` on Windows. For a retained legacy Node release, follow that release's installation guide and Node prerequisite. These commands do not establish native mutation or isolation support outside Linux.
 

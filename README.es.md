@@ -24,6 +24,7 @@ La imagen de la derecha es un resumen: las cajas son pasos y las flechas muestra
 - Git y un proyecto Git existente.
 - Pi o Claude Code, los asistentes de programación en los que se ejecutan los agentes, ya instalados.
 - Una cuenta de modelo autenticada para los agentes.
+- Antes de tu primera iniciativa: un remoto de GitHub al que puedas subir, CI en los pull requests y la autorización de solo registros. Comprueba [qué necesita el recorrido por defecto](docs/es/installation.md#qué-necesita-el-recorrido-por-defecto).
 - Node.js 24 o posterior con npm, para instalar y ejecutar los paquetes que necesita la delegación.
 - Linux o Windows en x64. El flujo completo necesita Linux; la compatibilidad con Windows es parcial.
 

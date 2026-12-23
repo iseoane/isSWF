@@ -4,7 +4,7 @@ Use this guide when coordinating in Pi on native Windows or Linux. The factory o
 
 ## Setup and role selections
 
-Delegation through `isswf dispatch` uses the pinned acpx prefix described in [install and update isSWF](../../docs/installation.md). The `pi-subagents` extension is not a delegation prerequisite, the package registers no Pi subagent agents, and the `subagent` tool is not a route for isSWF roles.
+Delegation through `isswf dispatch` uses the pinned acpx prefix described in [install and update isSWF](../../docs/en/installation.md#install-the-delegation-packages). The `pi-subagents` extension is not a delegation prerequisite, the package registers no Pi subagent agents, and the `subagent` tool is not a route for isSWF roles.
 
 During explicit setup, offer the [portable factory preset](../skills/isswf-setup/SKILL.md#confirm-portable-factory-defaults) and confirm acceptance or customization before applying it. Preserve approved existing choices unless replacement is explicitly requested. Use trusted-project `.pi/settings.json` for the coordinator's own Pi session defaults, and `<selected-state>/dispatch-selection.json` for the approved model and effort of each isSWF role agent, one entry per agent under its host (`claude` or `pi`). The dispatch guard and `isswf dispatch` read that file; each call carries the model and effort of the agent's entry, or a prompt line `Override: model=<m> effort=<e>` for one call. A legacy `.factory/models.json` belongs only to legacy attempts that are reconciled with their original pinned runtime, not this path. Do not maintain a second live selection there.
 
