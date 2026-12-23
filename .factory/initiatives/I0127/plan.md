@@ -16,6 +16,7 @@ Integration: initiative-branch
 - 2026-12-23: Parallel jobs. The operator wrote "Recuerda que si quieres paralelizar puedes la máquina deberis estar solo con esto y puedes cerrar edge si quieres". J006 and J007 need nothing from J005 or J009, so they now depend on J004 and run beside J005, each in its own worktree, with at most three agents and one job tier at a time. They are integrated one by one. J009 still needs J005, and J008 waits for all of them because it divides a page they edit. J007 is now M: the recorded run directory has readers in both panes.
 - 2026-12-23: Temporary folders and private reports. The coordinator asked whether to turn on private vulnerability reporting on GitHub, and whether to delete about 2,900 `isswf-*` folders of `/tmp` and correct the tests that leave them. The operator answered "1 ok 2 ok, esto son carpetas que generas tu?? Quizás deberíamos hacer algo para no dejar basura...". Private reporting is on. The coordinator deleted 2,989 folders older than one hour, all of them fixtures of this repository's tests, and added J010, which corrects the tests and makes the full check fail when a test leaves something behind.
 - 2026-12-23: Corrections of the full audit. The coordinator reported the findings of J011 ([A001](jobs/J011/A001.md)) and recommended three correction jobs: integration and verification with the blocking finding, guards, and guides in both languages. It asked "¿Apruebas los tres trabajos, incluidos los cambios en guardas y en el código de integración?". The operator answered "Apruebo!!". This adds and starts J013, J014 and J015. It covers the refusal of a job whose last review says `fail` (B-F5). The minor code findings A-F5, A-F6, B-F9, B-F10 and B-F11 are not corrected. The operator also agreed to run the performance audit after the corrections ("Mejor dejamos la auditoría de performance para cuando esté ok"), so J012 now depends on them. J013 and J014 change different files and run at the same time, each in its own worktree; J015 follows, because its guides describe the result.
+- 2026-12-23: Unused historical files. The operator wrote "Si antes de la auditoría de performance, quizás deberíamos auditar y quitar lo histórico que ya no se usa..". This adds J016 between J015 and J012, so the performance audit measures what stays. J016 first reports the list of candidates with who uses each one, and removes nothing until the operator approves the list. A change to `REVIEW.md`, which names the Python prototype, needs its own approval.
 
 ## J001
 
@@ -247,7 +248,7 @@ Integration: initiative-branch
 - Status: pending
 - Size: S, one measurement session and one report
 - Objective: The operator can choose, from measured proposals, how isSWF uses less time, memory and CPU
-- Depends on: J011, J013, J014, J015
+- Depends on: J011, J013, J014, J015, J016
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
 - Next step: Write the brief.
@@ -306,19 +307,39 @@ Integration: initiative-branch
 
 ## J015
 
-- Status: pending
+- Status: in-progress
 - Size: M, corrections of text in the first-use path and the guides, in two languages
 - Objective: A new user of any project learns what isSWF needs and decides before the first initiative, and no guide contradicts another
 - Depends on: J013, J014
 - Brief: [brief-r1.md](jobs/J015/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief.
+- Next step: Dispatch the worker.
 
 ### Acceptance
 
 - The first-use path says that the default flow needs a remote, CI and the records-only grant, and how to set the base branch; setup sets it when the default branch is not `main`. Findings C-F1, C-F3 and C-F4.
 - The guides agree on who decides the merge into the base, the coordinator skill shows a command that the default flow accepts, and `docs/source-activation.md` describes the real package. Findings C-F2, C-F5 and C-F6.
 - The minor text findings of A001 are corrected, except in files that the operator reserves. Both languages match.
+
+### Evidence
+
+- None.
+
+## J016
+
+- Status: pending
+- Size: M, one read-only audit of the repository and the removal of the files that the operator approves
+- Objective: The repository holds only files that something uses or that the operator decided to keep
+- Depends on: J015
+- Brief: [brief-r1.md](jobs/J016/brief-r1.md)
+- Blocker: None.
+- Next step: Audit the repository and write the brief.
+
+### Acceptance
+
+- Each historical or unused file or code path is listed with its size, who names or runs it, and whether an installed project needs it. The operator chooses from that list before anything is removed.
+- The approved files are gone together with their tests, configuration rows and mentions in both languages, and every check passes.
+- An installed project works as before, also one that still has records or state of an earlier version. The records of past initiatives stay.
 
 ### Evidence
 
