@@ -246,13 +246,13 @@ Integration: initiative-branch
 
 ## J012
 
-- Status: pending
+- Status: in-progress
 - Size: S, one measurement session and one report
 - Objective: The operator can choose, from measured proposals, how isSWF uses less time, memory and CPU
 - Depends on: J011, J013, J014, J015, J016
 - Brief: [brief-r1.md](jobs/J012/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief.
+- Next step: Worker attempt A001 on `i0127-j012-a001`.
 
 ### Acceptance
 
