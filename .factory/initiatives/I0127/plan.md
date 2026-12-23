@@ -376,13 +376,13 @@ Integration: initiative-branch
 
 ## J018
 
-- Status: in-progress
+- Status: completed
 - Size: M, two readers of transcripts with one rule for lines
 - Objective: A long session no longer pays half a gigabyte of memory at the end of a turn or at a record check
 - Depends on: J012, J017
 - Brief: [brief-r1.md](jobs/J018/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -392,7 +392,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- V001 pass; job tier passed at 72d15c9f; Stop hook 787 to 465 ms and 517 to 74 MiB, record check 847 to 509 ms and 511 to 75 MiB; 135000 comparisons of old and new readers equal
+- merge risk: medium (V001)
 
 ## J019
 
