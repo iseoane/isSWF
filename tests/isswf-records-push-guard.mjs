@@ -226,7 +226,7 @@ try {
     assert.equal(await retroDeny(...paths), undefined, paths.join(', '));
   assert.match(
     (await retroDeny(RETRO, 'README.md')) ?? '',
-    /README\.md is not a work record under \.factory\/initiatives\/, a regular Markdown file directly under \.factory\/retrospectives\/ or docs\/en\|es\/future-actions\.md/u,
+    /README\.md is not a work record under \.factory\/initiatives\/, a regular Markdown file directly under \.factory\/retrospectives\/ or isSWF's proposals pages \(`docs\/en\/future-actions\.md`, `docs\/es\/future-actions\.md`\)/u,
     'the refusal says what a record is',
   );
   // A rename counts as its two paths: from or to another path is refused.
