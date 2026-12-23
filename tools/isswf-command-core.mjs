@@ -545,13 +545,15 @@ function dropRedirections(words) {
   }
   return kept;
 }
+// `npm ci` and its aliases, which all keep the locked exception.
+const NPM_CI = new Set(['ci', 'clean-install', 'ic', 'install-clean', 'isntall-clean']);
 // `npm ci --prefix <locked directory> --ignore-scripts`, with no package arguments and no other flag, in any order.
 function lockedInstall(args) {
   let prefix;
   let ignoreScripts = false;
   let ci = 0;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === 'ci') ci++;
+    if (NPM_CI.has(args[i])) ci++;
     else if (args[i] === '--ignore-scripts') ignoreScripts = true;
     else if (args[i] === '--prefix') prefix = args[++i];
     else if (args[i].startsWith('--prefix=')) prefix = args[i].slice('--prefix='.length);
@@ -595,18 +597,36 @@ function subcommand(args, from = 0, valueFlags = []) {
   return { name: undefined, next: args.length };
 }
 
+// The subcommands that download packages, or run one they download, per package manager. Build, test and run commands are not here.
 const INSTALLERS = {
-  npm: ['install', 'i', 'add', 'exec', 'x', 'update', 'up', 'upgrade', 'udpate', 'create'],
+  npm: [
+    ...['install', 'i', 'add', 'in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall'],
+    ...['install-test', 'it', 'install-ci-test', 'cit', 'clean-install-test', 'sit'],
+    ...['exec', 'x', 'update', 'up', 'upgrade', 'udpate', 'create', 'dedupe', 'ddp'],
+  ],
   // `pnpm exec` runs a binary the project already installed; it never fetches one, unlike `npm exec` and `pnpm dlx`.
-  pnpm: ['dlx', 'add', 'install', 'i'],
-  yarn: ['dlx', 'add', 'install'],
-  bun: ['add', 'install', 'i', 'x'],
+  pnpm: ['dlx', 'add', 'install', 'i', 'update', 'up', 'upgrade', 'create', 'install-test', 'it'],
+  yarn: ['dlx', 'add', 'install', 'up', 'upgrade', 'upgrade-interactive', 'create'],
+  bun: ['add', 'a', 'install', 'i', 'x', 'ci', 'update', 'create', 'c', 'upgrade'],
   go: ['install', 'get'],
-  poetry: ['add', 'install'],
+  poetry: ['add', 'install', 'update', 'sync'],
   uv: ['add', 'sync'],
-  gem: ['install', 'i'],
-  composer: ['install', 'i'],
+  gem: ['install', 'i', 'update', 'fetch', 'exec'],
+  composer: ['install', 'i', 'require', 'r', 'update', 'u', 'upgrade', 'reinstall', 'create-project'],
+  bundle: ['install', 'add', 'update'],
+  cargo: ['install', 'add', 'update', 'fetch', 'binstall'],
+  pip: ['install', 'download'],
 };
+// Subcommands whose second word decides: `<manager> <group> <action>`.
+const GROUPS = {
+  uv: { pip: ['install', 'sync'], tool: ['install', 'run', 'upgrade', 'update'], python: ['install', 'upgrade'] },
+  poetry: { self: ['add', 'install', 'update', 'sync'] },
+  go: { mod: ['download'] },
+  npm: { audit: ['fix'] },
+  dotnet: { tool: ['install', 'update', 'restore'], new: ['install'], workload: ['install', 'update'], package: ['add'] },
+};
+// Flags of `go run` that take the next word as their value.
+const GO_RUN_VALUE_FLAGS = ['-tags', '-ldflags', '-gcflags', '-asmflags', '-exec', '-mod', '-modfile', '-overlay', '-p'];
 const ALWAYS = new Set(['npx', 'bunx', 'uvx', 'pipx', 'corepack']);
 // A bare call of these installs; with only a version or help flag it prints and exits.
 const BARE_INSTALLERS = new Set(['yarn', 'bundle']);
@@ -616,27 +636,33 @@ const INFORMATION_FLAG = /^(?:-v|--version|-h|--help)$/u;
 
 export function acquires({ command, args }) {
   if (ALWAYS.has(command)) return true;
-  const { name, next } = subcommand(args, 0, COMMAND_VALUE_FLAGS[command]);
-  if (command === 'npm' && name === 'ci') return lockedInstall(args) === undefined;
+  // `pip3`, `pip3.12` and other versions are `pip`.
+  const manager = /^pip[\d.]*$/u.test(command) ? 'pip' : command;
+  const { name, next } = subcommand(args, 0, COMMAND_VALUE_FLAGS[manager]);
+  if (manager === 'npm' && NPM_CI.has(name)) return lockedInstall(args) === undefined;
   // `npm init <package>` downloads and runs a `create-<package>`; without one it only writes a manifest.
-  if (command === 'npm' && (name === 'init' || name === 'innit')) return subcommand(args, next).name !== undefined;
-  if (BARE_INSTALLERS.has(command) && name === undefined) return !args.some((arg) => INFORMATION_FLAG.test(arg));
-  if (command === 'bundle') return name === 'install';
-  if (command === 'pip' || command === 'pip3') return name === 'install';
-  if (command === 'uv' && (name === 'pip' || name === 'tool')) return subcommand(args, next).name === 'install';
+  if (manager === 'npm' && (name === 'init' || name === 'innit')) return subcommand(args, next).name !== undefined;
+  if (BARE_INSTALLERS.has(manager) && name === undefined) return !args.some((arg) => INFORMATION_FLAG.test(arg));
+  // `yarn global <command>` and `yarn workspace <name> <command>` run that command.
+  if (manager === 'yarn' && (name === 'global' || name === 'workspace')) {
+    const rest = args.slice(name === 'global' ? next : subcommand(args, next).next);
+    return rest.length > 0 && acquires({ command: manager, args: rest });
+  }
+  if (manager === 'yarn' && name === 'workspaces') return subcommand(args, next).name === 'focus';
+  if (manager === 'composer' && name === 'global') return acquires({ command: manager, args: args.slice(next) });
   // `cargo +<toolchain> install` names the toolchain first.
-  if (command === 'cargo') return (name?.startsWith('+') ? subcommand(args, next).name : name) === 'install';
-  if (command === 'dotnet') return name === 'add' && args.slice(next, next + 2).includes('package');
-  if (/^(?:python[\d.]*|py)$/u.test(command)) {
+  if (manager === 'cargo' && name?.startsWith('+')) return acquires({ command: manager, args: args.slice(next) });
+  // `go run <package>@<version>` downloads the package; the words after the package are the program's own.
+  if (manager === 'go' && name === 'run') return subcommand(args, next, GO_RUN_VALUE_FLAGS).name?.includes('@') === true;
+  if (manager === 'dotnet' && name === 'add') return args.slice(next, next + 2).includes('package');
+  const actions = GROUPS[manager]?.[name];
+  if (actions) return actions.includes(subcommand(args, next).name);
+  if (/^(?:python[\d.]*|py)$/u.test(manager)) {
     const at = args.indexOf('-m');
     const module = at < 0 ? undefined : args[at + 1];
-    if (!PYTHON_MODULES.test(module ?? '')) return false;
-    return acquires({
-      command: module.startsWith('pip') && module !== 'pipx' ? 'pip' : module,
-      args: args.slice(at + 2),
-    });
+    return PYTHON_MODULES.test(module ?? '') && acquires({ command: module, args: args.slice(at + 2) });
   }
-  return INSTALLERS[command]?.includes(name) ?? false;
+  return INSTALLERS[manager]?.includes(name) ?? false;
 }
 
 const packageAcquisition = (segments) => (segments.some(acquires) ? packageRefusal() : undefined);
@@ -653,7 +679,7 @@ export function pinnedInstallPrefixes(command) {
   if (typeof command !== 'string') return [];
   const prefixes = [];
   for (const segment of tokenize(command)) {
-    if (segment.command !== 'npm' || subcommand(segment.args).name !== 'ci') continue;
+    if (segment.command !== 'npm' || !NPM_CI.has(subcommand(segment.args).name)) continue;
     const install = lockedInstall(segment.args);
     if (install?.kind === 'pinned') prefixes.push(install.prefix);
   }
