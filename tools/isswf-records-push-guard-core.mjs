@@ -10,8 +10,8 @@ const VALUE_OPTIONS = new Set(['--repo', '-o', '--push-option', '--receive-pack'
 const SKIPPED_OPTIONS = new Set(['-d', '--delete', '--mirror', '--all', '--branches']);
 // The name of a retrospective (`.agents/roles/references/retrospective.md`, "Return"): ASCII letters, digits, `.`, `_` and `-`, so no separator, space or other letter case of the extension.
 const RETROSPECTIVE_NAME = /^[A-Za-z0-9._-]+\.md$/u;
-const PR_PATH =
-  "open a pull request for this change, or ask the operator to grant records-only direct pushes in the selected state's project-setup.md";
+const ASK_GRANT = "ask the operator to grant records-only direct pushes in the selected state's project-setup.md";
+const PR_PATH = `open a pull request for this change, or ${ASK_GRANT}`;
 
 // Whether a path has the shape of a retrospective of `state`: a direct Markdown child of its `retrospectives/` directory.
 const isRetrospectivePath = (state, path) =>
@@ -122,7 +122,7 @@ export async function checkRecordsPush({ command, cwd, git }) {
           };
         if (!setup.granted)
           return {
-            deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change keeps the pull request path: ${PR_PATH}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+            deny: `isSWF records push guard: git push to ${base} refused. ${setup.state}/project-setup.md does not record the grant "- Records-only direct push: granted", so even a records-only change cannot be pushed directly: ${ASK_GRANT}. This is a process rule, not a retry signal: do not rephrase the command to get past it.`,
           };
       }
     }

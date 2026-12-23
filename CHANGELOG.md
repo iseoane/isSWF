@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A release no longer carries the copy of the old methodology or the unused `tools/pi-jsonl-projection.mjs`, and building one no longer needs the old commit. The usage of a `pi session` record now reads as not found with the reason `pi-launcher-retired`, instead of being read from the retired launcher's trace copy. The records push guard, without the grant, asks you to get it from the operator and no longer offers a pull request for records.
 - A job branch with no commits of its own, or a merged job without its records, is no longer closed as merged: `integrate`, `close`, `state` and `isswf-flow` refuse it and say what is missing.
 - `integrate` and `close` refuse a job whose last review failed, and both count the reviews of the job branch and of the base.
 - The CI state counts every run of a head, so a passing run no longer hides a failed one of the same workflow.

@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "9d9a8ee54d3a895212f86157c3837144a2895771e2856f7438f7fc35ebe8f744"
+      "sha256": "9cac524d22736c97d3a1a39f338dd233c9664332058eda0a27bd9bfbae86c8c9"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "c51c129a50b5c65fa791e5c45a2684f83a3747c6ee692744b1078b19d62db25f"
+      "sha256": "a1650e7585647dd2a7f045a3a9a5f67ef98b86fa5763b8c137ec89ea29942475"
     }
   ],
   "checks": [
@@ -1641,44 +1641,6 @@
       "timeoutSeconds": 120
     },
     {
-      "id": "coordinator-split",
-      "argv": [
-        "node",
-        "tests/coordinator-split.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        ".agents/skills/isswf-coordinator/",
-        "tests/coordinator-split.mjs",
-        "tests/fixtures/coordinator-presplit/"
-      ],
-      "timeoutSeconds": 120
-    },
-    {
-      "id": "director-split",
-      "argv": [
-        "node",
-        "tests/director-split.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        ".agents/skills/isswf-director/",
-        "tests/director-split.mjs",
-        "tests/fixtures/director-presplit/"
-      ],
-      "timeoutSeconds": 120
-    },
-    {
       "id": "first-session",
       "argv": [
         "node",
@@ -2284,24 +2246,6 @@
         "tools/project-state.mjs",
         ".factory/initiatives/",
         "tests/plan-records.mjs"
-      ],
-      "timeoutSeconds": 120
-    },
-    {
-      "id": "j030-reverse-protocol",
-      "argv": [
-        "node",
-        "tests/j030-reverse-protocol.mjs",
-        "."
-      ],
-      "platforms": [
-        "linux",
-        "win32"
-      ],
-      "cost": "job",
-      "covers": [
-        "tools/pi-jsonl-projection.mjs",
-        "tests/j030-reverse-protocol.mjs"
       ],
       "timeoutSeconds": 120
     },

@@ -14,13 +14,12 @@
 | `.agents/roles/`, `.agents/hosts/` | Role profiles, methodology references and host-specific boundaries. |
 | `tools/` | Executable planning, observation, dispatch, release and recovery code. |
 | `skills/`, `.claude-plugin/` | Thin Claude integration; shared methodology stays under `.agents/`. |
-| `.factory/templates/` | Record templates included through explicit package allowlists. `.factory/models.json` is only this checkout's historical legacy state and is not packaged. |
+| `.factory/templates/` | Record templates included through explicit package allowlists. |
 | `.factory/initiatives/` | This repository's legacy work records, not installed package contents. New target projects use `.isswf/`. |
 | `tests/` | Portable runtime tests and historical test fixtures. |
 | `tooling/quality/`, `.github/workflows/` | Locked development-only analysis tools and CI checks. |
 | `tooling/maintenance/`, `.audit/` | Maintenance utilities and archive lookup metadata; not target runtime dependencies. |
 | `tooling/.local/` | Git-ignored private fixtures, backups and local reproduction material. Never package it. |
-| `isswf/`, `examples/` | Historical Python/SQLite intake prototypes and examples, not the native installed flow. |
 | `docs/en/`, `docs/es/` | Current bilingual guides; start with `docs/en/index.md`. |
 | `docs/` root | Current English technical contracts. Retired documentation is available in Git history. |
 | `GLOSSARY.md`, `GLOSSARY.es.md` | Shared domain vocabulary, not specifications or a task backlog. |

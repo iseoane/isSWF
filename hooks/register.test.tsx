@@ -379,6 +379,26 @@ test('a Run line naming its record directory as ~/ resolves its usage', ON, asyn
   await ui.unmount();
 });
 
+test('a record of the retired Pi launcher says why its usage is unknown', ON, async ($, on) => {
+  engine(
+    on,
+    '/p',
+    {
+      ...RECORDS,
+      'I0046/jobs/J004/A001.md': '- Profile: isswf-worker\n- Run: pi session=01a2510b-9fd4-7613-bc4c-879e3415b9a8\n',
+    },
+    OWN_MESSAGES,
+  );
+  await activate($);
+  await $.command.run({ command: 'isswf-initiatives', args: 'pin I0046' });
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' });
+  await ui.press({ key: 'I0046-J004-A001' });
+  expect(await text(ui, /^consumo/)).toBe(
+    'consumo: desconocido (el lanzador de Pi retirado no dejó una sesión que leer)',
+  );
+  await ui.unmount();
+});
+
 test('labels follow the session language: Spanish when set, English without a setting', ON, async ($, on) => {
   const { clock, settings } = engine(on, '/p');
   await activate($);

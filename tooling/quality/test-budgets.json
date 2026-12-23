@@ -1,5 +1,4 @@
 {
-  "tests/audit-archive.mjs": 116,
   "tests/bun-release.mjs": {
     "win32": 1,
     "linux": 79
@@ -14,8 +13,6 @@
   "tests/audit-dependencies.mjs": 102,
   "tests/check-identities.mjs": 96,
   "tests/ci-minutes.mjs": 3,
-  "tests/coordinator-split.mjs": 0,
-  "tests/director-split.mjs": 0,
   "tests/directory-sync-portability.mjs": 0,
   "tests/docs-only.mjs": 3,
   "tests/documentation.mjs": 4,
