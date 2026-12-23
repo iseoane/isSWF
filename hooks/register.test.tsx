@@ -350,6 +350,35 @@ test(
   },
 );
 
+test('a Run line naming its record directory as ~/ resolves its usage', ON, async ($, on) => {
+  const id = '21212121-3434-4565-8787-989898989898';
+  engine(
+    on,
+    '/p',
+    { ...RECORDS, 'I0046/jobs/J004/A001.md': `- Profile: isswf-worker\n- Run: dispatch id=${id} dir=~/rec\n` },
+    OWN_MESSAGES,
+    {
+      files: {
+        '/h/rec/result.json': JSON.stringify({
+          version: 1,
+          kind: 'isswf.dispatch',
+          dispatchId: id,
+          recordDir: '/h/rec',
+          agent: 'claude',
+          status: 'finished',
+          usage: { input: 1000000, output: 0, cacheRead: 0, cacheWrite: 0, total: 1000000, costUsd: 4 },
+        }),
+      },
+    },
+  );
+  await activate($);
+  await $.command.run({ command: 'isswf-initiatives', args: 'pin I0046' });
+  const ui = await $.ui.mount({ ...PANE, surface: 'desktop' });
+  await ui.press({ key: 'I0046-J004-A001' });
+  expect(await text(ui, /^tokens/)).toBe('tokens: 1.000.000 · coste: $4.00');
+  await ui.unmount();
+});
+
 test('labels follow the session language: Spanish when set, English without a setting', ON, async ($, on) => {
   const { clock, settings } = engine(on, '/p');
   await activate($);

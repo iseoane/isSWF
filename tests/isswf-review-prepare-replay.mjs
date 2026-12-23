@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
-import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -19,6 +19,9 @@ import {
 // What review preparation does around the code under review: the replay of RED and GREEN pairs, the review worktree's dependencies, the
 // `record` command, the job-tier stamp, the merge-risk floors, visual surfaces and the printed command. The other scenarios are in
 // isswf-review-prepare.mjs.
+
+// The locked replay script names every parent folder it locks here, one for each time it runs.
+const lockedParents = join(temp, 'locked parents');
 
 try {
   const { root, write, base, briefText, candidate, dropCorrections, prepare, records, refuses, blockOf, clock } =
@@ -38,7 +41,9 @@ try {
     'tests/replay.mjs': "import assert from 'node:assert/strict';\nassert.equal(1, 2, 'replay');\n",
     'tests/crash.mjs': "throw new Error('setup failed');\n",
     'tests/locked.mjs':
-      "import assert from 'node:assert/strict';\nimport { chmodSync } from 'node:fs';\nimport { basename, dirname } from 'node:path';\nconst parent = dirname(process.cwd());\nif (basename(process.cwd()) === 'worktree' && basename(parent).startsWith('isswf-review-checks-')) { chmodSync(parent, 0o500); console.log(`LOCKED ${parent}`); }\nassert.fail('locked');\n",
+      "import assert from 'node:assert/strict';\nimport { appendFileSync, chmodSync } from 'node:fs';\nimport { basename, dirname } from 'node:path';\nconst parent = dirname(process.cwd());\nif (basename(process.cwd()) === 'worktree' && basename(parent).startsWith('isswf-review-checks-')) { chmodSync(parent, 0o500); appendFileSync(" +
+      JSON.stringify(lockedParents) +
+      ", `${parent}\\n`); console.log(`LOCKED ${parent}`); }\nassert.fail('locked');\n",
   };
   const greenFiles = {
     'tests/replay.mjs': "console.log('replay ok');\n",
@@ -794,6 +799,42 @@ try {
     'the Run line names the Codex session',
   );
   await rm(codexPrepared.record);
+  // A result with no session names the record directory, as `~/...` when it is inside the home directory.
+  const sessionless = prepare({ '--out': join(temp, 'out-sessionless'), '--host': 'codex' });
+  assert.equal(sessionless.ok, true, JSON.stringify(sessionless));
+  const home = join(temp, 'home');
+  const sessionlessResult = await resultFile(
+    'sessionless.json',
+    dispatchResult({
+      sessionId: '',
+      recordDir: join(home, 'runs', 'r1'),
+      finalText: reviewerReport.replaceAll(prepared.id, sessionless.id),
+    }),
+  );
+  const sessionlessWritten = tool(
+    [
+      'record',
+      '--project',
+      root,
+      '--initiative',
+      'I0001',
+      '--job',
+      'J001',
+      '--record',
+      sessionless.id,
+      '--result',
+      sessionlessResult,
+    ],
+    { HOME: home, USERPROFILE: home },
+  );
+  assert.equal(sessionlessWritten.ok, true, JSON.stringify(sessionlessWritten));
+  assert.ok(
+    (await readFile(sessionless.record, 'utf8'))
+      .split('\n')
+      .includes('- Run: dispatch id=0b6a3e1c-1111-4222-8333-444455556666 dir=~/runs/r1'),
+    'the Run line names the record directory portably',
+  );
+  await rm(sessionless.record);
   // An OpenCode reviewer gets the OpenCode child guide and agent, and its dispatch result is recorded as `opencode session=<id>`.
   const opencodePrepared = prepare({ '--out': join(temp, 'out-opencode-record'), '--host': 'opencode' });
   assert.equal(opencodePrepared.ok, true, JSON.stringify(opencodePrepared));
@@ -1080,6 +1121,12 @@ try {
     'node "C:\\Users\\Jane Doe\\isSWF\\tools\\isswf-dispatch.mjs" --project C:\\Work\\proj --agent claude --role isswf-reviewer --task-file "C:\\Temp\\a b\\task.md" --record-dir "C:\\Temp\\a b\\run"',
   );
 } finally {
+  const parents = await readFile(lockedParents, 'utf8').catch(() => '');
+  for (const parent of parents.split('\n').filter(Boolean)) {
+    // A parent the case above already removed has nothing to unlock.
+    await chmod(parent, 0o700).catch(() => {});
+    await rm(parent, { recursive: true, force: true });
+  }
   await rm(temp, { recursive: true, force: true });
 }
 console.log('isswf-review-prepare-replay: ok');

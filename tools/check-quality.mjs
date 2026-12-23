@@ -17,7 +17,10 @@ import {
   countSpawns,
   evaluateScripts,
   poolConcurrency,
+  removeRunFolder,
+  runInTemporaryFolder,
   runPool,
+  temporaryEnvironment,
 } from '../tooling/quality/test-budgets.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -73,19 +76,25 @@ function reportFailures(failures) {
 }
 // Time and process starts (over the script's whole process tree) of each script, keyed by script path.
 const measurements = {};
+// Holds the spawn logs and each script's temporary folder; their names are numbers to keep the paths short.
+let runFolder;
+let temporaryFolders = 0;
 function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = false) {
   return {
     key,
     label: script,
     run: async () => {
-      const logFile = join(spawnLogs, `${key}.log`);
+      const logFile = join(runFolder, `${key}.log`);
+      const folder = join(runFolder, String(++temporaryFolders));
       const started = performance.now();
       try {
-        return await run(
-          process.execPath,
-          [join(source, script), ...args],
-          win32Timeout,
-          countingEnvironment(source, logFile, process.env),
+        return await runInTemporaryFolder(folder, script, (temporary) =>
+          run(process.execPath, [join(source, script), ...args], win32Timeout, {
+            ...countingEnvironment(source, logFile, process.env),
+            ...temporary,
+            // npm turns on Node's compile cache, which writes `node-compile-cache` in the temporary folder.
+            NODE_DISABLE_COMPILE_CACHE: '1',
+          }),
         );
       } finally {
         measurements[script] = {
@@ -199,7 +208,8 @@ function lockedTool(key, name, args, binary = join(qualityModules, name, 'bin', 
     label: name,
     run: async () => {
       if (!existsSync(binary)) throw new Error(missingToolMessage(name));
-      await run(process.execPath, [binary, ...args]);
+      // Knip leaves a `jiti` cache in the temporary folder, so these tools write in the folder of the run.
+      await run(process.execPath, [binary, ...args], 900000, temporaryEnvironment(runFolder));
       return 'PASS';
     },
   };
@@ -323,7 +333,7 @@ const testTable = [
   ['gitBlobsResult', 'tests/git-blobs.mjs'],
   ['foreignProjectsResult', 'tests/isswf-foreign-projects.mjs'],
 ];
-const spawnLogs = await mkdtemp(join(tmpdir(), 'isswf-quality-spawns-'));
+runFolder = await mkdtemp(join(tmpdir(), 'isswf-quality-'));
 const tasks = [
   { key: 'package', label: 'materialize and verify the committed package', run: verifyMaterializedPackage },
   ...testTable.map(([key, script]) => nodeTask(key, script, source)),
@@ -353,7 +363,7 @@ const tasks = [
       ]),
 ];
 const { results, failures } = await runPool(tasks, concurrency, summarize);
-await rm(spawnLogs, { recursive: true, force: true, maxRetries: 5 });
+await removeRunFolder(runFolder).catch((error) => failures.push(`FAILED removal of ${runFolder}\n${error.message}`));
 const budgets = JSON.parse(await readFile(join(source, BUDGET_FILE), 'utf8'));
 const evaluation = evaluateScripts(measurements, budgets, { enforce: enforceBudgets });
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));

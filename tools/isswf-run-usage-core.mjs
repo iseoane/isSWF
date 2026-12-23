@@ -1,5 +1,6 @@
 // No Node imports and no Node globals: hook runtimes that only offer an injected fs (the Claude Code
 // pane's `$.fs`) load this module. tools/isswf-snapshot.mjs --usage is the Node entry point.
+import { resolveRecordedPath } from './isswf-home-path-core.mjs';
 import { joiner, parseRunLine, roleOfAgent } from './isswf-snapshot-core.mjs';
 import { PRICES } from './isswf-prices.mjs';
 import {
@@ -642,11 +643,14 @@ async function piFinished(fs, meta) {
 
 // Resolves a dispatch run from its record directory: Claude's usage comes from result.json and Pi's from
 // the session file pi-acp leaves under Pi's configured session directory.
-async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, piAcpMap, project }) {
-  if (typeof recordDir !== 'string' || recordDir === '') return unknownUsage('invalid-record-dir');
+async function resolveDispatchUsage({ id, recordDir }, { fs, claudeDir, piDir, piAcpMap, project, home }) {
+  // A record names the directory as `~/...` or relative to the project; an older one holds it absolute.
+  const dir =
+    typeof recordDir === 'string' && recordDir !== '' ? resolveRecordedPath(recordDir, { home, project }) : undefined;
+  if (dir === undefined) return unknownUsage('invalid-record-dir');
   let read;
   try {
-    read = await readFile(fs, joiner(recordDir)(recordDir, 'result.json'));
+    read = await readFile(fs, joiner(dir)(dir, 'result.json'));
   } catch {
     return unknownUsage('result-not-found');
   }

@@ -1,6 +1,7 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, resolve } from 'node:path';
@@ -8,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] ?? '.');
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-metadata-')));
+process.on('exit', () => rmSync(root, { recursive: true, force: true }));
 const original = JSON.parse(await readFile(join(source, 'package.json'), 'utf8'));
 const run = (command, args) => {
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', timeout: 15000 });

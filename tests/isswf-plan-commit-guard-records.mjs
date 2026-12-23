@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { good, makeRecordsRepo, run, temp } from './support/plan-commit-guard-fixture.mjs';
+import { initRepository } from './support/git-fixture.mjs';
+import { checkPlanCommit, git, good, makeRecordsRepo, run, temp } from './support/plan-commit-guard-fixture.mjs';
 
 try {
   // Attempt and review records are read as the commit would record them and checked by the record check; a valid one commits.
@@ -187,6 +188,43 @@ try {
     );
   }
 
+  // A new record or brief with a home directory path is refused in a project of another kind with `.isswf/`, a committed one is not, and a repository without isSWF is left alone.
+  {
+    const homeLine = '- Note: see /home/alice/notes.txt\n';
+    const guard = (repo) => (command) =>
+      checkPlanCommit({ command, cwd: repo, git, read: async (path) => readFileSync(path, 'utf8') });
+    const project = (name, jobDirectory) => {
+      const repo = join(temp, name);
+      mkdirSync(join(repo, jobDirectory), { recursive: true });
+      initRepository(repo, ['-b', 'main']);
+      run(repo, 'config', 'user.email', 't@example.invalid');
+      run(repo, 'config', 'user.name', 'T');
+      writeFileSync(join(repo, 'main.py'), 'print()\n');
+      run(repo, 'add', '-A');
+      run(repo, 'commit', '-qm', 'start');
+      return repo;
+    };
+    const jobDir = '.isswf/initiatives/I0001/jobs/J001';
+    const foreign = project('foreign', jobDir);
+    const check = guard(foreign);
+    for (const name of ['A001.md', 'brief-r1.md']) {
+      const path = join(foreign, jobDir, name);
+      writeFileSync(path, `# Record\n\n${homeLine}`);
+      run(foreign, 'add', '-A');
+      const refused = (await check('git commit -m new')).deny ?? '';
+      assert.match(refused, new RegExp(`${name.replace('.', '\\.')}[^\n]*home-path`, 'u'), `a new ${name} is refused`);
+      assert.match(refused, /"~\/notes\.txt"/u, 'names the portable form');
+      run(foreign, 'commit', '-qm', 'history');
+      writeFileSync(path, `# Record\n\n${homeLine}- Added later.\n`);
+      run(foreign, 'add', '-A');
+      assert.doesNotMatch((await check('git commit -m edit')).deny ?? '', /home-path/u, `a committed ${name} is kept`);
+      run(foreign, 'commit', '-qm', 'edit');
+    }
+    const plain = project('plain', 'jobs');
+    writeFileSync(join(plain, 'jobs/A001.md'), homeLine);
+    run(plain, 'add', '-A');
+    assert.equal((await guard(plain)('git commit -m p')).deny, undefined, 'a repository without isSWF is not checked');
+  }
   console.log('PASS plan commit guard records');
 } finally {
   rmSync(temp, { recursive: true, force: true });

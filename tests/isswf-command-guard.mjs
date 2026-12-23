@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join, relative as relativePath } from 'node:path';
@@ -49,6 +50,12 @@ const pinnedInstall = (prefix = 'tooling/host-tests', specs = pinSpecs, flags = 
 const pinnedCi = (prefix = '/home/me/.local/share/isswf/acpx', flags = '--ignore-scripts') =>
   `npm ci --prefix ${prefix} ${flags}`;
 const commands = (command) => tokenize(command).map((segment) => segment.command);
+// A temporary folder that goes away when the process ends, also after a failed assertion.
+const scratch = async (prefix) => {
+  const dir = await mkdtemp(join(tmpdir(), prefix));
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  return dir;
+};
 
 // Tokenizer: segments split on && || ; | and newlines, after heredoc and quoted text are set aside.
 assert.deepEqual(commands('a && b || c; d | e\nf'), ['a', 'b', 'c', 'd', 'e', 'f']);
@@ -709,14 +716,14 @@ for (const command of [
   const handler = handlers.find(([name]) => name === 'tool_call')[1];
   // The guard applies only in a Git checkout with a state directory; a checkout without one, or no checkout, is left alone.
   const repository = async (prefix) => {
-    const dir = await mkdtemp(join(tmpdir(), prefix));
+    const dir = await scratch(prefix);
     await initRepository(dir);
     return dir;
   };
   const isswf = await repository('isswf-guard-');
   await mkdir(join(isswf, '.isswf'));
   const plain = await repository('plain-guard-');
-  const outside = await mkdtemp(join(tmpdir(), 'nogit-guard-'));
+  const outside = await scratch('nogit-guard-');
   for (const cwd of [plain, outside]) {
     assert.equal(
       await handler({ toolName: 'bash', input: { command: 'npx --version' } }, { cwd }),
@@ -981,7 +988,7 @@ assert.equal(
   );
 
   // Pi: the `tool_call` handler blocks the explore call on real files, with no process and no model.
-  const root = await mkdtemp(join(tmpdir(), 'codegraph-guard-'));
+  const root = await scratch('codegraph-guard-');
   await mkdir(join(root, 'main', '.git', 'worktrees', 'wt'), { recursive: true });
   await mkdir(join(root, 'wt', 'src'), { recursive: true });
   await writeFile(join(root, 'main', '.git', 'HEAD'), 'ref: refs/heads/main\n');
@@ -1016,7 +1023,6 @@ assert.equal(
     await handler({ toolName: 'codegraph_explore', input: { query: 'q' } }, { cwd: join(root, 'wt') }),
     undefined,
   );
-  await rm(root, { recursive: true, force: true });
 }
 
 // The operator's package may load the command guard a second time beside the one a dispatched worker's launch passes: a second copy changes no decision.

@@ -1284,6 +1284,7 @@ export default function (pi, io = {}) {
     claudeDir: env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude'),
     piDir: env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'),
     piAcpMap: join(homedir(), '.pi', 'pi-acp', 'session-map.json'),
+    home: homedir(),
     cache: finishedRuns,
   });
 

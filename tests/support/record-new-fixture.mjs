@@ -10,6 +10,8 @@ import { gitFixtureArgs } from './git-fixture.mjs';
 export const source = resolve(process.argv[2] || '.');
 export const load = (name) => import(pathToFileURL(join(source, 'tools', name)));
 export const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-record-new-')));
+// On Windows the temporary directory is inside the home directory, whose paths a record holds as `~/...`: a home of its own keeps the results equal.
+process.env.HOME = process.env.USERPROFILE = join(root, 'home');
 
 export const git = (cwd, ...args) => {
   const result = spawnSync(

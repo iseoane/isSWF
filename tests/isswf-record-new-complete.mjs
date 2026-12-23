@@ -349,6 +349,26 @@ try {
       lines018[lines018.findIndex((line) => line.startsWith('- Job ID and attempt ID:')) + 1],
       `- Run: dispatch id=${dispatchId} dir=${dispatchRunDir}`,
     );
+
+    // A record directory inside the home directory is completed as `~/...`.
+    const home = join(root, 'home');
+    const homeOut = join(root, 'dispatch-home.out');
+    const homeRun = join(home, 'runs', 'r1');
+    await writeFile(
+      homeOut,
+      `${JSON.stringify({ version: 1, kind: 'isswf.dispatch', dispatchId, recordDir: homeRun })}\n`,
+    );
+    await attempt('A019');
+    const completed = cliProcess(
+      ['complete', ...Object.entries(completeArgs('A019', { '--launch-result': homeOut })).flat()],
+      {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+      },
+    );
+    assert.equal(completed.status, 0, JSON.stringify(completed));
+    assert.ok((await readFile(file('A019.md'), 'utf8')).includes(`\n- Run: dispatch id=${dispatchId} dir=~/runs/r1\n`));
   }
   console.log('isswf-record-new complete test ok');
 } finally {

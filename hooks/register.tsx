@@ -493,7 +493,7 @@ function resolveUsage($: EngineInterface, runs: any[], project: string) {
   void (async () => {
     let changed = false;
     try {
-      const { claudeDir, piDir, piAcpMap } = await findHomes($);
+      const { home, claudeDir, piDir, piAcpMap } = await findHomes($);
       // The engine refuses `$.fs` passed as a value, so each call is spelled out.
       const fs = {
         exists: (path: string) => $.fs.exists(path),
@@ -504,7 +504,7 @@ function resolveUsage($: EngineInterface, runs: any[], project: string) {
       for (const run of pending) {
         const host = run.host === 'claude' ? claudeDir : piDir;
         const found = host
-          ? await resolveRunUsage(run, { fs, claudeDir, piDir, piAcpMap, project, cache: finishedRuns })
+          ? await resolveRunUsage(run, { fs, claudeDir, piDir, piAcpMap, project, home, cache: finishedRuns })
           : null;
         if (found && JSON.stringify(found) !== JSON.stringify(usage.get(runKey(run)))) {
           usage.set(runKey(run), found);

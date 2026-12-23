@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, posix, resolve, win32 } from 'node:path';
@@ -9,6 +10,7 @@ import { prepareWorktree } from '../tools/isswf-worktree-core.mjs';
 const source = resolve(process.argv[2] ?? '.');
 const cli = join(source, 'tools/isswf-worktree.mjs');
 const root = await mkdtemp(join(tmpdir(), 'isswf-worktree-'));
+process.on('exit', () => rmSync(root, { recursive: true, force: true }));
 const project = join(root, 'project');
 const git = (...args) => {
   const result = spawnSync('git', ['-C', project, ...args], { encoding: 'utf8', timeout: 15000 });

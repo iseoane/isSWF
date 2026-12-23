@@ -10,6 +10,7 @@ const source = resolve(process.argv[2] ?? '.');
 const { readReleaseSources, readReleaseSource } = await import(pathToFileURL(join(source, 'tools/release-source.mjs')));
 const root = await mkdtemp(join(tmpdir(), 'isswf-source-batch-')),
   sha = '1'.repeat(40);
+process.on('exit', () => fs.rmSync(root, { recursive: true, force: true }));
 const digest = (b) => createHash('sha256').update(b).digest('hex');
 const oid = (b) => createHash('sha1').update(`blob ${b.length}\0`).update(b).digest('hex');
 const payloads = {
@@ -94,6 +95,7 @@ try {
   assert.throws(() => readReleaseSource(root, sha, paths[0]), /Malformed release receipt/u);
   await writeFile(receiptPath, JSON.stringify(receipt));
   const checkout = await mkdtemp(join(tmpdir(), 'isswf-no-receipt-'));
+  process.on('exit', () => fs.rmSync(checkout, { recursive: true, force: true }));
   assert.equal(readReleaseSources(checkout, sha, paths), null);
   assert.equal(readReleaseSource(checkout, sha, paths[0]), null);
 } finally {

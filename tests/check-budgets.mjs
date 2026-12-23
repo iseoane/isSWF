@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
-const { budgetsEnforced, countingEnvironment, countSpawns, evaluateScripts, poolConcurrency, runPool } = await import(
-  pathToFileURL(join(source, 'tooling/quality/test-budgets.mjs')).href
-);
+const {
+  budgetsEnforced,
+  countingEnvironment,
+  countSpawns,
+  evaluateScripts,
+  poolConcurrency,
+  removeRunFolder,
+  runInTemporaryFolder,
+  runPool,
+} = await import(pathToFileURL(join(source, 'tooling/quality/test-budgets.mjs')).href);
 
 const directory = await mkdtemp(join(tmpdir(), 'isswf-check-budgets-'));
+// Folders the cases lock on purpose, unlocked before the removal so that it cannot hide a failed assertion.
+const locked = [];
 try {
   // Spawns are counted over the whole process tree: the parent starts a child synchronously and one asynchronously;
   // the synchronous child starts a grandchild.
@@ -139,7 +149,71 @@ await promisify(execFile)(process.execPath, ['-e', '0']);
   assert.deepEqual([...pooled.results.keys()].sort(), ['b', 'c']);
   assert.deepEqual(pooled.results.get('c'), 'SEA');
   assert.deepEqual(pooled.failures, ['FAILED a\nboom']);
+
+  // Each test runs with a temporary folder of its own, and what it leaves there fails the run under the test's name.
+  assert.equal(typeof runInTemporaryFolder, 'function', 'the helper that runs a test in its own temporary folder');
+  assert.equal(typeof removeRunFolder, 'function', 'the helper that removes the folder of the run');
+  const runFolder = join(directory, 'run');
+  await mkdir(runFolder);
+  // Node reads `TMPDIR` on Linux and macOS and `TEMP` or `TMP` on Windows; all three are checked on either platform.
+  const clean = join(runFolder, 'clean');
+  assert.deepEqual(
+    await runInTemporaryFolder(clean, 'tests/clean.mjs', async (environment) => {
+      const made = await mkdtemp(join(environment.TMPDIR, 'made-'));
+      await rm(made, { recursive: true });
+      return environment;
+    }),
+    { TMPDIR: clean, TEMP: clean, TMP: clean },
+  );
+  const lockedFolder = async (path) => {
+    await mkdir(path);
+    await writeFile(join(path, 'inside'), '');
+    await chmod(path, 0o500);
+    locked.push(path);
+  };
+  for (const [name, leave] of [
+    ['file', (path) => writeFile(path, '')],
+    ['folder', (path) => mkdir(path)],
+    ['locked', lockedFolder],
+  ])
+    await assert.rejects(
+      runInTemporaryFolder(join(runFolder, name), `tests/${name}.mjs`, ({ TMPDIR }) =>
+        leave(join(TMPDIR, `left-${name}`)),
+      ),
+      { message: `tests/${name}.mjs left 1 entry in its temporary folder: left-${name}` },
+    );
+  await assert.rejects(
+    runInTemporaryFolder(join(runFolder, 'many'), 'tests/many.mjs', async ({ TMPDIR }) => {
+      for (const name of ['a', 'b', 'c', 'd', 'e', 'f', 'g']) await writeFile(join(TMPDIR, name), '');
+    }),
+    { message: 'tests/many.mjs left 7 entries in its temporary folder: a, b, c, d, e and 2 more' },
+  );
+  // A test that failed keeps its failure first, with or without a leftover.
+  await assert.rejects(
+    runInTemporaryFolder(join(runFolder, 'failed'), 'tests/failed.mjs', async ({ TMPDIR }) => {
+      await writeFile(join(TMPDIR, 'x'), '');
+      throw new Error('own failure');
+    }),
+    { message: 'own failure\ntests/failed.mjs left 1 entry in its temporary folder: x' },
+  );
+  await assert.rejects(
+    runInTemporaryFolder(join(runFolder, 'only-failed'), 'tests/only-failed.mjs', async () => {
+      throw new Error('own failure');
+    }),
+    { message: 'own failure' },
+  );
+
+  // The removal of the run folder takes locked folders with it and never follows a link out of the folder.
+  const outside = join(directory, 'outside');
+  await lockedFolder(outside);
+  await symlink(outside, join(runFolder, 'link'), process.platform === 'win32' ? 'junction' : 'dir');
+  const outsideMode = (await stat(outside)).mode;
+  await removeRunFolder(runFolder);
+  assert.equal(existsSync(runFolder), false, 'the folder of the run is gone');
+  assert.deepEqual(await readdir(outside), ['inside']);
+  assert.equal((await stat(outside)).mode, outsideMode, 'a folder outside the run keeps its permissions');
 } finally {
+  for (const path of locked) await chmod(path, 0o700).catch(() => {});
   await rm(directory, { recursive: true, force: true });
 }
 console.log('check-budgets: PASS');

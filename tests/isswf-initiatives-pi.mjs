@@ -1387,9 +1387,19 @@ try {
         '- Brief path, revision, and input checkpoint (full Git SHA): .factory/initiatives/I0001/jobs/J001/brief-r1.md, r1, abc',
         '- Shared role: .agents/roles/worker.md',
         '- Outcome: complete',
-        `- Run: claude session=${agentSession}`,
+        // The dispatch line's directory is under the home directory, so the session is found only when `~/` resolves.
+        '- Run: dispatch id=21212121-3434-4565-8787-989898989898 dir=~/agent-run',
         '',
       ].join('\n'),
+      [join(root, 'agent-home/agent-run/result.json')]: JSON.stringify({
+        version: 1,
+        kind: 'isswf.dispatch',
+        dispatchId: '21212121-3434-4565-8787-989898989898',
+        recordDir: join(root, 'agent-home/agent-run'),
+        agent: 'claude',
+        status: 'finished',
+        sessionId: agentSession,
+      }),
       [join(claudeDir, `projects/-agent/${agentSession}.jsonl`)]:
         `${transcript.map((entry) => JSON.stringify(entry)).join('\n')}\n`,
     };
@@ -1412,6 +1422,8 @@ try {
       agentProject,
     );
     await agents.emit('session_start');
+    const ownHome = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+    process.env.HOME = process.env.USERPROFILE = join(root, 'agent-home');
     agents.key('f6');
     assert.match(agents.frame().text, /I0001/, 'the Initiatives tab is drawn first');
     assert.equal(
@@ -1429,6 +1441,9 @@ try {
     assert.match(agentRows, /worker · 1 run/);
     assert.match(agentRows, /profile 1\/1/);
     assert.match(agentRows, /references: worker ×1/);
+    for (const [key, value] of Object.entries(ownHome))
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
     await agents.emit('session_shutdown');
 
     // The Files tab browses one initiative's folder through the panel's guarded file access, in `draw` only.
