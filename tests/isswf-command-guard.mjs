@@ -107,6 +107,34 @@ assert.deepEqual(
   );
 }
 
+// A quote, comment, here-string or shift does not hide the command after it.
+for (const command of [
+  "echo ok # isn't done\nnpx x\necho 'x'",
+  'echo "say \\"hi" ; npx x; echo "bye"',
+  'cat <<< value\nnpx x',
+  'echo $((1<<bits))\nnpx x',
+  '(( n = 1<<bits ))\nnpx x',
+  "echo \\' ; npx x ; echo \\'",
+  "echo $'it\\'s'; npx x; echo 'y'",
+  'echo ok # trailing \\\nnpx x',
+])
+  refused(command, 'package-acquisition');
+for (const command of [
+  'git commit -m "$(cat <<\'EOF\'\nfix: don\'t run "npx x"\nEOF\n)"',
+  'git commit -m "say \\"npx x\\" now"',
+  'echo a#b "npx x"',
+  'cat <<\\END\nnpx x\nEND\nls',
+])
+  allowed(command);
+// PowerShell keeps a backslash literal, also before the closing quote of a path and at the end of a line.
+for (const command of [
+  'cd "C:\\work\\"; npx x "C:\\other\\"',
+  "Get-ChildItem 'C:\\work\\'; npx x",
+  'Get-ChildItem C:\\work\\\nnpx x',
+])
+  refused(command, 'package-acquisition');
+assert.deepEqual(tokenize('git -C "C:\\work dir\\" status')[0].git.dirs, ['C:\\work dir\\']);
+
 // CI waiting.
 for (const command of [
   'watch -n 30 gh pr checks',

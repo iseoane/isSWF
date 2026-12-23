@@ -78,6 +78,15 @@ try {
   const mixed = await check('git push origin main');
   assert.match(mixed.deny ?? '', /records push guard/u);
   assert.match(mixed.deny, /tools\/x\.mjs/u);
+
+  // A quote, comment, here-string or shift before the push does not hide it.
+  for (const command of [
+    "echo ok # isn't done\ngit push origin main\necho 'x'",
+    'echo "say \\"hi" ; git push origin main; echo "bye"',
+    'cat <<< value\ngit push origin main',
+    'echo $((1<<bits))\ngit push origin main',
+  ])
+    assert.match((await check(command)).deny ?? '', /records push guard/u, command);
   assert.match(mixed.deny, /pull request/u);
   assert.ok((await check('git push')).deny, 'a bare push from main is a push to main');
   assert.ok((await check('git push origin HEAD:refs/heads/main')).deny);
