@@ -115,6 +115,10 @@ function cleanupSteps({ git, root, branch, head }) {
   return steps.length ? { next: steps.join(' && ') } : {};
 }
 
+// The way out of a `primary-not-on-base`, also for a project whose base branch is another one.
+const baseSetting = (base) =>
+  `check out ${base} in the primary checkout, or name the project's base branch with \`git config isswf.baseBranch <branch>\``;
+
 // `git` as the gate core calls it.
 const coreRunner = (git) => async (argv, cwd) => {
   const run = git(cwd, argv, { check: false });
@@ -522,7 +526,7 @@ export async function integrate(request) {
       git = gitRunner(await locateGit());
     const base = configuredBaseBranchFromResult(git(root, ['config', '--get', BASE_BRANCH_CONFIG], { check: false }));
     if (git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { check: false }).stdout !== base)
-      return refuse('primary-not-on-base', { base });
+      return refuse('primary-not-on-base', { base, next: baseSetting(base) });
     if (git(root, ['status', '--porcelain', '--untracked-files=no']).stdout) return refuse('primary-dirty');
     const gh = (argv) => (request.gh ?? realGh)(argv, { cwd: root });
     found = await jobState({ project, initiative, job, branch, head, pr, repo, remote, gh });
@@ -939,7 +943,7 @@ export async function close(request) {
     const missing = [];
     const need = (code, detail = {}) => missing.push({ code, ...detail });
     if (git(root, ['symbolic-ref', '--short', '-q', 'HEAD'], { check: false }).stdout !== base)
-      need('primary-not-on-base', { base });
+      need('primary-not-on-base', { base, next: baseSetting(base) });
     else {
       const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
       if (diverged) need('primary-diverged', diverged);
