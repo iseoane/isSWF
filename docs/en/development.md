@@ -148,30 +148,12 @@ A pull request whose changed paths are all documentation or initiative records s
 
 When the answer is `true`, `Portable checks`, `Package and host discovery` and `Dependency audit` show as `skipped`, and the `Documentation checks` job runs `node tooling/quality/check-docs.mjs` and `git diff --check` on the same range. The run still concludes `success` on the exact head, and `tools/isswf-ci-state.mjs` and `tools/isswf-integrate.mjs` read a `skipped` check as successful, so the exact-head CI requirement holds. If the classifier itself fails, the run fails and no heavy job reports green; the step runs with `pipefail`, so a failed path listing also fails it. A docs-only pull request does not run the portable test suite, so a test that reads a documentation or record file, such as the plan record check, runs only in the next run of the heavy jobs: a pull request that changes code, or a push to `main` that is not records-only (the workflow ignores pushes that only change initiative records). A skipped matrix job reports one check under its unexpanded name, `Package and host discovery (${{ matrix.os }})` or the same name with ` - acpx dispatch launcher` or ` - review handoff and preparation` before the parenthesis, so the per-platform names cannot be required. The `Platform checks` job always runs after the three platform jobs and passes only when every platform leg of each passed, or when they were skipped for a documentation-only change; it fails when the classifier failed. The `main` ruleset requires `Identity guard`, `Classify changed paths`, `Portable checks`, `Documentation checks` and `Platform checks`; a skipped required check counts as passed.
 
-## Tiered CI for private repositories
+## Triggers and timing of this repository
 
-Private repositories pay for runner minutes, so run the full suite once instead of on every push. A tiered layout keeps feedback fast:
+The general layout for a private repository is in [Tiered CI for private repositories](verification.md#tiered-ci-for-private-repositories). In this repository:
 
-- **Fast tier, every pull request.** Run the focused checks, such as lint, the documentation check and the tests whose paths the change touches. Use `paths` filters so a documentation-only change skips code jobs, and set `concurrency` with `cancel-in-progress: true` so a new push cancels the run it replaces. A path-filtered required check needs a skip-aware design; see GitHub's documentation on required status checks and path filters.
-- **Full tier, on `main`, by manual dispatch or on a schedule.** Run the complete suite, the end-to-end harness and the Windows and macOS jobs through `push` to `main`, `workflow_dispatch` or `schedule`.
-- **Runner minutes.** GitHub bills Windows and macOS runners at higher per-minute multipliers than Linux, so put the cross-platform matrix in the full tier. Read the current multipliers in GitHub's [billing documentation for GitHub Actions](https://docs.github.com/en/billing/managing-billing-for-your-products/about-billing-for-github-actions); they can change.
 - **Records-only pushes.** The `Quality` workflow's `push` trigger ignores a push whose changed paths are all under `.factory/initiatives/` or `.isswf/initiatives/`, so a records-only push to `main` or `ci/**` starts no `Quality` run; only the short `Identities` workflow runs, as "Identity guard" describes. Pull requests, and pushes to `main` or `ci/**` that change any other path, still run it. The `pull_request` trigger is not filtered by `paths`, because a skipped required check would stay pending; a pull request instead chooses its jobs inside the run, as "Documentation-only pull requests" under "Quality checks" describes.
 - **Windows timing baseline.** The manually dispatched `Measure check-quality (Windows)` workflow (`.github/workflows/measure-check-quality.yml`) runs `node tools/check-quality.mjs` a chosen number of times (`runs`, 1 to 10, default 3; optional `concurrency` sets `ISSWF_CHECK_CONCURRENCY`) on `windows-latest` and uploads one artifact with the environment, each run's wall-clock time, its `scripts` timings and spawn counts, and its output. The workflow sets `ISSWF_CHECK_BUDGETS=off`, so a run that reaches the report keeps its `scripts` and reports budget and timeout-margin overruns as warnings; a real test failure prints no report and loses them. A failing run is recorded and still fails the step. It never runs on `pull_request` or `push`, and its timings describe the GitHub runner, not another Windows machine.
-
-`node tools/isswf-verify.mjs --project /absolute/project --base HEAD --table` prints which approved checks each kind of change requires, which is a starting point for choosing the fast and full tiers. The initiative close can run as a manually dispatched workflow instead of locally. The workflow checks out the closing head, runs the project's full suite and E2E on it, and the coordinator then records the passing run (`source: "ci"`, `runUrl` and head SHA) as described under [Verification runner](verification.md#verification-runner). A minimal shape:
-
-```yaml
-on:
-  workflow_dispatch:
-jobs:
-  close-suite:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: <pinned-launcher: the project's pinned command for isswf-verify> --project "$PWD" --tier initiative --record I0001
-```
-
-The placeholder stands for the pinned launcher form that the operations guide describes for installed projects; the source-checkout path is not a version-selection shortcut. A record written in the runner is discarded with it: after the run passes, the coordinator writes the `source: "ci"` record in the project and commits it. Use the project's own full-suite and E2E commands in place of the `isswf-verify` step when they do not fit the approved checks, and add Windows or macOS jobs only when the close needs them. The per-pull-request fast tier stays automatic. This repository's own workflows are unchanged by this guide.
 
 ## Platform and host discovery checks
 

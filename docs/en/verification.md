@@ -45,4 +45,27 @@ The skill `isswf-setup` proposes the file from the project's quality inventory a
 
 ### Verification commit guard
 
-Before a shell command runs, the host also checks each `git commit`, with the same working-tree rules as the plan commit guard. It refuses the commit when the `<state directory>/verification.json` it records has a `derivedFrom` hash that no longer matches the source file as the commit records it, including a changed, deleted or unrefreshed source; the refusal names the manifest and the path, and tells you to recompute the hash (`isswf-verify --stale` lists each stale path with its current hash), update the checks and hashes, stage the file and commit again. A repository without the file is not checked. The logic is in `tools/isswf-verification-guard-core.mjs`, wired next to the plan commit guard for Claude Code and Pi. A source whose working-tree file matches its index entry is hashed from the working tree, the bytes `isswf-verify` hashes; otherwise the index text is read through checkout's conversion. A source that is untracked or ignored (not in the index) counts as deleted for a plain commit. It is a process rule, not an authority, and fails open on a fault.
+Before a shell command runs, the host also checks each `git commit`, with the same working-tree rules as the [plan commit guard](guards.md#plan-commit-guard). It refuses the commit when the `<state directory>/verification.json` it records has a `derivedFrom` hash that no longer matches the source file as the commit records it, including a changed, deleted or unrefreshed source; the refusal names the manifest and the path, and tells you to recompute the hash (`isswf-verify --stale` lists each stale path with its current hash), update the checks and hashes, stage the file and commit again. A repository without the file is not checked. The logic is in `tools/isswf-verification-guard-core.mjs`, wired next to the plan commit guard for Claude Code and Pi. A source whose working-tree file matches its index entry is hashed from the working tree, the bytes `isswf-verify` hashes; otherwise the index text is read through checkout's conversion. A source that is untracked or ignored (not in the index) counts as deleted for a plain commit. It is a process rule, not an authority, and fails open on a fault.
+
+## Tiered CI for private repositories
+
+Private repositories pay for runner minutes, so run the full suite once instead of on every push. A tiered layout keeps feedback fast:
+
+- **Fast tier, every pull request.** Run the focused checks, such as lint, the documentation check and the tests whose paths the change touches. Use `paths` filters so a documentation-only change skips code jobs, and set `concurrency` with `cancel-in-progress: true` so a new push cancels the run it replaces. A path-filtered required check needs a skip-aware design; see GitHub's documentation on required status checks and path filters.
+- **Full tier, on `main`, by manual dispatch or on a schedule.** Run the complete suite, the end-to-end harness and the Windows and macOS jobs through `push` to `main`, `workflow_dispatch` or `schedule`.
+- **Runner minutes.** GitHub bills Windows and macOS runners at higher per-minute multipliers than Linux, so put the cross-platform matrix in the full tier. Read the current multipliers in GitHub's [billing documentation for GitHub Actions](https://docs.github.com/en/billing/managing-billing-for-your-products/about-billing-for-github-actions); they can change.
+
+`node tools/isswf-verify.mjs --project /absolute/project --base HEAD --table` prints which approved checks each kind of change requires, which is a starting point for choosing the fast and full tiers. The initiative close can run as a manually dispatched workflow instead of locally. The workflow checks out the closing head, runs the project's full suite and E2E on it, and the coordinator then records the passing run (`source: "ci"`, `runUrl` and head SHA) as described under [Verification runner](#verification-runner). A minimal shape:
+
+```yaml
+on:
+  workflow_dispatch:
+jobs:
+  close-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: <pinned-launcher: the project's pinned command for isswf-verify> --project "$PWD" --tier initiative --record I0001
+```
+
+The placeholder stands for the pinned launcher form that the [operations guide](operations.md#from-a-prepared-installation) describes for installed projects; the source-checkout path is not a version-selection shortcut. A record written in the runner is discarded with it: after the run passes, the coordinator writes the `source: "ci"` record in the project and commits it. Use the project's own full-suite and E2E commands in place of the `isswf-verify` step when they do not fit the approved checks, and add Windows or macOS jobs only when the close needs them. The per-pull-request fast tier stays automatic.

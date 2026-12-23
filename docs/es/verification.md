@@ -45,4 +45,27 @@ La skill `isswf-setup` propone el archivo a partir del inventario de calidad del
 
 ### Guarda de commit de verificación
 
-Antes de ejecutar un comando de shell, el host también comprueba cada `git commit`, con las mismas reglas de árbol de trabajo que la guarda de commit de planes. Rechaza el commit cuando el `<directorio de estado>/verification.json` que registra tiene un hash de `derivedFrom` que ya no coincide con el archivo fuente tal como lo registra el commit, incluida una fuente cambiada, borrada o sin refrescar; el rechazo nombra el manifiesto y la ruta, e indica recalcular el hash (`isswf-verify --stale` lista cada ruta obsoleta con su hash actual), actualizar las comprobaciones y los hashes, añadir el archivo al área de preparación y volver a confirmar. Un repositorio sin el archivo no se comprueba. La lógica está en `tools/isswf-verification-guard-core.mjs`, conectada junto a la guarda de commit de planes en Claude Code y Pi. Una fuente cuyo archivo del árbol de trabajo coincide con su entrada del índice se calcula desde el árbol de trabajo, los bytes que calcula `isswf-verify`; en otro caso se lee el texto del índice con la conversión del checkout. Una fuente sin seguimiento o ignorada (que no está en el índice) cuenta como borrada en un commit simple. Es una regla de proceso, no una autoridad, y falla en abierto ante un fallo.
+Antes de ejecutar un comando de shell, el host también comprueba cada `git commit`, con las mismas reglas de árbol de trabajo que la [guarda de commits de planes](guards.md#guarda-de-commits-de-planes). Rechaza el commit cuando el `<directorio de estado>/verification.json` que registra tiene un hash de `derivedFrom` que ya no coincide con el archivo fuente tal como lo registra el commit, incluida una fuente cambiada, borrada o sin refrescar; el rechazo nombra el manifiesto y la ruta, e indica recalcular el hash (`isswf-verify --stale` lista cada ruta obsoleta con su hash actual), actualizar las comprobaciones y los hashes, añadir el archivo al área de preparación y volver a confirmar. Un repositorio sin el archivo no se comprueba. La lógica está en `tools/isswf-verification-guard-core.mjs`, conectada junto a la guarda de commit de planes en Claude Code y Pi. Una fuente cuyo archivo del árbol de trabajo coincide con su entrada del índice se calcula desde el árbol de trabajo, los bytes que calcula `isswf-verify`; en otro caso se lee el texto del índice con la conversión del checkout. Una fuente sin seguimiento o ignorada (que no está en el índice) cuenta como borrada en un commit simple. Es una regla de proceso, no una autoridad, y falla en abierto ante un fallo.
+
+## CI por niveles para repositorios privados
+
+Los repositorios privados pagan los minutos de ejecución, así que ejecuta la suite completa una vez en lugar de en cada push. Una organización por niveles mantiene el feedback rápido:
+
+- **Nivel rápido, en cada pull request.** Ejecuta las comprobaciones centradas, como lint, la comprobación de documentación y los tests de las rutas que toca el cambio. Usa filtros `paths` para que un cambio solo de documentación omita los trabajos de código, y define `concurrency` con `cancel-in-progress: true` para que un push nuevo cancele la ejecución a la que sustituye. Una comprobación obligatoria con filtro de rutas necesita un diseño que contemple la omisión; consulta la documentación de GitHub sobre comprobaciones de estado obligatorias y filtros de rutas.
+- **Nivel completo, en `main`, por despacho manual o programado.** Ejecuta la suite completa, el arnés de extremo a extremo y los trabajos de Windows y macOS mediante `push` a `main`, `workflow_dispatch` o `schedule`.
+- **Minutos de ejecución.** GitHub factura los runners de Windows y macOS con multiplicadores por minuto superiores a los de Linux, así que coloca la matriz multiplataforma en el nivel completo. Consulta los multiplicadores vigentes en la [documentación de facturación de GitHub Actions](https://docs.github.com/en/billing/managing-billing-for-your-products/about-billing-for-github-actions); pueden cambiar.
+
+`node tools/isswf-verify.mjs --project /absolute/project --base HEAD --table` imprime qué comprobaciones aprobadas exige cada tipo de cambio, como punto de partida para elegir los niveles rápido y completo. El cierre de iniciativa puede ejecutarse como un workflow lanzado a mano en lugar de en local. El workflow descarga la cabeza de cierre, ejecuta en ella la suite completa y E2E del proyecto, y después el coordinador registra la ejecución que pasa (`source: "ci"`, `runUrl` y SHA de cabeza) como describe [Ejecutor de verificación](#ejecutor-de-verificación). Una forma mínima:
+
+```yaml
+on:
+  workflow_dispatch:
+jobs:
+  close-suite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: <launcher-fijado: el comando fijado del proyecto para isswf-verify> --project "$PWD" --tier initiative --record I0001
+```
+
+El marcador representa la forma del launcher fijado que la [guía de operaciones](operations.md#desde-una-instalación-preparada) describe para proyectos instalados; la ruta del checkout de código fuente no es un atajo para elegir versión. Un registro escrito en el runner se descarta con él: cuando la ejecución pasa, el coordinador escribe en el proyecto el registro `source: "ci"` y lo confirma. Usa los comandos propios del proyecto para la suite completa y E2E en lugar del paso `isswf-verify` cuando no encajen en las comprobaciones aprobadas, y añade trabajos de Windows o macOS solo cuando el cierre los necesite. El nivel rápido por pull request sigue siendo automático.
