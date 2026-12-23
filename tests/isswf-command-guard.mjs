@@ -131,8 +131,26 @@ for (const command of [
   'cd "C:\\work\\"; npx x "C:\\other\\"',
   "Get-ChildItem 'C:\\work\\'; npx x",
   'Get-ChildItem C:\\work\\\nnpx x',
+  'Get-ChildItem "$env:USERPROFILE\\"; npx x; Write-Host "done"',
+  'cd "$repo\\"; npx x; echo "z"',
+  'cd "$($x.Path)\\"; npx x; echo "z"',
+  'cd "src\\"; npx x; echo "z"',
+  'cd "Program Files\\"; npx x; echo "z"',
+  'if ($x) {cd "C:\\a\\"}; npx x; echo "z"',
+  'dir "C:\\a\\","C:\\b"; npx x; echo "z"',
+  'dir C:\\"Program Files"; npx x; echo "z"',
+  'cd src\\\nnpx x',
+  'cd src\\\r\nnpx x',
 ])
   refused(command, 'package-acquisition');
+// Where the shells differ, the Bash reading is checked too, and a mention in an escaped quote stays a mention.
+refused('echo "say \\"C:\\"; ls" ; npx x; echo "bye"', 'package-acquisition');
+for (const command of [
+  'git commit -m "say \\"npx x\\" now"',
+  'git log \\\n  --grep "npx x"',
+  'grep "\\"npx x\\"" a.txt',
+])
+  allowed(command);
 assert.deepEqual(tokenize('git -C "C:\\work dir\\" status')[0].git.dirs, ['C:\\work dir\\']);
 
 // The usual commands that download packages, or run one just downloaded, in each manager the guard names.
@@ -183,6 +201,11 @@ for (const command of [
   'npm it',
   'npm cit',
   'npm dedupe',
+  'pnpm -w add x',
+  'pnpm -w update',
+  'pnpm dedupe',
+  'yarn dedupe',
+  'pip wheel x',
   'npm audit fix',
 ])
   refused(command, 'package-acquisition');
@@ -200,6 +223,8 @@ for (const command of [
   'yarn global list',
   'yarn run build',
   'pnpm exec x',
+  'pnpm -w run build',
+  'npm -w add run build',
   'pnpm run update',
   'bun run build',
   'bun test',

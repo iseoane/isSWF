@@ -416,6 +416,8 @@ for (const [source, reason] of [
   writeFileSync(join(repo, '.git', 'info', 'attributes'), '*.js diff=blank\n');
   git('config', 'diff.blank.textconv', 'true');
   assert.deepEqual(flags().sort(), expected, 'a textconv attribute');
+  writeFileSync(join(repo, '.git', 'info', 'attributes'), '*.js -diff\n');
+  assert.deepEqual(flags().sort(), expected, 'a -diff attribute');
 }
 
 console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));

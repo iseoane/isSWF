@@ -88,6 +88,7 @@ try {
     'echo "say \\"hi" ; git push origin main; echo "bye"',
     'cat <<< value\ngit push origin main',
     'echo $((1<<bits))\ngit push origin main',
+    'Get-ChildItem "$env:TEMP\\"; git push origin main; Write-Host "ok"',
   ])
     assert.match((await check(command)).deny ?? '', /records push guard/u, command);
   assert.match(mixed.deny, /pull request/u);
