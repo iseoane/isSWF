@@ -1150,6 +1150,39 @@ async function resolvePinnedInstall(acpx, agent) {
   return { adapterBin };
 }
 
+const lockedPackages = async (file) => {
+  const packages = await readFile(file, 'utf8').then(
+    (text) => JSON.parse(text)?.packages,
+    () => undefined,
+  );
+  return isPlainObject(packages) ? packages : undefined;
+};
+
+/**
+ * Says how to reinstall a pinned prefix whose installed packages are not the ones this release locks, or undefined. Only acpx
+ * and the adapters are pinned by version, so an older prefix still runs, with older transitive packages. npm's own record of the
+ * installation is read, not the prefix's package-lock.json, which can be replaced without installing. Never refuses a dispatch.
+ */
+async function outdatedPrefixNote(acpx, factoryRoot) {
+  try {
+    const nodeModules = nodeModulesOf(acpx);
+    if (nodeModules === undefined) return undefined;
+    const prefix = dirname(nodeModules);
+    if (!/[\\/]isswf[\\/]acpx$/iu.test(prefix)) return undefined;
+    const installed = await lockedPackages(join(nodeModules, '.package-lock.json'));
+    const locked = await lockedPackages(join(factoryRoot, 'delegation', 'package-lock.json'));
+    if (installed === undefined || locked === undefined) return undefined;
+    const stale = Object.entries(installed).filter(
+      ([path, entry]) => !Object.hasOwn(locked, path) || locked[path]?.version !== entry?.version,
+    );
+    if (stale.length === 0) return undefined;
+    const [path, entry] = stale[0];
+    return `the pinned prefix ${prefix} was installed from another release: ${stale.length} package(s) differ from this release's delegation/package-lock.json, for example ${path.replace(/^node_modules\//u, '')} ${entry?.version}; the dispatch ran with it. To update it, copy the release's delegation/package.json and delegation/package-lock.json into it and run \`npm ci --prefix <pinned prefix> --ignore-scripts\` (docs/en/installation.md)`;
+  } catch {
+    return undefined;
+  }
+}
+
 const quoteCommandArg = (value) =>
   /[\s"'\\]/u.test(value) ? `"${value.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"` : value;
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -1455,6 +1488,7 @@ async function runDispatch(
   if (verdict.deny !== undefined) throw fail(`refused-${verdict.condition}`, verdict.deny);
 
   const profile = await readProfile(factoryRoot, row, role);
+  const prefixNote = await outdatedPrefixNote(acpxCli, factoryRoot);
   const pinned = Object.hasOwn(ACPX_PINS.adapters, agent) ? await resolvePinnedInstall(acpxCli, agent) : undefined;
   const executable =
     row.executable === undefined
@@ -1745,6 +1779,7 @@ async function runDispatch(
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,
+    prefixNote,
     unboundReason === undefined
       ? boundHandoffReads
         ? `the review pair is within the bound-evidence limits; the reviewer keeps its bound evidence tools and also ${handoffReadNote}`
