@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -14,6 +15,7 @@ import {
   originMain,
   PER_JOB_PLAN,
   PLAN_PATH,
+  put,
   request,
   source,
   temp,
@@ -81,6 +83,38 @@ const closeJob = (f) =>
     evidence: 'Closed by the test.',
     gh: noGh,
   });
+
+const JOB = '.factory/initiatives/I0001/jobs/J001';
+// The branch's first review again, under another verdict and with `note` after it.
+const reviewAs = (f, verdict, note = '') =>
+  `${git(f.worktree, 'show', `HEAD:${JOB}/V001.md`).replace(/(report header: )\w+/u, `$1${verdict}`)}\n${note}\n`;
+// Commits `files` to the job branch and pushes it.
+async function onBranch(f, files) {
+  for (const [path, text] of Object.entries(files)) await put(f.worktree, path, text);
+  git(f.worktree, 'add', '-A');
+  git(f.worktree, 'commit', '-qm', 'docs: more records');
+  git(f.worktree, 'push', '-q', 'origin', f.branch);
+  return { ...f, head: git(f.worktree, 'rev-parse', 'HEAD') };
+}
+// An initiative-branch job whose attempt and first review are on the branch and, as published records, on the base.
+async function publishedJob(options) {
+  const f = await fixture({ recordsOnBase: true, ...options });
+  initiativeFlow(f);
+  return f;
+}
+// The codes each command refuses the stamped job with. A dirty job worktree stops both before they change anything.
+async function codesOfBoth(f) {
+  const verify = [join(source, 'tools/isswf-verify.mjs'), '--project', f.worktree, '--tier', 'job'];
+  const stamped = spawnSync(process.execPath, verify, { encoding: 'utf8', timeout: 60_000 });
+  assert.equal(stamped.status, 0, stamped.stderr + stamped.stdout);
+  await put(f.worktree, 'scratch.txt', 'unsaved\n');
+  const before = state(f, [INITIATIVE]);
+  const integrated = await integrateInto(f);
+  const closed = await closeJob(f);
+  assert.deepEqual(state(f, [INITIATIVE]), before, `${f.branch} changes nothing`);
+  assert.equal(closed.code, 'close-preflight', JSON.stringify(closed));
+  return { integrate: integrated.code, close: closed.missing.map((item) => item.code) };
+}
 
 try {
   {
@@ -214,6 +248,34 @@ try {
     git(f.project, 'worktree', 'remove', f.worktree);
     const result = await closeJob(f);
     assert.equal(result.state, 'closed', JSON.stringify(result));
+  }
+  // A review that names the gate-tamper flag counts for both commands wherever close will have it published: on the base or on the branch.
+  for (const where of ['base', 'branch', 'nowhere']) {
+    let f = await publishedJob({ files: { '.github/workflows/quality.yml': 'name: q\n' } });
+    const named = { [`${JOB}/V002.md`]: reviewAs(f, 'pass', 'gate-tamper:workflow') };
+    if (where === 'base') forgeCommit(f, named, 'docs: review on base');
+    if (where === 'branch') f = await onBranch(f, named);
+    const codes = await codesOfBoth(f);
+    const flagged = where === 'nowhere';
+    assert.deepEqual(
+      [codes.integrate === 'gate-tamper-flagged', codes.close.includes('gate-tamper-flagged')],
+      [flagged, flagged],
+      `${where}: ${JSON.stringify(codes)}`,
+    );
+  }
+  // A job whose last review failed is refused by both; a failed review that a later passing one follows does not count.
+  {
+    let f = await publishedJob();
+    f = await onBranch(f, { [`${JOB}/V002.md`]: reviewAs(f, 'fail') });
+    const codes = await codesOfBoth(f);
+    assert.equal(codes.integrate, 'review-failed', JSON.stringify(codes));
+    assert.ok(codes.close.includes('review-failed'), JSON.stringify(codes));
+  }
+  {
+    let f = await fixture();
+    f = await onBranch(f, { [`${JOB}/V001.md`]: reviewAs(f, 'fail'), [`${JOB}/V002.md`]: reviewAs(f, 'pass') });
+    const result = await integrate(request(f, fakeGh(f).gh));
+    assert.equal(result.ok, true, JSON.stringify(result));
   }
   console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
 } finally {
