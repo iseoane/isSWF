@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import {
   addBranch,
   expectRefusal,
@@ -8,9 +11,76 @@ import {
   forgeCommit,
   git,
   integrate,
+  originMain,
+  PER_JOB_PLAN,
+  PLAN_PATH,
   request,
+  source,
   temp,
 } from './support/integrate-fixture.mjs';
+
+const load = (name) => import(pathToFileURL(join(source, 'tools', name)).href);
+const { close } = await load('isswf-integrate.mjs');
+const { flowOf } = await load('isswf-flow.mjs');
+
+const INITIATIVE = 'initiative/I0001';
+// Moves the plan on origin/main to the initiative-branch flow and publishes the initiative branch one commit above the job's branch point.
+function initiativeFlow(f) {
+  forgeCommit(f, { [PLAN_PATH]: PER_JOB_PLAN().replace('per-job-pr', 'initiative-branch') }, 'docs: plan');
+  git(f.project, 'push', '-q', 'origin', `${f.base}:refs/heads/${INITIATIVE}`);
+  git(f.forge, 'fetch', '-q', 'origin');
+  git(f.forge, 'checkout', '-q', '-B', 'initiative', `origin/${INITIATIVE}`);
+  git(f.forge, 'commit', '-q', '--allow-empty', '-m', 'feat: another job');
+  git(f.forge, 'push', '-q', 'origin', `HEAD:refs/heads/${INITIATIVE}`);
+  git(f.project, 'fetch', '-q', 'origin');
+}
+// A job branch in its own worktree at `at`, with no commit of its own.
+function emptyBranch(f, name, at) {
+  const worktree = join(f.dir, `wt-${name}`),
+    branch = `feat/${name}`;
+  git(f.project, 'worktree', 'add', '-q', '-b', branch, worktree, at);
+  return { ...f, worktree, branch, head: git(f.project, 'rev-parse', branch) };
+}
+const state = (f, refs) => [
+  originMain(f),
+  ...refs.map((ref) => git(f.origin, 'rev-parse', ref)),
+  git(f.project, 'rev-parse', f.branch),
+  existsSync(f.worktree),
+];
+// Both commands refuse with `code`, and the plan, the remote branches, the job branch and its worktree stay as they were.
+async function refusedByBoth(f, code, refs, commands) {
+  const before = state(f, refs);
+  const results = [];
+  for (const [name, run] of commands) {
+    const result = await run(f);
+    assert.equal(result.code, code, `${name} ${f.branch}: ${JSON.stringify(result)}`);
+    assert.deepEqual(state(f, refs), before, `${name} ${f.branch} changes nothing`);
+    results.push(result);
+  }
+  return results;
+}
+const noGh = async () => ({ exitCode: 1, stdout: '' });
+const integrateInto = (f) => {
+  const { pr, ...rest } = request(f, noGh);
+  return integrate(rest);
+};
+// Merges the job branch into the initiative branch with a merge commit, as the commands do, outside them.
+function mergeByHand(f) {
+  git(f.forge, 'fetch', '-q', 'origin');
+  git(f.forge, 'checkout', '-q', '-B', 'initiative', `origin/${INITIATIVE}`);
+  git(f.forge, 'merge', '-q', '--no-ff', '-m', 'merge by hand', `origin/${f.branch}`);
+  git(f.forge, 'push', '-q', 'origin', `HEAD:refs/heads/${INITIATIVE}`);
+  git(f.project, 'fetch', '-q', 'origin');
+}
+const closeJob = (f) =>
+  close({
+    project: f.project,
+    initiative: 'I0001',
+    job: 'J001',
+    branch: f.branch,
+    evidence: 'Closed by the test.',
+    gh: noGh,
+  });
 
 try {
   {
@@ -83,6 +153,67 @@ try {
       const refused = await integrate(request(broken, fakeGh(broken).gh, { gateTamperApproval: approval }));
       assert.match(refused.detail, /unknown key "extra".*correct it on the base branch, outside the job/u);
     }
+  }
+  // A job branch with no commit of its own is not merged, at the tip of its target or at an older commit of it.
+  {
+    const f = await fixture();
+    initiativeFlow(f);
+    for (const [name, at] of [
+      ['at-tip', `origin/${INITIATIVE}`],
+      ['at-older', f.base],
+    ]) {
+      const empty = emptyBranch(f, name, at);
+      const [refused] = await refusedByBoth(empty, 'no-own-commits', [INITIATIVE], [
+        ['integrate', integrateInto],
+        ['close', closeJob],
+      ]);
+      assert.ok(refused.missing.some((item) => item.includes('commit')), JSON.stringify(refused));
+      const flow = await flowOf({ project: f.project, initiative: 'I0001', job: 'J001', branch: empty.branch });
+      assert.notEqual(flow.step.name, 'integrate', JSON.stringify(flow.step));
+    }
+  }
+  {
+    const f = await fixture();
+    const empty = emptyBranch(f, 'per-job', 'origin/main');
+    await refusedByBoth(empty, 'no-own-commits', ['main'], [
+      ['integrate', (job) => integrate(request(job, fakeGh(job).gh))],
+    ]);
+  }
+  // A branch with records of its own, merged by hand with a fast-forward, is refused with the steps that close it by hand.
+  {
+    const f = await fixture({ recordsOnBase: true });
+    initiativeFlow(f);
+    git(f.project, 'push', '-q', '-f', 'origin', `${f.head}:refs/heads/${INITIATIVE}`);
+    const [refused] = await refusedByBoth(f, 'no-own-commits', [INITIATIVE], [
+      ['integrate', integrateInto],
+      ['close', closeJob],
+    ]);
+    assert.match(refused.next, /isswf-plan-edit\.mjs"? set /u);
+    assert.match(refused.next, /worktree remove/u);
+  }
+  // Merged with a merge commit but without its records: refused, naming each one that is missing.
+  {
+    const f = await fixture({ attempt: false, review: false });
+    initiativeFlow(f);
+    mergeByHand(f);
+    const [refused] = await refusedByBoth(f, 'merged-without-records', [INITIATIVE], [
+      ['integrate', integrateInto],
+      ['close', closeJob],
+    ]);
+    assert.deepEqual(
+      refused.missing.map((item) => /\/([AV])<nnn>\.md/u.exec(item)?.[1]),
+      ['A', 'V'],
+      JSON.stringify(refused),
+    );
+  }
+  // Merged with its records and its close interrupted: it resumes to closed, also once the worktree is gone.
+  {
+    const f = await fixture({ recordsOnBase: true });
+    initiativeFlow(f);
+    mergeByHand(f);
+    git(f.project, 'worktree', 'remove', f.worktree);
+    const result = await closeJob(f);
+    assert.equal(result.state, 'closed', JSON.stringify(result));
   }
   console.log(JSON.stringify({ status: 'PASS', platform: process.platform }));
 } finally {
