@@ -17,6 +17,7 @@ import {
   verifyProcessWith,
   write,
 } from './support/verify-fixture.mjs';
+import { cliResult } from '../tools/isswf-verify.mjs';
 
 try {
   // Every status a check can end in, from one file.
@@ -731,9 +732,9 @@ try {
     ],
   );
   assert.equal(fixed.out.stamp.written, true);
+  const table = await cliResult(['--project', correcting.repo, '--base', correcting.head, '--table']);
+  assert.equal(table.exitCode, 0, 'the table reads the corrected file too');
   // Without the correction the refusal says where to make it.
-  const uncorrected = await verify(correcting.repo, '--base', correcting.head, '--table');
-  assert.equal(uncorrected.status, 0, 'the table reads the corrected file too');
   git(correcting.repo, 'reset', '-q', '--hard', correcting.head);
   assert.match((await verify(correcting.repo, '--tier', 'job')).out.message, /correct it on this branch/u);
   const own = await verify(

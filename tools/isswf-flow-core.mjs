@@ -309,13 +309,13 @@ function reviewStep(facts, { correct }) {
     );
   if (round > budget.rounds)
     return operator(
-      `The budget of ${budget.rounds} review rounds is spent${last ? ` and ${nameOf(last)} is the last review` : ''}. Accept the open findings, add rounds or change the scope?`,
+      `The budget of ${budget.rounds} review rounds is spent${last ? ` and ${nameOf(last)} is the last review` : ''}. ${correct ? 'Add rounds' : 'Accept the open findings, add rounds'} or change the scope?`,
     );
   if (correct) {
     const used = new Set(facts.attempts.map((attempt) => roundOf(attempt.text)).filter((value) => value > 1)).size;
     if (used >= budget.corrections)
       return operator(
-        `The budget of ${budget.corrections} correction cycles is spent and ${nameOf(last)} failed. Accept the open findings, add cycles or change the scope?`,
+        `The budget of ${budget.corrections} correction cycles is spent and ${nameOf(last)} failed. Add cycles or change the scope?`,
       );
     return {
       name: 'correct',
@@ -520,6 +520,11 @@ export function nextStep(facts) {
   if (absent.length)
     return operator(
       `${facts.branch} is merged but ${facts.remote}/${facts.baseBranch} holds no ${absent.join(', ')} record of the job. Commit the records there, or close the job by hand?`,
+    );
+  const last = facts.reviews.at(-1);
+  if (last && aggregateVerdictOf(last.text) === 'fail')
+    return operator(
+      `${facts.branch} is merged but its last review ${nameOf(last)} failed, so the integration command refuses to close it. Correct the findings in another change and commit a later review to ${facts.remote}/${facts.baseBranch}?`,
     );
   return {
     name: 'integrate',

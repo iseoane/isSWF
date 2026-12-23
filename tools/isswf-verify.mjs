@@ -120,32 +120,53 @@ const PLATFORMS = [
   'sunos',
   'win32',
 ];
-const GLOB = /[*?[\]{}]/u;
+// Brackets alone are left out: framework route files such as `app/[id]/page.js` have them in their names.
+const GLOB = /[*?]|\{[^{}]*,[^{}]*\}/u;
 
 /**
- * Why the `covers` entry would never select its check, naming the right form, or undefined. An entry with a glob character is usable only as the
- * literal name of a path that the checkout or the base holds, as framework route files have.
+ * Why the `covers` entry would never select its check at `commit`, naming the right form, or undefined. Git's tree says what a path is: a submodule or a
+ * link is listed by its exact path, whatever the checkout shows. An entry with a glob character is usable only as the literal name of a path there.
  */
-function coversFault(entry, { project, base }) {
+function coversFault(entry, { project, commit, directories }) {
   const path = entry.replace(/\/$/u, '');
   if (!isCanonicalPath(path))
     return `covers ${JSON.stringify(entry)} is not project-relative; write a path from the project root with \`/\`, without \`.\` or \`..\``;
-  const found = statSync(resolve(project, path), { throwIfNoEntry: false });
-  if (GLOB.test(path) && !found && git(project, ['cat-file', '-e', `${base}:${path}`]).status !== 0) {
+  if (GLOB.test(path) && git(project, ['cat-file', '-e', `${commit}:${path}`]).status !== 0) {
     const directory = path.slice(0, path.search(GLOB)).replace(/[^/]*$/u, '');
     return `covers ${JSON.stringify(entry)} is a glob, which covers no file; write a directory such as \`${directory || 'src/'}\` or one file`;
   }
-  if (!entry.endsWith('/') && found?.isDirectory())
+  if (!entry.endsWith('/') && directories().has(path))
     return `covers ${JSON.stringify(entry)} names a directory; write \`${entry}/\``;
   return undefined;
 }
 
-/**
- * Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault.
- * `where` holds the `project` and `base` that `covers` entries are read against, and `source`, which says where to correct the file.
- */
-function parseVerification(bytes, where) {
-  const invalid = (reason) => fail('verification-invalid', `verification file is invalid${where.source}: ${reason}`);
+const platformFault = (name) =>
+  PLATFORMS.includes(name)
+    ? undefined
+    : `platform ${JSON.stringify(name)} is not a process.platform name; write one of ${PLATFORMS.join(', ')} (Ubuntu is linux, macOS is darwin, Windows is win32)`;
+
+// What `coversFault` reads paths against: `commit`, and its directories, listed once and only when an entry needs them.
+function treeAt(project, commit) {
+  let names;
+  const directories = () => {
+    names ??= new Set(
+      git(project, ['ls-tree', '-r', '-d', '-z', commit])
+        .stdout.toString('utf8')
+        .split('\0')
+        .filter((line) => line.split(' ')[1] === 'tree')
+        .map((line) => line.slice(line.indexOf('\t') + 1)),
+    );
+    return names;
+  };
+  return { project, commit, directories };
+}
+
+const invalidFile = (source, reason) =>
+  fail('verification-invalid', `verification file is invalid${source}: ${reason}`);
+
+/** Returns the `derivedFrom` entries and checks of an `isswf.verification` schemaVersion 1 file, or throws `verification-invalid` naming the first fault. `source` says where to correct the file. */
+function parseVerification(bytes, source) {
+  const invalid = (reason) => invalidFile(source, reason);
   let file;
   try {
     file = JSON.parse(bytes.toString('utf8'));
@@ -173,23 +194,52 @@ function parseVerification(bytes, where) {
       throw invalid(`${id}: {primaryRoot} must start an argv element and be followed by / or end it`);
     if (!isStrings(entry.platforms) || entry.platforms.length === 0)
       throw invalid(`${id}: platforms must be a non-empty array of process.platform names`);
-    const platform = entry.platforms.find((name) => !PLATFORMS.includes(name));
-    if (platform !== undefined)
-      throw invalid(
-        `${id}: platform ${JSON.stringify(platform)} is not a process.platform name; write one of ${PLATFORMS.join(', ')} (Ubuntu is linux, macOS is darwin, Windows is win32)`,
-      );
     if (!COSTS.includes(entry.cost)) throw invalid(`${id}: cost must be one of ${COSTS.join(', ')}`);
     if (!isStrings(entry.covers)) throw invalid(`${id}: covers must be an array of paths`);
-    for (const covered of entry.covers) {
-      const fault = coversFault(covered, where);
-      if (fault) throw invalid(`${id}: ${fault}`);
-    }
     if (!Number.isInteger(entry.timeoutSeconds) || entry.timeoutSeconds < 1 || entry.timeoutSeconds > 3600)
       throw invalid(`${id}: timeoutSeconds must be an integer from 1 to 3600`);
     if (entry.exclusive !== undefined && typeof entry.exclusive !== 'boolean')
       throw invalid(`${id}: exclusive must be a boolean`);
   }
   return file;
+}
+
+// Refuses the first `platforms` or `covers` value that would never select its check.
+function refuseUnusable(checks, tree, source) {
+  for (const { id, platforms, covers } of checks)
+    for (const fault of [...platforms.map(platformFault), ...covers.map((entry) => coversFault(entry, tree))])
+      if (fault) throw invalidFile(source, `${id}: ${fault}`);
+}
+
+/**
+ * The approved checks, read at the base, and the candidate's own file (undefined when it has none). A value that would never select its check is refused in the
+ * candidate's file, where the branch can correct it. At the base it is not refused, or the correcting branch could not be verified: a row with an unusable
+ * `covers` entry always runs, and one with an unusable platform also takes the platforms of the candidate's row.
+ */
+function readFiles({ project, candidate, base, path, blob }) {
+  const approved = parseVerification(blob.stdout, AT_BASE);
+  let bytes;
+  try {
+    bytes = readFileSync(resolve(project, path));
+  } catch (error) {
+    if (error.code !== 'ENOENT')
+      throw fail('verification-invalid', `${path} cannot be read: ${error.code ?? error.message}`);
+  }
+  if (bytes === undefined) {
+    refuseUnusable(approved.checks, treeAt(project, base), AT_BASE);
+    return { approved };
+  }
+  const own = parseVerification(bytes, ON_BRANCH);
+  refuseUnusable(own.checks, treeAt(project, candidate), ON_BRANCH);
+  const tree = treeAt(project, base);
+  const checks = approved.checks.map((check) => ({
+    ...check,
+    covers: check.covers.some((entry) => coversFault(entry, tree)) ? [] : check.covers,
+    platforms: check.platforms.some(platformFault)
+      ? [...check.platforms, ...(own.checks.find(({ id }) => id === check.id)?.platforms ?? [])]
+      : check.platforms,
+  }));
+  return { approved: { ...approved, checks }, own };
 }
 
 /** Hashes each `derivedFrom` path in the working tree; a changed or missing file is stale (`current: null` when missing). */
@@ -389,8 +439,9 @@ function coversDefaultBase(project, base, baseRef) {
 
 const BASE_SETTING = 'git config isswf.baseBranch <branch>';
 
-// How a refusal of the verification file read at the base says where to correct it.
+// How a refusal of the verification file says which one it is and where to correct it.
 const AT_BASE = ' at the base (correct it on the base branch)';
+const ON_BRANCH = ' in this checkout (correct it on this branch)';
 
 /** Resolves the candidate and base commits and reads the approved verification file at the base; refuses an explicit base that cannot give the job stamp the run is asked for. */
 function readApproved(options) {
@@ -557,19 +608,11 @@ export function platformNotice({ selected, costs, platform }) {
 
 /** Runs the checks the base ref approved for this platform and returns one stamp-ready result per check. With `record`, runs every cost and writes the initiative's close record. */
 async function verify(options, warn) {
-  const { project, candidate, base, path, blob, state } = readApproved(options);
-  const approved = parseVerification(blob.stdout, { project, base, source: AT_BASE });
+  const read = readApproved(options);
+  const { project, candidate, base, blob, state } = read;
+  const { approved, own: candidateManifest } = readFiles(read);
   const { checks } = approved;
   // Staleness compares the candidate's own derivedFrom, so a branch that refreshes the file is fresh; the base file falls back when the candidate has none.
-  let candidateFile;
-  try {
-    candidateFile = readFileSync(resolve(project, path));
-  } catch (error) {
-    if (error.code !== 'ENOENT')
-      throw fail('verification-invalid', `${path} cannot be read: ${error.code ?? error.message}`);
-  }
-  const candidateManifest =
-    candidateFile === undefined ? undefined : parseVerification(candidateFile, { project, base, source: '' });
   const { derivedFrom } = candidateManifest ?? approved;
   const stale = staleEntries(derivedFrom, project);
   if (options.stale)
@@ -678,7 +721,13 @@ async function verify(options, warn) {
     },
     (check) => check.exclusive === true && willRun(check),
   );
-  if (recordPath !== undefined && !refused) {
+  const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  const moved =
+    head === candidate
+      ? undefined
+      : `HEAD moved during the run, from ${candidate} to ${head ?? 'an unreadable commit'}; run the tier again at the commit to verify`;
+  const recorded = recordPath !== undefined && !refused && moved === undefined;
+  if (recorded) {
     const record = {
       schema: RECORD_SCHEMA,
       schemaVersion: 1,
@@ -693,11 +742,7 @@ async function verify(options, warn) {
   // The withhold is reported, never silent: the integration gate refuses a push over a head without a stamp, and the run that failed to write one has to say why.
   let stamp;
   if (wantsStamp) {
-    const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
-    const reason =
-      head === candidate
-        ? withheld
-        : `HEAD moved during the run, from ${candidate} to ${head ?? 'an unreadable commit'}; run the tier again at the commit to verify`;
+    const reason = moved ?? withheld;
     stamp =
       reason === undefined
         ? writeStamp({
@@ -715,7 +760,8 @@ async function verify(options, warn) {
     if (!stamp.written) warn(`no verification stamp written: ${stamp.reason}`);
   }
   // Checks that passed without a stamp are not a pass: the integration gate refuses the head, so the run says so in its code and exit status. A failed check keeps its own exit 1.
-  const lost = stamp?.written === false && !results.some((result) => FAILURES.has(result.status));
+  const unwritten = stamp?.written === false ? stamp.reason : recordPath !== undefined && !refused ? moved : undefined;
+  const lost = unwritten !== undefined && !results.some((result) => FAILURES.has(result.status));
   return {
     ok: !refused && !lost,
     ...(refused
@@ -726,14 +772,14 @@ async function verify(options, warn) {
       : lost
         ? {
             code: 'stamp-withheld',
-            message: `the checks passed but no verification stamp was written: ${stamp.reason}`,
+            message: `the checks passed but no verification stamp${recordPath !== undefined && !recorded ? ' and no close record' : ''} was written: ${unwritten}`,
           }
         : {}),
     base,
     tier: options.tier ?? null,
     ...(stamp === undefined ? {} : { stamp }),
     ...(narrowed ? { selection: paths === undefined ? 'all: changed paths could not be listed' : 'covers' } : {}),
-    ...(recordPath !== undefined && !refused ? { record: recordPath } : {}),
+    ...(recorded ? { record: recordPath } : {}),
     stale,
     results,
   };
@@ -760,8 +806,7 @@ export async function cliResult(argv, { warn: emit } = {}) {
   try {
     const options = parseArguments(argv);
     if (options.table) {
-      const { project, base, blob } = readApproved(options);
-      return outcome(0, renderTable(parseVerification(blob.stdout, { project, base, source: AT_BASE }).checks));
+      return outcome(0, renderTable(readFiles(readApproved(options)).approved.checks));
     }
     const report = await verify(options, warn);
     // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone, 3 for passing checks whose stamp was withheld.

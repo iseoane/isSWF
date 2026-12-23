@@ -132,10 +132,11 @@ function closeByHand({ git, root, initiative, job, branch, head, stateDir, base,
   const edit = (field, value) => `node ${tool} set ${target} --field ${arg(field)} --value ${arg(value)}`;
   const { next: cleanup } = cleanupSteps({ git, root, branch, head });
   return [
+    // First: a plan with a completed job that has no evidence does not parse.
+    `node ${tool} append-evidence ${target} --value "<how the job was merged and reviewed>"`,
     edit('Status', 'completed'),
     edit('Next step', 'None.'),
     edit('Blocker', 'None.'),
-    `node ${tool} append-evidence ${target} --value "<how the job was merged and reviewed>"`,
     `git -C ${arg(root)} commit -m "docs: close ${job} by hand" -- ${stateDir}/initiatives/${initiative}/plan.md`,
     `git -C ${arg(root)} push ${remote} ${base}`,
     cleanup,
@@ -225,13 +226,15 @@ function reviewsOf({ git, root, refs, stateDir, initiative, job }) {
 }
 
 // The refusal of a job whose last review failed, or undefined: a merge needs a later review that does not.
-function failedReview(reviews) {
+function failedReview(reviews, { merged, upstream }) {
   const last = [...reviews.keys()].sort().at(-1);
   if (last === undefined || aggregateVerdictOf(reviews.get(last)) !== 'fail') return undefined;
   return {
     code: 'review-failed',
     record: last.replace(/\.md$/u, ''),
-    next: 'correct the findings, record a review of the corrected candidate with another verdict and rerun this command',
+    next: merged
+      ? `the job is already merged: correct the findings in another change, commit a later review with another verdict to ${upstream} and rerun this command`
+      : 'correct the findings, record a review of the corrected candidate with another verdict and rerun this command',
   };
 }
 
@@ -391,10 +394,12 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   // The ref a merged job is judged against: the initiative branch for an initiative-branch job, else the base branch.
   // A merge commit puts the head in that ref's history, so the fetched ref answers whether the job merged.
   const into = target?.upstream ?? upstream;
-  // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head.
-  const records = target ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
   const merged = await mergeStateOf(root, head, into, coreRunner(git));
   facts.merged = merged === 'merged';
+  // An opted-in job's records are committed to the base branch, where its branch need not merge them; the default flow keeps them on the PR's head,
+  // which the base branch holds once it is merged.
+  const onBase = target !== undefined || facts.merged;
+  const records = onBase ? git(root, ['rev-parse', `${upstream}^{commit}`]).stdout : head;
   const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
   const names = git(root, ['ls-tree', '--name-only', records, dir])
     .stdout.split(/\r?\n/u)
@@ -403,7 +408,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
   facts.attempt = names.some((name) => /^A\d{3}\.md$/u.test(name));
   facts.review = names.some((name) => /^V\d{3}\.md$/u.test(name));
   // Where the lifecycle reads the records, as a refusal names it.
-  const held = target ? upstream : branch;
+  const held = onBase ? upstream : branch;
   const absent = [
     !facts.brief && `${dir}brief-r<n>.md on ${held}`,
     !facts.attempt && `${dir}A<nnn>.md on ${held}`,
@@ -579,7 +584,7 @@ export async function integrate(request) {
       if (gateTamperApproval === undefined && tamper.flags.length)
         return refuse('gate-tamper-flagged', { state: found.state, ...tamper });
     }
-    const failed = failedReview(reviews);
+    const failed = failedReview(reviews, { merged: found.facts.merged, upstream: found.upstream });
     if (failed) return refuse(failed.code, { state: found.state, ...failed });
     // The push below bypasses the shell guard, so the records-only grant the guard reads is checked here on the remote's base, before anything is merged.
     const setup = git(root, ['show', `${upstream}:${found.stateDir}/project-setup.md`], { check: false });
@@ -986,7 +991,7 @@ export async function close(request) {
     const reviews = reviewsOf({ git, root, refs: [head, upstream], stateDir, initiative, job });
     const tamper = unnamedTamper({ git, root, head, into: target.upstream, stateDir, reviews });
     if (gateTamperApproval === undefined && tamper.flags.length) need('gate-tamper-flagged', tamper);
-    const failed = failedReview(reviews);
+    const failed = failedReview(reviews, { merged: facts.merged, upstream });
     if (failed) need(failed.code, failed);
 
     const worktree = worktreeOf(git, root, branch);

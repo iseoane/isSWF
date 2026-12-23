@@ -7,7 +7,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - A job branch with no commits of its own, or a merged job without its records, is no longer closed as merged: `integrate`, `close`, `state` and `isswf-flow` refuse it and say what is missing.
 - `integrate` and `close` refuse a job whose last review failed, and both count the reviews of the job branch and of the base.
 - The CI state counts every run of a head, so a passing run no longer hides a failed one of the same workflow.
-- `isswf-verify` refuses `covers` and `platforms` values that would never select their check, writes no stamp when `HEAD` moved during the run, and names `git config isswf.baseBranch` when the base does not resolve.
+- `isswf-verify` refuses `covers` and `platforms` values that would never select their check (the branch that corrects them verifies itself), writes no stamp or close record when `HEAD` moved during the run, and names `git config isswf.baseBranch` when the base does not resolve.
 - The check for weakened tests and changed CI covers both state directories, the usual test frameworks of JavaScript, Python, Go, Java, Kotlin, Ruby and C#, and the usual CI systems.
 - The merge-risk floor reads the content of a change to tests. A project can declare more CI and quality paths in `<state>/project-guards.json`.
 - The delegation packages are updated for published security fixes. `isswf dispatch` notes a prefix installed from another release, so repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages).

@@ -162,6 +162,26 @@ try {
     '.factory/initiatives/I0001/close-verification.json',
     'a changed record file does not block',
   );
+  // A run that ends on another commit records neither: no close record, with or without a stamp to withhold.
+  const commit = ['git', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=none', 'commit', '-q', '--allow-empty'];
+  const moving = makeRepo('closing-moved', [check('moves', [...commit, '-m', 'moved'])], [], {
+    '.factory/initiatives/I0001/plan.md': '# I0001: x\n',
+  });
+  for (const extra of [[], ['--no-stamp']]) {
+    const moved = await verify(
+      moving.repo,
+      '--base',
+      moving.head,
+      '--tier',
+      'initiative',
+      '--record',
+      'I0001',
+      ...extra,
+    );
+    assert.deepEqual([moved.status, moved.out.code, moved.out.record], [3, 'stamp-withheld', undefined]);
+    assert.match(moved.out.message, /no close record.*HEAD moved/u);
+    assert.equal(existsSync(join(moving.repo, '.factory/initiatives/I0001/close-verification.json')), false);
+  }
   // A stale manifest is refused before any check runs, so a stale record run costs nothing.
   const staleRecord = makeRepo(
     'closing-stale',
