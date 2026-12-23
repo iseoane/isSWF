@@ -19,6 +19,7 @@ import { flowFacts } from './isswf-flow.mjs';
 import { lightEvidence } from './isswf-flow-core.mjs';
 import { initiativeTarget, integrationTarget, judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { gateTamperFlags, unnamedFlags } from './isswf-gate-tamper-core.mjs';
+import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { readCiState } from './isswf-ci-state-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
@@ -204,17 +205,36 @@ function checkRequest({ project, initiative, job, branch, head, pr, repo, remote
   return good ? undefined : refuse('usage');
 }
 
-// The gate-tamper flags of the job's diff against `into` that no V record of the job at `records` names: `{ flags, paths }`, both empty when nothing is unnamed.
-function unnamedTamper({ git, root, head, into, records, stateDir, initiative, job }) {
+// The job's review records, name to text, over `refs`: `integrate` and `close` judge the same ones, those the base has or will have once the
+// branch's are published. Of two copies of one name the one on the earlier ref counts.
+function reviewsOf({ git, root, refs, stateDir, initiative, job }) {
+  const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
+  const reviews = new Map();
+  for (const ref of new Set(refs)) {
+    for (const path of git(root, ['ls-tree', '--name-only', ref, dir]).stdout.split(/\r?\n/u)) {
+      const name = path.split('/').pop();
+      if (/^V\d{3}\.md$/u.test(name) && !reviews.has(name)) reviews.set(name, git(root, ['show', `${ref}:${path}`]).stdout);
+    }
+  }
+  return reviews;
+}
+
+// The refusal of a job whose last review failed, or undefined: a merge needs a later review that does not.
+function failedReview(reviews) {
+  const last = [...reviews.keys()].sort().at(-1);
+  if (last === undefined || aggregateVerdictOf(reviews.get(last)) !== 'fail') return undefined;
+  return {
+    code: 'review-failed',
+    record: last.replace(/\.md$/u, ''),
+    next: 'correct the findings, record a review of the corrected candidate with another verdict and rerun this command',
+  };
+}
+
+// The gate-tamper flags of the job's diff against `into` that no review names: `{ flags, paths }`, both empty when nothing is unnamed.
+function unnamedTamper({ git, root, head, into, stateDir, reviews }) {
   const { changes, guards } = judgedChanges({ git: (args) => git(root, args).stdout, head, into, stateDir });
   const flagged = gateTamperFlags(changes, guards);
-  if (!flagged.length) return { flags: [], paths: [] };
-  const dir = `${stateDir}/initiatives/${initiative}/jobs/${job}/`;
-  const reviews = git(root, ['ls-tree', '--name-only', records, dir])
-    .stdout.split(/\r?\n/u)
-    .filter((path) => /\/V\d{3}\.md$/u.test(path))
-    .map((path) => git(root, ['show', `${records}:${path}`]).stdout);
-  const flags = unnamedFlags(flagged, reviews);
+  const flags = unnamedFlags(flagged, [...reviews.values()]);
   return {
     flags,
     paths: flagged.filter(({ flag }) => flags.includes(flag)).map(({ flag, path }) => `${path} (${flag})`),
@@ -533,6 +553,14 @@ export async function integrate(request) {
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
     if (diverged) return refuse('primary-diverged', diverged);
+    const reviews = reviewsOf({
+      git,
+      root,
+      refs: [found.records, head, upstream],
+      stateDir: found.stateDir,
+      initiative,
+      job,
+    });
     if (!resuming) {
       // Read with an approval too: the approval covers flagged paths, not a declaration that cannot be read.
       const tamper = unnamedTamper({
@@ -540,14 +568,14 @@ export async function integrate(request) {
         root,
         head,
         into: found.target?.upstream ?? upstream,
-        records: found.records,
         stateDir: found.stateDir,
-        initiative,
-        job,
+        reviews,
       });
       if (gateTamperApproval === undefined && tamper.flags.length)
         return refuse('gate-tamper-flagged', { state: found.state, ...tamper });
     }
+    const failed = failedReview(reviews);
+    if (failed) return refuse(failed.code, { state: found.state, ...failed });
     // The push below bypasses the shell guard, so the records-only grant the guard reads is checked here on the remote's base, before anything is merged.
     const setup = git(root, ['show', `${upstream}:${found.stateDir}/project-setup.md`], { check: false });
     if (setup.status !== 0 || !GRANT_LINE.test(setup.stdout)) return refuse('records-push-not-granted');
@@ -950,19 +978,11 @@ export async function close(request) {
     } else if (!facts.reviews.length) need('no-review');
     else if (!facts.uncovered || facts.uncovered.length) need('not-covered', { uncovered: facts.uncovered ?? null });
 
-    {
-      const tamper = unnamedTamper({
-        git,
-        root,
-        head,
-        into: target.upstream,
-        records: head,
-        stateDir,
-        initiative,
-        job,
-      });
-      if (gateTamperApproval === undefined && tamper.flags.length) need('gate-tamper-flagged', tamper);
-    }
+    const reviews = reviewsOf({ git, root, refs: [head, upstream], stateDir, initiative, job });
+    const tamper = unnamedTamper({ git, root, head, into: target.upstream, stateDir, reviews });
+    if (gateTamperApproval === undefined && tamper.flags.length) need('gate-tamper-flagged', tamper);
+    const failed = failedReview(reviews);
+    if (failed) need(failed.code, failed);
 
     const worktree = worktreeOf(git, root, branch);
     const jobTree = worktree && resolve(worktree) !== root ? resolve(worktree) : undefined;
