@@ -24,7 +24,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Review the corrections of V001 at 701ea5d5 (V002).
+- Next step: Review the corrections of V001 at 5d2412ef (V002).
 
 ### Acceptance
 
