@@ -443,6 +443,24 @@ try {
     );
   });
 
+  // A sentence about one resource gives its status to no other resource on the same line, and the dot of a `.md` path ends no sentence.
+  test('methodology reads each sentence of a consumption line on its own', async () => {
+    const files = injected();
+    files.put(
+      'initiatives/I0022/jobs/J001/A001.md',
+      '# attempt\n\n- Required-resource consumption: skills/isswf-tdd/SKILL.md read in full (self-reported). The planner was not read (self-reported).\n',
+    );
+    const out = await usageOf(files);
+    assert.deepEqual(
+      out.resources.map(({ resource, consumption }) => [resource, consumption.consumed, consumption.missing]),
+      [
+        ['isswf-tdd', 1, 0],
+        ['planner', 0, 1],
+        ['isswf-interview', 0, 0],
+      ],
+    );
+  });
+
   // The same records with CRLF line endings parse the same, and the named initiatives bound the report.
   test('methodology reads CRLF records and honors --initiative', async () => {
     assert.deepEqual(await usageOf(methodologyFiles('\r\n')), await usageOf(methodologyFiles()));
