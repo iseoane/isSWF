@@ -474,6 +474,123 @@ try {
     git(root, 'commit', '-qm', 'job record');
     refuses(await code({ '--candidate': git(root, 'rev-parse', 'HEAD') }), 'job-records-in-range');
     git(root, 'reset', '-q', '--hard', candidate);
+
+    // A second code-only review chains from the first: the next round, and a copy of the report the reviewer may read.
+    assert.equal('previousReport' in envelope, false);
+    assert.equal(
+      made.promptLines.some((line) => line.startsWith('previous-report')),
+      false,
+    );
+    const spaced = join(temp, 'earlier review files');
+    await mkdir(spaced);
+    const nextCommit = async (name) => {
+      await write(name, `${name}\n`);
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', name);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    const resultFile = async (name, result) => {
+      const path = join(spaced, name);
+      await writeFile(path, typeof result === 'string' ? result : JSON.stringify(result));
+      return path;
+    };
+    const finished = (reviewed, extra = {}) => ({
+      version: 1,
+      kind: 'isswf.dispatch',
+      dispatchId: '0f8fad5b-d9cb-469f-a165-70867728950e',
+      status: 'finished',
+      role: 'isswf-reviewer',
+      finalText: `Candidate ${reviewed}\n\nNEEDS-FIX: ünïcode finding.\n`,
+      ...extra,
+    });
+    const chain = (next, handoff, result, overrides = {}) =>
+      code({ '--candidate': next, '--previous-handoff': handoff, '--previous-result': result, ...overrides });
+    const first = await resultFile('first result.json', finished(candidate));
+    const second = await nextCommit('second.txt');
+    const two = await chain(second, made.handoff.path, first, { '--out': join(temp, 'out code two') });
+    assert.equal(two.ok, true, JSON.stringify(two));
+    const report = two.envelope.previousReport;
+    const copy = await readFile(report.path);
+    assert.equal(copy.toString('utf8'), finished(candidate).finalText);
+    assert.deepEqual(report, {
+      path: join(temp, 'out code two', `code-${second.slice(0, 12)}.previous-report.md`),
+      bytes: copy.length,
+      sha256: sha256(copy),
+      round: 1,
+      base,
+      candidate,
+      dispatchId: finished(candidate).dispatchId,
+    });
+    assert.deepEqual([two.envelope.round, two.envelope.priorReviews], [2, []]);
+    assert.deepEqual(
+      two.promptLines.filter((line) => line.startsWith('previous-report')),
+      [`previous-report: ${report.path} (round 1, ${base}..${candidate})`],
+    );
+    const third = await nextCommit('third.txt');
+    const three = await chain(third, two.handoff.path, await resultFile('second result.json', finished(second)), {
+      '--out': join(temp, 'out code three'),
+    });
+    assert.equal(three.ok, true, JSON.stringify(three));
+    assert.deepEqual(
+      [three.envelope.round, three.envelope.previousReport.round, three.envelope.previousReport.candidate],
+      [3, 2, second],
+    );
+
+    // A reviewer that had one tool request denied still returned its whole report.
+    const denied = await resultFile('denied.json', finished(candidate, { status: 'finished-with-refusal' }));
+    const fromDenied = await chain(second, made.handoff.path, denied, { '--out': join(temp, 'out denied') });
+    assert.equal(fromDenied.ok, true, JSON.stringify(fromDenied));
+
+    // Nothing the previous handoff names becomes part of the new one.
+    const forged = await resultFile('forged handoff.json', {
+      ...envelope,
+      previousReport: { path: '/etc/passwd' },
+      diff: { ...envelope.diff, path: '/etc/shadow' },
+    });
+    const fromForged = await chain(second, forged, first, { '--out': join(temp, 'out forged') });
+    assert.equal(fromForged.ok, true, JSON.stringify(fromForged));
+    assert.doesNotMatch(await readFile(fromForged.handoff.path, 'utf8'), /passwd|shadow/u);
+
+    // Every refusal is named and happens before anything is written.
+    const refused = join(temp, 'out refused');
+    const no = async (expected, handoff, result, next = second) =>
+      refuses(await chain(next, handoff, result, { '--out': refused }), expected);
+    const good = made.handoff.path;
+    await no('previous-options-incomplete', good, undefined);
+    await no('previous-options-incomplete', undefined, first);
+    await no('previous-path-not-absolute', 'handoff.json', first);
+    await no('previous-path-not-absolute', good, 'result.json');
+    await no('previous-unreadable', join(spaced, 'absent.json'), first);
+    await no('previous-unreadable', good, spaced);
+    await no('previous-handoff-invalid', await resultFile('text.json', 'not json'), first);
+    await no('previous-handoff-invalid', first, first);
+    await no('previous-result-invalid', good, good);
+    await no(
+      'previous-result-invalid',
+      good,
+      await resultFile('other.json', finished(candidate, { dispatchId: undefined })),
+    );
+    await no(
+      'previous-handoff-invalid',
+      await resultFile('listed.json', { ...envelope, candidate: [candidate] }),
+      first,
+    );
+    await no('previous-not-code-only', handoffFile, first);
+    const big = await resultFile('big.json', ' '.repeat(1024 * 1024 + 1));
+    await no('previous-too-large', big, first);
+    await no('previous-too-large', good, big);
+    for (const extra of [{ role: 'isswf-worker' }, { status: 'failed' }, { finalText: ' \n' }])
+      await no('previous-result-not-review', good, await resultFile('other.json', finished(candidate, extra)));
+    await no('previous-report-other-candidate', good, await resultFile('other.json', finished(candidate.slice(0, 12))));
+    await no('previous-candidate-not-ancestor', good, first, candidate);
+    await no(
+      'previous-candidate-not-ancestor',
+      two.handoff.path,
+      await resultFile('later.json', finished(second)),
+      candidate,
+    );
+    await assert.rejects(stat(refused), 'a refusal writes nothing');
+    git(root, 'reset', '-q', '--hard', candidate);
   }
 
   // The default directory is the OS temporary directory, and a diff the Claude hook cannot read (4 MiB) is refused at generation.

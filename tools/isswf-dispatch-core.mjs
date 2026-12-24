@@ -386,7 +386,7 @@ export function openCodeDirectoryPatterns(paths, { platform = process.platform }
 
 /**
  * The handoff files a reviewer reads, from an envelope whose bytes are verified against the prompt's handoff-sha256 (the digest the dispatch guard verified): the envelope, its diff and the
- * review-guide copy, review-checks, consumers list, delta diff and remerge diffs it names. A guard pass followed by a changed or unreadable envelope refuses `handoff-policy-refused` here.
+ * review-guide copy, review-checks, consumers list, delta diff, remerge diffs and previous-report copy it names. A guard pass followed by a changed or unreadable envelope refuses `handoff-policy-refused` here.
  */
 async function verifiedHandoffPaths(task) {
   const named = handoffReferences(task);
@@ -427,6 +427,7 @@ async function verifiedHandoffPaths(task) {
     ...(typeof envelope?.checks?.path === 'string' ? [envelope.checks.path] : []),
     ...(typeof envelope?.consumers?.path === 'string' ? [envelope.consumers.path] : []),
     ...(typeof envelope?.deltaDiff?.path === 'string' ? [envelope.deltaDiff.path] : []),
+    ...(typeof envelope?.previousReport?.path === 'string' ? [envelope.previousReport.path] : []),
     ...(Array.isArray(envelope?.remergeDiffs)
       ? envelope.remergeDiffs.map((entry) => (typeof entry?.path === 'string' ? entry.path : undefined)).filter(Boolean)
       : []),
@@ -436,7 +437,7 @@ async function verifiedHandoffPaths(task) {
 
 /**
  * The Read approvals for a Claude reviewer's handoff files, shared by the bound and unbound launch shapes: the Read of exactly
- * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff and remerge diffs the
+ * the handoff files — the envelope, its diff and the review-guide copy, review-checks, consumers list, delta diff, remerge diffs and previous-report copy the
  * envelope names — and, through two more allowlist rules, of the factory root's `.agents/` directory (role profile, host guides,
  * skills and their references) and `.factory/templates/` directory (record templates); no rule covers the rest of the factory root. acpx matches a permission-policy rule on the whole
  * permission title, and the Claude adapter titles a ranged Read `Read <path> (start - end)`, so the policy alone cannot cover a ranged read; the allowlist rules are matched on the
@@ -1779,7 +1780,7 @@ async function runDispatch(
   }
   // Both launch shapes of a Claude reviewer approve the Reads of the same handoff files, so the note names the same list on either shape.
   const handoffReadNote =
-    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff and remerge diffs the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references) and its `.factory/templates/` directory (one `.factory/templates/**` allowlist rule: the record templates), while every other request stays denied";
+    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, consumers list, delta diff, remerge diffs and previous-report copy the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references) and its `.factory/templates/` directory (one `.factory/templates/**` allowlist rule: the record templates), while every other request stays denied";
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,

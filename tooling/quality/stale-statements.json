@@ -1247,6 +1247,21 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: Pi also loads the mailbox extension",
       "since": "I0128/J001"
+    },
+    {
+      "phrase": "delta diff and remerge diffs",
+      "reason": "the list of approved handoff files also names the previous-report copy",
+      "since": "I0128/J002"
+    },
+    {
+      "phrase": "el diff delta y los diffs de remerge",
+      "reason": "the Spanish list of approved handoff files also names the previous-report copy",
+      "since": "I0128/J002"
+    },
+    {
+      "phrase": "el diff delta y los diffs de remezcla",
+      "reason": "the Spanish list of approved handoff files also names the previous-report copy",
+      "since": "I0128/J002"
     }
   ]
 }
