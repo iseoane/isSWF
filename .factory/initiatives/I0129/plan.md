@@ -23,13 +23,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, one read-only command over a record format that another tool already reads
 - Objective: One command shows what a recorded agent run spent on calls that gave nothing
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J006 is integrated.
+- Next step: A worker makes the change from brief r1.
 
 ### Acceptance
 
