@@ -25,7 +25,7 @@ node <factory-root>/tools/isswf-dispatch.mjs --project /absolute/checkout --agen
 
 ## Qué gastó una ejecución en llamadas que no dieron nada
 
-`isswf-run-waste` lee los registros de ejecuciones terminadas o en curso y cuenta las llamadas que no dieron nada, sin usar un modelo:
+`isswf-run-waste` lee los registros de ejecuciones terminadas o en curso y cuenta las llamadas que no dieron nada, sin usar un modelo. Una retrospectiva parte de su salida para las ejecuciones del trabajo revisado cuyos directorios de registro aún existen:
 
 ```sh
 node <factory-root>/tools/isswf-run-waste.mjs --dir /absolute/record-dir [--dir /absolute/other-dir]

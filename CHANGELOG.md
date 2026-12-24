@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A retrospective starts from the measured waste of its runs, and a proposal that changes a skill, a profile or a guide says which text it replaces or removes.
 - `node tools/isswf-run-waste.mjs --dir <record directory>` shows what a recorded agent run spent on calls that gave nothing: failed calls by tool and cause, repeated reads and commands, and tokens. It prints no command, path or result text.
 - A reviewer with bound evidence can read any regular file tracked at the base or the candidate commit, not only the changed files and the ones the brief or the handoff names. That includes a secret your project committed by mistake. A review with many changed files now stays bound; only a patch over 192,000 bytes is reviewed unbound.
 - The second code-only review of a change states its real round, and its reviewer can read the previous report: add `--previous-handoff` and `--previous-result` to `node tools/isswf-handoff.mjs code-only`. You no longer paste the report by hand.
