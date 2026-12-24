@@ -9,6 +9,8 @@ Integration: initiative-branch
 - 2026-12-24: Origin and start of I0128. The operator asked why the director cannot send a message to a coordinator while it works ("porque el director dice: dímelo: no puedo enviarle mensajes mientras trabaja, así que tendría que parar la ejecución ¿?"). The coordinator offered to file an issue for a mailbox, and asked for a decision on the proposals P1 and P2 of `.factory/retrospectives/2026-12-24-v1141-and-director-pane.md`, saying that it would do both in one small initiative. The operator answered "1 ok, 2 ok y ok a la revisión de seguridad, 3 no crees la issue corrigelo ya". This starts the three jobs, approves the change to what a bound reviewer may read with its security review, and approves the change to which files a reviewer launch may read. The mailbox goes first because the operator asked for it now. No release is requested.
 - Coordinator 2026-12-24: Mailbox design. The director attaches the delivery only to the run it starts: a settings file that holds nothing but hooks on Claude Code (`--settings`), and an extension on Pi (`-e`). No plugin hook and no environment variable is added, so other sessions and the agents a coordinator dispatches never load it. This changes the documented rule that the director never passes `--settings`; the reason for that rule stays, because the file carries no permission. Live probes on Linux with Claude Code 2.1.354 and Pi 1.10.0 showed delivery after a tool call and at the end of a turn, and on Claude Code also one or two seconds after sending while the coordinator waited for a background command, with a normal end of the session.
 - Coordinator 2026-12-24: Authority of a message. A message is the operator's own text inside the grant the run already has. It can answer, correct, narrow or redirect the work. A wider grant still needs `continue --grant-file`.
+- Coordinator 2026-12-24: J001 worker interrupted. The host stopped the first worker call after five minutes because the machine was low on memory, with work of another project running. No process of it remains, and its RED commit and its uncommitted changes are intact in the worktree. A second call continues attempt A001 in the same worktree. It takes the place of one of the three correction calls of the brief, so the total of worker calls stays at four and two correction cycles remain.
+- Coordinator 2026-12-24: J001 corrections of V001. The coordinator made the four small corrections itself, as the first of the two correction cycles that remain. The two worker calls of brief r2 are the two already made; a further worker call would use a correction cycle.
 
 ## Proposals
 
@@ -16,13 +18,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, a new command, one delivery for each host and a changed launch contract
 - Objective: The operator can send a message to a coordinator that the director started, and it receives it without stopping the run
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -32,15 +34,20 @@ Integration: initiative-branch
 - Sessions that the director did not start are unchanged. The settings file of a run holds only hooks.
 - The guides in both languages and the director skill describe it, with its limits.
 
+### Evidence
+
+- V001 and V002 pass; job tier passed with a stamp at 5d2412ef (41 rows); live probe on Claude and Pi on Linux
+- merge risk: medium (V002)
+
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one option of one command and the file list of the reviewer launch
 - Objective: A second review of a change without a job receives the previous report and the right round
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J001 is integrated.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
