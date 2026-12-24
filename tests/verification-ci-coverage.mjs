@@ -639,6 +639,7 @@ const EXEMPT = {
   'host-discovery': MANUAL_ONLY,
   'source-host-isolation': MANUAL_ONLY,
   'bun-release': QUALITY_ONLY,
+  'bun-release-legacy': QUALITY_ONLY,
   'check-budgets': QUALITY_ONLY,
   'check-coverage-mode': QUALITY_ONLY,
   'check-quality-tools': QUALITY_ONLY,

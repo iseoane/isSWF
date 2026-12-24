@@ -223,6 +223,7 @@ const notRunTool = (key, name) => ({ key, label: name, run: async () => NOT_RUN_
 const testTable = [
   ['releasePackageResult', 'tests/release-package.mjs'],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
+  ['bunReleaseLegacyResult', 'tests/bun-release-legacy.mjs'],
   ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
   ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
   ['integrateResult', 'tests/isswf-integrate.mjs'],
@@ -472,6 +473,7 @@ const reported = [
   'worktreeLocationResult',
   'releasePackageResult',
   'bunReleaseResult',
+  'bunReleaseLegacyResult',
   'checkBudgetsResult',
 ];
 console.log(
@@ -487,7 +489,7 @@ console.log(
       checkedLinks,
       package: 'materialized committed HEAD and verified receipt/payload',
       limits:
-        'oxfmt, oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run reports them NOT RUN. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact; otherwise that artifact check is explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
+        'oxfmt, oxlint and Knip fail the run when they are not installed under tooling/quality, naming `npm ci --prefix tooling/quality --ignore-scripts --no-audit --no-fund`; CI sets ISSWF_QUALITY_TOOLS=separate and runs them in dedicated steps, so such a run reports them NOT RUN. Providers, Python and external-service behavior are not checked. When Bun is available, bunReleaseResult checks a real compiled artifact and bunReleaseLegacyResult migrates a project from a Node release to one; otherwise both artifact checks are explicitly skipped. Optional real Pi package-manager installation is reported by releasePackageResult.',
     },
     null,
     2,
