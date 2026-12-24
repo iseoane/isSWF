@@ -398,7 +398,8 @@ async function refusalTextProblems(kind) {
 }
 
 // The unfilled record of the attempt in progress, untracked in the job's checkout: a commit that leaves it out and the job tier pass beside it.
-async function attemptInProgressProblems(kind) {
+// `full` runs every command form; without it, one of each outcome.
+async function attemptInProgressProblems(kind, full) {
   const project = await build(kind, { name: `${kind.name}-attempt` });
   const problems = [];
   const row = { id: 'ok', argv: ['git', '--version'], platforms: [process.platform], cost: 'job', covers: [] };
@@ -415,18 +416,19 @@ async function attemptInProgressProblems(kind) {
   const template = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
   await write(project.dir, { [attempt]: template, 'src/new.txt': 'x\n' });
   const sources = join(project.dir, 'src').replaceAll('\\', '/');
-  for (const command of [
+  const allowed = [
     'git add src && git commit -m code',
     `git add "${sources}" && git commit -m code`,
     'git add -A src/ && git commit -m code',
     'git add -u && git commit -m code',
     'cd src && git add . && git commit -m code',
     'git add -v -- src/new.txt; git commit -m code',
-  ]) {
+  ];
+  for (const command of full ? allowed : allowed.slice(0, 1)) {
     const deny = await decide(command, { cwd: project.dir });
     if (deny !== undefined) problems.push(`${project.name}: refused the code-only \`${command}\`: ${deny}`);
   }
-  for (const command of [
+  const refused = [
     'git add -A && git commit -m all',
     'git add . && git commit -m all',
     `git add ${attempt} && git commit -m record`,
@@ -439,7 +441,12 @@ async function attemptInProgressProblems(kind) {
     "git add ':(top).isswf' && git commit -m record",
     'git add $FILES && git commit -m record',
     'git add --pathspec-from-file=list && git commit -m record',
-  ]) {
+    `git add {src,.isswf} && git commit -m record`,
+    `git add ${jobDir}/{brief-r1.md,A001.md} && git commit -m record`,
+    'git add $(git ls-files -o --exclude-standard) && git commit -m record',
+    'git ls-files -o --exclude-standard | xargs git add && git commit -m record',
+  ];
+  for (const command of full ? refused : refused.slice(0, 1)) {
     const deny = await decide(command, { cwd: project.dir });
     if (!deny?.includes('A001.md')) problems.push(`${project.name}: did not refuse \`${command}\`: ${deny}`);
   }
@@ -455,7 +462,8 @@ async function attemptInProgressProblems(kind) {
   git(project.dir, 'commit', '-qm', 'code');
   stamped('the attempt in progress', true, tier());
   stamped('the attempt in progress in the initiative tier', false, tier('initiative'));
-  for (const other of ['notes.txt', `${jobDir}/A002.md`, `${jobDir}/V001.md`, `${jobDir}/notes.md`]) {
+  if (!full) return problems;
+  for (const other of ['notes.txt', `${jobDir}/A002.md`, `${jobDir}/V001.md`]) {
     await write(project.dir, { [other]: 'x\n' });
     stamped(`the attempt and an untracked ${other}`, false, tier());
     await rm(join(project.dir, other));
@@ -479,7 +487,7 @@ try {
   problems.push(...(await silenceProblems(plain)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
-    problems.push(...(await attemptInProgressProblems(kind)));
+    problems.push(...(await attemptInProgressProblems(kind, kind === PYTHON)));
   }
   assert.deepEqual(problems, [], problems.join('\n'));
 

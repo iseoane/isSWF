@@ -414,9 +414,9 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
 const ADD_NEUTRAL = new Set(
   '-v --verbose -f --force -n --dry-run -N --intent-to-add --renormalize -p --patch -A --all'.split(' '),
 );
-// A pathspec whose paths the text does not give: a glob, `:` magic, a variable, `~`, a substitution or the tokenizer's placeholder.
+// A pathspec whose paths the text does not give: a glob, a brace or comma list, `:` magic, a variable, `~`, a substitution or the tokenizer's placeholder.
 // eslint-disable-next-line no-control-regex
-const OPAQUE_PATHSPEC = /[*?[$`\u0001]|^[:~]/u;
+const OPAQUE_PATHSPEC = /[*?[{,$`\u0001]|^[:~]/u;
 
 /** Whether one `git add` segment, run from `cwd`, takes in the untracked `path` of the checkout `root`. In doubt it does. */
 function addTakes(segment, { cwd, root, path }) {
@@ -428,7 +428,8 @@ function addTakes(segment, { cwd, root, path }) {
   // `-u` stages tracked files only.
   if (options.some((arg) => arg === '-u' || arg === '--update')) return false;
   if (options.some((arg) => !ADD_NEUTRAL.has(arg))) return true;
-  if (!specs.length) return options.some((arg) => arg === '-A' || arg === '--all');
+  // `-A` alone takes everything, and any other add without a path gets its paths from where the text does not show them: `$(…)`, a leading brace, `xargs`.
+  if (!specs.length) return true;
   const dir = targetDir(cwd, segment);
   if (dir === undefined) return true;
   // Lower case, for the file systems that ignore it.
