@@ -39,8 +39,8 @@ const withoutCounter = () =>
     .split(/\s+/u)
     .filter((token) => !token.includes('spawn-counter.mjs'))
     .join(' ');
-const run = () => {
-  const result = spawnSync(process.execPath, [tool, repo], {
+const run = (...options) => {
+  const result = spawnSync(process.execPath, [tool, repo, ...options], {
     encoding: 'utf8',
     timeout: 120000,
     env: { ...process.env, NODE_OPTIONS: withoutCounter() },
@@ -106,6 +106,10 @@ try {
   assert.deepEqual(all.out.measured, ['tests/quiet.mjs', 'tests/spawner.mjs']);
   assert.deepEqual(Object.keys(all.out.scripts).sort(), ['tests/quiet.mjs', 'tests/spawner.mjs']);
   assert.deepEqual(all.out.failures, []);
+
+  // `--all` measures every budgeted script although nothing changed since the merge base.
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  assert.deepEqual(run('--all').out.measured, ['tests/quiet.mjs', 'tests/spawner.mjs']);
 
   // Only the scripts whose entry is new or different are measured, for either platform; a removed entry measures nothing by itself.
   const measuredAfter = (label, change) => {
