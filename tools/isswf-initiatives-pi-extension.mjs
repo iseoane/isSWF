@@ -15,6 +15,7 @@ import {
 } from './isswf-plan-core.mjs';
 import { isCoordinatorSkill, isDirectorSkill } from './isswf-compaction-core.mjs';
 import {
+  checkRuns,
   clean,
   directorStateLocation,
   directorWidgetLines,
@@ -1385,7 +1386,8 @@ export default function (pi, io = {}) {
           { fs: io.fs ?? fs, env },
         );
       } catch {}
-      lines = directorWidgetLines({ ...portfolio, ...subagents }, MAX_LINES);
+      const runs = await checkRuns(portfolio.runs ?? [], pidAlive);
+      lines = directorWidgetLines({ ...portfolio, ...subagents, runs }, MAX_LINES);
     } catch {
       lines = [];
     }

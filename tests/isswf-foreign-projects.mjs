@@ -16,6 +16,9 @@ const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
 const { guardCommand } = await load('tools/isswf-command-core.mjs');
 const { judgedChanges } = await load('tools/isswf-gate-tamper-changes.mjs');
 const { gateTamperFlags } = await load('tools/isswf-gate-tamper-core.mjs');
+const { status } = await load('tools/isswf-director.mjs');
+const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-director-pane-core.mjs');
+const { nodeFs } = await load('tools/isswf-snapshot.mjs');
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
 // The guards and tools run `git` with this process's environment: the operator's configuration stays out.
@@ -501,6 +504,38 @@ async function attemptInProgressProblems(kind, full) {
   return problems;
 }
 
+// A coordinator of the project that ended a turn and whose process still lives is running in `status` and in the panes.
+async function waitingRunProblems(project) {
+  const state = join(root, `${project.name}-director`);
+  const id = '20261207T130000Z-00000001';
+  const result = { type: 'result', subtype: 'success', is_error: false, result: 'Waiting for the tests.' };
+  const record = (pid) =>
+    write(join(state, 'runs', id), {
+      'run.json': JSON.stringify({ version: 1, runId: id, host: 'claude', project: project.dir, pid, startedAt: 'x' }),
+      'stream.jsonl': `${JSON.stringify(result)}\n`,
+    });
+  const alive = (pid) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  const problems = [];
+  for (const [label, pid, expected] of [
+    ['live', process.pid, 'running'],
+    ['ended', spawnSync(process.execPath, ['-e', '']).pid, 'finished'],
+  ]) {
+    await record(pid);
+    const [shown] = (await status({ state, run: id })).runs;
+    const { runs } = await readDirectorRuns(nodeFs, { state });
+    const [line] = directorLines({ runs: await checkRuns(runs, alive) }).slice(1);
+    if (shown.state !== expected || !line.includes(` · ${expected}`))
+      problems.push(`${project.name}: a ${label} run shows as ${shown.state} and "${line}"`);
+  }
+  return problems;
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -509,6 +544,7 @@ try {
   const problems = [];
   for (const project of [python, java])
     problems.push(...missedFlags(project), ...(await refusalProblems(project)), ...(await toolProblems(project)));
+  for (const project of [python, java]) problems.push(...(await waitingRunProblems(project)));
   problems.push(...(await silenceProblems(plain)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));

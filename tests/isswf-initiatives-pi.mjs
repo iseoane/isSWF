@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -2481,6 +2482,40 @@ try {
   );
   await commanded.emit('session_shutdown', {});
 
+  // A run whose process lives is running, its questions included. One that cannot be checked is not called finished, and one
+  // whose process is gone stays finished.
+  {
+    const ended = '2026-12-07T10:05:00.000Z';
+    const startedAt = '2026-12-07T10:00:00.000Z';
+    const gone = spawnSync(process.execPath, ['-e', '']).pid;
+    const run = (runId, extra) => ({ runId, project: '/p', host: 'claude', startedAt, state: 'finished', ...extra });
+    const asked = { waiting: true, questions: 2, endedAt: ended };
+    const checked = session({
+      branch: directorBlock,
+      io: directorIo({
+        portfolio: async () => ({
+          projects: [],
+          runs: [
+            run('alive', { ...asked, pid: process.pid }),
+            run('unchecked', asked),
+            run('gone', { endedAt: ended, pid: gone }),
+          ],
+        }),
+      }),
+    });
+    await checked.emit('session_start', { reason: 'startup' });
+    const questions = ' · waiting for operator (2 questions)';
+    const head = (runId) => `  ${runId} · /p · claude · started ${startedAt}`;
+    assert.deepEqual(last(checked).lines, [
+      'runs · 3',
+      `${head('alive')} · running${questions}`,
+      `${head('unchecked')} · turn ended ${ended} · process not checked${questions}`,
+      `${head('gone')} · finished ${ended}`,
+      'no inventoried projects',
+    ]);
+    await checked.emit('session_shutdown', {});
+  }
+
   // Rerunning the command while the widget is already active reads and redraws it.
   let rerunPortfolio = portfolio();
   const rerun = session({ io: directorIo({ portfolio: async () => rerunPortfolio }) });
@@ -2535,6 +2570,7 @@ try {
         startedAt: '2026-12-07T13:00:00.000Z',
         state: 'finished',
         endedAt: '2026-12-07T13:01:00.000Z',
+        pid: spawnSync(process.execPath, ['-e', '']).pid,
         waiting: true,
         questions: 2,
       },

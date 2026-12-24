@@ -387,6 +387,31 @@ export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS, cache } 
   return { runs, ...(ids.length > shown.length && { runsOmitted: ids.length - shown.length }) };
 }
 
+/**
+ * The runs of `readDirectorRuns` with their processes checked: `pidAlive(pid)` answers true, false, or undefined when it cannot
+ * tell. A live process is `running` whatever its stream shows, because Claude Code writes a `result` while it still waits for
+ * background work. A finished run that cannot be checked, for want of a pid or of an answer, is `unchecked`.
+ * `gone` keeps the finished runs found without a process, so a pane that redraws does not probe them again.
+ */
+export async function checkRuns(runs, pidAlive, gone) {
+  return Promise.all(
+    runs.map(async (run) => {
+      if (gone?.has(run.streamPath)) return run;
+      let alive;
+      if (run.pid) {
+        try {
+          alive = await pidAlive(run.pid);
+        } catch {}
+      }
+      if (alive === true) return { ...run, state: 'running' };
+      if (run.state !== 'finished') return run;
+      if (alive !== false) return { ...run, state: 'unchecked' };
+      gone?.add(run.streamPath);
+      return run;
+    }),
+  );
+}
+
 const reasonOf = (error) => {
   const message = String(error?.message ?? '');
   if (message.startsWith('no initiatives directory')) return 'no-initiatives-directory';
@@ -466,14 +491,19 @@ function runLines({ runs, runsOmitted, runsError }) {
     const project = clean(run.project, PATH_MAX) || 'unknown project';
     const host = clean(run.host, 16) || 'unknown host';
     const started = clean(run.startedAt ?? 'unknown', 32);
+    const ended = clean(run.endedAt ?? 'unknown', 32);
     const state =
-      run.state === 'finished'
-        ? `finished ${clean(run.endedAt ?? 'unknown', 32)}`
-        : run.state === 'failed'
-          ? `failed ${clean(run.endedAt ?? 'unknown', 32)} (${clean(run.reason, 64)})`
-          : run.state === 'no-terminal'
-            ? `no terminal event yet · last activity ${clean(run.lastActivity ?? 'unknown', 32)}`
-            : `unknown (${clean(run.reason, 64)})`;
+      run.state === 'running'
+        ? 'running'
+        : run.state === 'finished'
+          ? `finished ${ended}`
+          : run.state === 'unchecked'
+            ? `turn ended ${ended} · process not checked`
+            : run.state === 'failed'
+              ? `failed ${ended} (${clean(run.reason, 64)})`
+              : run.state === 'no-terminal'
+                ? `no terminal event yet · last activity ${clean(run.lastActivity ?? 'unknown', 32)}`
+                : `unknown (${clean(run.reason, 64)})`;
     const waiting = run.waiting
       ? ` · waiting for operator (${run.questions} question${run.questions === 1 ? '' : 's'})`
       : '';
@@ -626,19 +656,29 @@ function runCard({ runs = [], runsOmitted, runsError }, nameOf, t) {
   if (!runs.length) return [];
   const rows = runs.flatMap((run) => {
     const project = run.project ? nameOf(run.project) : t.unknown;
+    const shown =
+      run.state === 'running'
+        ? { ...MARKS['in-progress'], state: t.running }
+        : run.state === 'finished'
+          ? { ...MARKS.completed, state: `${t.finished} ${minute(run.endedAt)}` }
+          : run.state === 'unchecked'
+            ? { mark: '?', color: 'warning', state: `${t.turnEnded} ${minute(run.endedAt)} · ${t.notChecked}` }
+            : run.state === 'failed'
+              ? { mark: '✗', color: 'error', state: `${t.failed} ${minute(run.endedAt)} · ${clean(run.reason, 64)}` }
+              : run.state === 'no-terminal'
+                ? { ...MARKS['in-progress'], state: `${t.noTerminal} ${minute(run.lastActivity)}` }
+                : {
+                    mark: '?',
+                    color: 'warning',
+                    state: `${t.unknown} · ${t.reasons?.[run.reason] ?? clean(run.reason, 64)}`,
+                  };
+    const asks = `${t.waitsForYou} ${run.questions}`;
     const { mark, color, state } = run.waiting
-      ? { ...MARKS['awaiting-human'], state: `${t.waitsForYou} ${run.questions} · ${minute(run.endedAt)}` }
-      : run.state === 'finished'
-        ? { ...MARKS.completed, state: `${t.finished} ${minute(run.endedAt)}` }
-        : run.state === 'failed'
-          ? { mark: '✗', color: 'error', state: `${t.failed} ${minute(run.endedAt)} · ${clean(run.reason, 64)}` }
-          : run.state === 'no-terminal'
-            ? { ...MARKS['in-progress'], state: `${t.noTerminal} ${minute(run.lastActivity)}` }
-            : {
-                mark: '?',
-                color: 'warning',
-                state: `${t.unknown} · ${t.reasons?.[run.reason] ?? clean(run.reason, 64)}`,
-              };
+      ? {
+          ...MARKS['awaiting-human'],
+          state: run.state === 'finished' ? `${asks} · ${minute(run.endedAt)}` : `${shown.state} · ${asks}`,
+        }
+      : shown;
     return [
       { spans: [{ text: `${mark} ${project} · ${clean(run.host, 16) || t.unknown} · ${state}`, color }] },
       { dim: true, spans: [{ text: `    ${clean(run.runId, 32)}` }] },
@@ -657,7 +697,8 @@ export function directorView(input, t) {
     ...projects.map((project) => project.path),
     ...(input.runs ?? []).filter((run) => run.project).map((run) => run.project),
   ]);
-  // A run the host found alive carries its `live` line: it is drawn as an agent, before its project's subagents, and not again as a run.
+  // A run the host found alive carries its `live` line: it is drawn as an agent, before its project's subagents, and again as a run
+  // only when it left questions for the operator.
   const allRuns = input.runs ?? [];
   const groups = [
     ...allRuns.filter((run) => run.live).map((run) => ({ project: run.project, lines: [run.live] })),
@@ -669,7 +710,7 @@ export function directorView(input, t) {
       .flatMap((group) => group.lines)
       .map(({ summary, action }) => ({ project: nameOf(project), summary, action })),
   );
-  const ended = { ...input, runs: allRuns.filter((run) => !run.live) };
+  const listed = { ...input, runs: allRuns.filter((run) => !run.live || run.waiting) };
   const isUnavailable = (project) => project.stale || project.reason;
   const unavailable = projects.filter(isUnavailable);
   const cards = projects
@@ -689,7 +730,7 @@ export function directorView(input, t) {
         ],
       })),
     });
-  return { runs: runCard(ended, nameOf, t), agents, agentCount: agents.length + subagentsOmitted, cards };
+  return { runs: runCard(listed, nameOf, t), agents, agentCount: agents.length + subagentsOmitted, cards };
 }
 
 /**

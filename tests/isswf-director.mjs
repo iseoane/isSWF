@@ -1699,6 +1699,30 @@ try {
     assert.equal((await director.status({ state, run: '20261129T100021Z-00000021' })).runs[0].state, 'finished');
   }
 
+  // Claude Code writes a `result` each time the coordinator ends a turn, also while it waits for a background command: a live
+  // process is `running` whatever its stream shows, and the result text stays readable.
+  {
+    const waitState = join(root, 'waiting-state');
+    const id = '20261129T100200Z-00000001';
+    const run = { id, host: 'claude', stream: `${claudeResult({ result: 'Waiting for the checks.' })}\n` };
+    await fixtureRunAt(waitState, { ...run, pid: livePid });
+    const [shown] = (await director.status({ state: waitState })).runs;
+    assert.deepEqual(
+      [shown.state, shown.note, shown.result, shown.alive, 'endedAt' in shown],
+      ['running', 'turn-ended', 'Waiting for the checks.', true, false],
+    );
+    const [listed] = (await director.list({ state: waitState })).runs;
+    assert.deepEqual([listed.state, listed.note, 'result' in listed], ['running', 'turn-ended', false]);
+    assert.equal(await code(call({ state: waitState, followUp: id })), 'follow-up-not-finished');
+    assert.equal(
+      await code(director.continueRun({ ...base, state: waitState, run: id, ...files })),
+      'continue-not-finished',
+    );
+    await fixtureRunAt(waitState, { ...run, pid: deadPid });
+    const [ended] = (await director.status({ state: waitState })).runs;
+    assert.deepEqual([ended.state, ended.note, typeof ended.endedAt], ['finished', undefined, 'string']);
+  }
+
   // The command line prints JSON, refuses unknown input, and its dry run leaves the director state absent.
   {
     const cliAt = (cliState, ...args) => {
