@@ -14,7 +14,7 @@ if (bun) {
     const revision = await commitSource();
     const release = join(temp, 'release'),
       legacy = join(temp, 'legacy-release');
-    // One immutable revision pin and exclusive output roots permit concurrent compilation. Pinning the legacy project looks up the Windows process identity (a PowerShell query with a 15 s limit), so it starts only after both builds have finished.
+    // One immutable revision pin and exclusive output roots permit concurrent compilation. Pinning the legacy project looks up the Windows process identity (a PowerShell query with a time limit), so it starts only after both builds have finished.
     const builds = await Promise.allSettled([
       buildRelease('bun', revision, release),
       buildRelease('node', revision, legacy),

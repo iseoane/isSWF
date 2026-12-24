@@ -223,7 +223,6 @@ const notRunTool = (key, name) => ({ key, label: name, run: async () => NOT_RUN_
 const testTable = [
   ['releasePackageResult', 'tests/release-package.mjs'],
   ['bunReleaseResult', 'tests/bun-release.mjs'],
-  ['bunReleaseLegacyResult', 'tests/bun-release-legacy.mjs'],
   ['integrateRefusalsCiResult', 'tests/isswf-integrate-refusals-ci.mjs'],
   ['integrateRefusalsStateResult', 'tests/isswf-integrate-refusals-state.mjs'],
   ['integrateResult', 'tests/isswf-integrate.mjs'],
@@ -254,6 +253,7 @@ const testTable = [
   ['branchGuardResult', 'tests/isswf-branch-guard.mjs'],
   ['recordsPushGuardResult', 'tests/isswf-records-push-guard.mjs'],
   ['gitMcpResult', 'tests/git-evidence-mcp.mjs'],
+  ['bunReleaseLegacyResult', 'tests/bun-release-legacy.mjs'],
   ['toolsInstallResult', 'tests/factory-tools-install.mjs'],
   ['documentationResult', 'tests/documentation.mjs'],
   ['packageMetadataResult', 'tests/package-metadata.mjs'],

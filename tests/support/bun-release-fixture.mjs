@@ -140,7 +140,6 @@ export async function bunReleaseFixture(prefix) {
     temp,
     fixture,
     keep,
-    env,
     run,
     runAsync,
     commitAll,
