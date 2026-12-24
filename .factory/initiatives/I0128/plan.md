@@ -86,13 +86,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S, the order of one pane and one bounded read
 - Objective: The director pane shows the director's runs first, then the agents, then the initiatives, and shows how a long run ended
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief on the initiative tip with J003.
+- Next step: Commit the change, run the job tier and send it to review.
 
 ### Acceptance
 
