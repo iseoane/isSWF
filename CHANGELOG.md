@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A director run that waits for background work shows as `running`, not as `finished`, in `status`, `list` and both director panels, and `--follow-up` refuses it while its process lives. A panel that cannot check the process says when the turn ended and that the process was not checked.
 - A retrospective starts from the measured waste of its runs, and a proposal that changes `AGENTS.md`, a skill, a guide or other instruction text says which text it replaces or removes.
 - `node tools/isswf-run-waste.mjs --dir <record directory>` shows what a recorded agent run spent on calls that gave nothing: failed calls by tool and cause, repeated reads and commands, and tokens. It prints no command, path or result text.
 - A reviewer with bound evidence can read any regular file tracked at the base or the candidate commit, not only the changed files and the ones the brief or the handoff names. That includes a secret your project committed by mistake. A review with many changed files now stays bound; only a patch over 192,000 bytes is reviewed unbound.
