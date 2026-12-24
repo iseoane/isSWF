@@ -7,6 +7,7 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-20: The operator transferred Windows-specific I0114 work here so I0114 can proceed separately. Planning only. Preserve Windows CI on every applicable change. No Windows pass is inferred from Linux, fixtures or CI discovery. Use the actual I0114 delivered candidate or a verified descendant; record host versions and provenance. Do not copy credentials, private sessions or raw logs.
+- 2026-12-24: The operator accepted the finding F1 of I0127 J020 V001 into J003: on Windows the hook probe of the Codex launch guard gets the temporary home that `isswf dispatch` makes for acpx.
 
 ## J001
 
@@ -49,3 +50,4 @@ Integration: initiative-branch
 ### Acceptance
 
 - On native Windows, one worker run and one reviewer run per agent finish with their run record and result. The reviewer run shows a refused write and a call to the bound Git evidence tools. Record host, acpx, adapter and agent versions. Document every discrepancy from Linux, without inferring a Windows pass from Linux or fixtures.
+- On native Windows with `CODEX_HOME` unset and a hook in the user's Codex `config.toml`, record whether the hook probe of the Codex launch guard reads the same configuration as the run (I0127 J020 V001, F1). When it does not, the probe gets the user's home, with a test.
