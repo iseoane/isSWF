@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- The second code-only review of a change states its real round, and its reviewer can read the previous report: add `--previous-handoff` and `--previous-result` to `node tools/isswf-handoff.mjs code-only`. You no longer paste the report by hand.
 - You can say something to a coordinator that the director started while it works: `node tools/isswf-director.mjs message --run <run id> --message-file <absolute file>` hands it your exact text without stopping it and without widening the grant. `status` and `list` count the messages still waiting and those handed to the host. Runs started by an earlier version have no mailbox. On Windows this is covered by tests only.
 - The director pane of Claude Code is easier to read: the running agents come first, now with the coordinators the director launched, and each project has its own coloured box, with what waits for you at the top and the blocked initiatives at the end. It follows the session's language. The Pi widget keeps its plain lines.
 - `node tools/isswf-projects.mjs forget --project <path>` removes a project that no longer exists from the project inventory. It refuses a project that still has its state directory, or whose folder it cannot inspect.

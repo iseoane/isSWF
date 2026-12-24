@@ -477,7 +477,10 @@ try {
 
     // A second code-only review chains from the first: the next round, and a copy of the report the reviewer may read.
     assert.equal('previousReport' in envelope, false);
-    assert.equal(made.promptLines.some((line) => line.startsWith('previous-report')), false);
+    assert.equal(
+      made.promptLines.some((line) => line.startsWith('previous-report')),
+      false,
+    );
     const spaced = join(temp, 'earlier review files');
     await mkdir(spaced);
     const nextCommit = async (name) => {
@@ -557,6 +560,16 @@ try {
     await no('previous-handoff-invalid', await resultFile('text.json', 'not json'), first);
     await no('previous-handoff-invalid', first, first);
     await no('previous-result-invalid', good, good);
+    await no(
+      'previous-result-invalid',
+      good,
+      await resultFile('other.json', finished(candidate, { dispatchId: undefined })),
+    );
+    await no(
+      'previous-handoff-invalid',
+      await resultFile('listed.json', { ...envelope, candidate: [candidate] }),
+      first,
+    );
     await no('previous-not-code-only', handoffFile, first);
     const big = await resultFile('big.json', ' '.repeat(1024 * 1024 + 1));
     await no('previous-too-large', big, first);

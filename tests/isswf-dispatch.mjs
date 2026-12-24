@@ -28,7 +28,8 @@ import {
 } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, posix, resolve } from 'node:path';
+import { delimiter, dirname, join, posix, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
@@ -3540,6 +3541,30 @@ else process.stdin.on('end', () => process.exit(7));
         await exists(join(changedRecordDir, 'permission-policy.json')),
         false,
         'a changed envelope after verification issues no policy',
+      );
+    }
+
+    // A code-only re-review approves one Read more than the first review: the copy of the previous report.
+    {
+      const approved = async (name, extra) => {
+        const directory = join(root, `handoff ${name}`);
+        await mkdir(directory, { recursive: true });
+        const envelope = `${JSON.stringify({ diff: { path: join(directory, 'change.diff') }, ...extra(directory) })}\n`;
+        const path = join(directory, 'change.handoff.json');
+        await put(path, envelope);
+        const { policy } = await handoffReadOptions({
+          task: `handoff: ${path}\nhandoff-sha256: ${createHash('sha256').update(envelope).digest('hex')}\ncandidate ${candidate}\n`,
+          recordDir: directory,
+          policyName: 'permission-policy.json',
+          factoryRoot: realSource,
+        });
+        return JSON.parse(policy.text).autoApprove.map((rule) => rule.replace(`${directory}${sep}`, ''));
+      };
+      const first = await approved('first', () => ({}));
+      assert.deepEqual(first, ['Read change.handoff.json', 'Read change.diff']);
+      assert.deepEqual(
+        await approved('again', (directory) => ({ previousReport: { path: join(directory, 'earlier report.md') } })),
+        [...first, 'Read earlier report.md'],
       );
     }
 

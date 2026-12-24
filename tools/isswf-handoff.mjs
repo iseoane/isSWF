@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,8 +12,10 @@ import {
   changedSymbols,
   codegraphCallers,
   consumersBlock,
+  HANDOFF_SCHEMA,
   isCodePath,
   MAX_DIFF_BYTES,
+  MAX_HANDOFF_BYTES,
   remergeDiffArguments,
   supportsRemergeDiff,
 } from './isswf-handoff-core.mjs';
@@ -276,18 +278,81 @@ function visualLine({ surfaces, attempt, captures, capturesValue }) {
 }
 
 const MAX_REQUEST_CHARS = 8192;
+const isSha = (value) => typeof value === 'string' && /^[0-9a-f]{40}$/u.test(value);
+
+// A previous review's file is read only when it is a regular file within the handoff's size limit.
+async function readPrevious(path, field) {
+  if (!isAbsolute(path)) throw recordError('previous-path-not-absolute', { field });
+  const info = await stat(path).catch(() => undefined);
+  if (!info?.isFile()) throw recordError('previous-unreadable', { field });
+  if (info.size > MAX_HANDOFF_BYTES) throw recordError('previous-too-large', { field });
+  const bytes = await readFile(path).catch(() => {
+    throw recordError('previous-unreadable', { field });
+  });
+  // The file can grow between the two calls.
+  if (bytes.length > MAX_HANDOFF_BYTES) throw recordError('previous-too-large', { field });
+  try {
+    return JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return undefined;
+  }
+}
+
+// What a new code-only review takes from the previous one: its round, range, dispatch ID and report text. No path inside either file is used.
+async function previousReview({ git, handoffPath, resultPath, candidate }) {
+  const handoff = await readPrevious(handoffPath, 'previous-handoff');
+  const result = await readPrevious(resultPath, 'previous-result');
+  if (handoff?.schema !== HANDOFF_SCHEMA || handoff.kind !== 'review')
+    throw recordError('previous-handoff-invalid', { field: 'previous-handoff' });
+  if (handoff.mode !== 'code-only') throw recordError('previous-not-code-only', { field: 'previous-handoff' });
+  if (!Number.isSafeInteger(handoff.round) || handoff.round < 1 || !isSha(handoff.base) || !isSha(handoff.candidate))
+    throw recordError('previous-handoff-invalid', { field: 'previous-handoff' });
+  if (
+    result?.kind !== 'isswf.dispatch' ||
+    typeof result.dispatchId !== 'string' ||
+    !/^[\w-]{1,64}$/u.test(result.dispatchId)
+  )
+    throw recordError('previous-result-invalid', { field: 'previous-result' });
+  if (
+    result.role !== 'isswf-reviewer' ||
+    result.status !== 'finished' ||
+    typeof result.finalText !== 'string' ||
+    !result.finalText.trim()
+  )
+    throw recordError('previous-result-not-review', { field: 'previous-result' });
+  if (!result.finalText.includes(handoff.candidate))
+    throw recordError('previous-report-other-candidate', { field: 'previous-result' });
+  if (handoff.candidate === candidate || !isAncestor(git, handoff.candidate, candidate))
+    throw recordError('previous-candidate-not-ancestor', { field: 'previous-handoff' });
+  const { round, base, candidate: reviewed } = handoff;
+  return { round, base, candidate: reviewed, dispatchId: result.dispatchId, text: result.finalText };
+}
 
 /**
  * Writes a code-only review handoff: the exact `base..candidate` diff and an envelope with mode `code-only`, no initiative, job or brief,
  * and the operator's request as the review criterion. It serves a small change the coordinator made itself, so an independent reviewer
  * can still judge it; the result is reported in the conversation or the pull request, not in a job record.
+ * `previousHandoff` and `previousResult`, given together, make it the next round of an earlier code-only review and copy that review's report beside the handoff.
  */
-export async function codeReviewHandoff({ project, base, candidate, request, out, host = 'claude' }) {
+export async function codeReviewHandoff({
+  project,
+  base,
+  candidate,
+  request,
+  out,
+  host = 'claude',
+  previousHandoff,
+  previousResult,
+}) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
   if (!Object.hasOwn(HOST_GUIDES, host)) throw recordError('invalid-host');
   if (typeof project !== 'string' || !isAbsolute(project)) throw recordError('invalid-project');
   if (typeof request !== 'string' || !request.trim() || request.length > MAX_REQUEST_CHARS)
     throw recordError('invalid-request');
+  if ((previousHandoff === undefined) !== (previousResult === undefined))
+    throw recordError('previous-options-incomplete', {
+      field: previousHandoff === undefined ? 'previous-handoff' : 'previous-result',
+    });
   checkSha(base, 'base');
   checkSha(candidate, 'candidate');
   const root = resolve(project);
@@ -308,6 +373,10 @@ export async function codeReviewHandoff({ project, base, candidate, request, out
       .some((path) => /^\.(?:isswf|factory)\/initiatives\/[^/]+\/jobs\//u.test(path))
   )
     throw recordError('job-records-in-range');
+  const previous =
+    previousHandoff === undefined
+      ? undefined
+      : await previousReview({ git, handoffPath: previousHandoff, resultPath: previousResult, candidate });
   return writeHandoff({
     target: { root, state: states[0] },
     git,
@@ -323,9 +392,10 @@ export async function codeReviewHandoff({ project, base, candidate, request, out
       job: null,
       brief: null,
       request: request.trim(),
-      round: 1,
+      round: previous ? previous.round + 1 : 1,
       priorReviews: [],
     },
+    previous,
   });
 }
 
@@ -485,6 +555,7 @@ async function writeHandoff({
   checks,
   selection,
   jobDirectory,
+  previous,
 }) {
   const directory = resolve(out ?? tmpdir());
   if (isInside(await realpath(target.root), await realLocation(directory))) throw recordError('out-inside-project');
@@ -588,6 +659,19 @@ async function writeHandoff({
     };
   }
 
+  let previousReport;
+  if (previous) {
+    const { text: report, ...reviewed } = previous;
+    const copy = Buffer.from(report, 'utf8');
+    previousReport = {
+      path: join(directory, `${stem}.previous-report.md`),
+      bytes: copy.length,
+      sha256: createHash('sha256').update(copy).digest('hex'),
+      ...reviewed,
+      copy,
+    };
+  }
+
   const diffPath = join(directory, `${stem}.diff`);
   // REVIEW.md is read at the base, so a candidate cannot change the rules that judge it.
   const guideBlob = blobAt(git, base, 'REVIEW.md');
@@ -603,6 +687,7 @@ async function writeHandoff({
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     ...(delta && { deltaDiff: delta }),
     reviewGuide: { revision: base, blob: guideBlob, copy: guideCopy, changed: guideChanged },
+    ...(previousReport && { previousReport }),
     reviewer,
     resources: resources.map((path) => ({
       path,
@@ -636,6 +721,7 @@ async function writeHandoff({
   if (consumersPath) await writeOnce(consumersPath, consumersBytes);
   if (guideCopy) await writeOnce(guideCopy, Buffer.from(git(['cat-file', 'blob', guideBlob]), 'utf8'));
   for (const merge of merges) await writeOnce(merge.path, merge.patch);
+  if (previousReport) await writeOnce(previousReport.path, previousReport.copy);
   if (delta) await writeOnce(delta.path, delta.patch);
   const handoffPath = join(directory, `${stem}.handoff.json`);
   await writeOnce(handoffPath, text);
@@ -654,6 +740,11 @@ async function writeHandoff({
       ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
       ...(checksPath ? [`review-checks: ${checksPath}`] : []),
       ...(consumersPath ? [`consumers: ${consumersPath}`] : []),
+      ...(previousReport
+        ? [
+            `previous-report: ${previousReport.path} (round ${previousReport.round}, ${previousReport.base}..${previousReport.candidate})`,
+          ]
+        : []),
       ...(visual ? [visualLine(visual)] : []),
       ...merges.map((merge) => `remerge-diff: ${merge.path} (merge ${merge.merge})`),
       ...(delta ? [`delta-diff: ${delta.path} (since ${delta.since})`] : []),
@@ -723,7 +814,10 @@ const commands = {
     variadic: '--prior',
   },
   coverage: { required: ['--project'], optional: ['--initiative', '--job', '--base', '--head'] },
-  'code-only': { required: ['--project', '--base', '--candidate', '--request'], optional: ['--out', '--host'] },
+  'code-only': {
+    required: ['--project', '--base', '--candidate', '--request'],
+    optional: ['--out', '--host', '--previous-handoff', '--previous-result'],
+  },
 };
 
 /** Parses `<command> --flag VALUE ...`: every required flag once, each optional flag at most once, and `--prior` with the review IDs that follow it. */
@@ -763,6 +857,8 @@ async function run(argv) {
       request: args['--request'],
       out: args['--out'],
       host: args['--host'],
+      previousHandoff: args['--previous-handoff'],
+      previousResult: args['--previous-result'],
     });
   if (command === 'coverage')
     return coverage({

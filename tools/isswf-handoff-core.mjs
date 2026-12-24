@@ -427,6 +427,7 @@ export function buildEnvelope({
   consumers,
   riskFloors,
   visualSurfaces,
+  previousReport,
 }) {
   return {
     schema: HANDOFF_SCHEMA,
@@ -475,6 +476,18 @@ export function buildEnvelope({
         source: consumers.source,
         files: [...consumers.files],
         truncated: [...consumers.truncated],
+      },
+    }),
+    // A re-review of a code-only change: the copy of the previous review's report, with the round, range and dispatch it came from.
+    ...(previousReport && {
+      previousReport: {
+        path: previousReport.path,
+        bytes: previousReport.bytes,
+        sha256: previousReport.sha256,
+        round: previousReport.round,
+        base: previousReport.base,
+        candidate: previousReport.candidate,
+        dispatchId: previousReport.dispatchId,
       },
     }),
     // The visual surfaces the candidate changes and whether the latest attempt carries captures; absent when none matches.

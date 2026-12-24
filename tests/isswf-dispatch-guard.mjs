@@ -1238,6 +1238,24 @@ assert.deepEqual(await reviewed(), { allow: true }, 'a verifying handoff');
     );
   };
   assert.deepEqual(await codeReview(), { allow: true }, 'a code-only review without an initiative');
+  assert.deepEqual(
+    await codeReview({
+      mutate: (envelope) => {
+        envelope.round = 2;
+        envelope.previousReport = {
+          path: `${DIFF_PATH}.previous-report.md`,
+          bytes: 1,
+          sha256: 'a'.repeat(64),
+          round: 1,
+          base: BASE,
+          candidate: CANDIDATE,
+          dispatchId: 'earlier',
+        };
+      },
+    }),
+    { allow: true },
+    'a re-review that names the previous report',
+  );
   {
     const envelope = bytesOf(JSON.stringify(codeEnvelope(), null, 2));
     const io = memoryIo({
