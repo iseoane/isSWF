@@ -12,6 +12,7 @@ import {
   serializeNote,
 } from '../tools/isswf-compaction-core.mjs';
 import {
+  checkRuns,
   directorStateLocation,
   directorView,
   inventoryLocation,
@@ -171,6 +172,9 @@ const LABELS = {
       directorRuns: 'Ejecuciones del director',
       runsUnreadable: 'no se pueden leer las ejecuciones',
       waitsForYou: 'te espera · preguntas',
+      running: 'en ejecución',
+      turnEnded: 'turno terminado',
+      notChecked: 'proceso sin comprobar',
       finished: 'terminada',
       failed: 'fallida',
       noTerminal: 'sin evento final · última actividad',
@@ -259,6 +263,9 @@ const LABELS = {
       directorRuns: 'Director runs',
       runsUnreadable: 'runs unreadable',
       waitsForYou: 'awaiting you · questions',
+      running: 'running',
+      turnEnded: 'turn ended',
+      notChecked: 'process not checked',
       finished: 'finished',
       failed: 'failed',
       noTerminal: 'no terminal event yet · last activity',
@@ -640,11 +647,12 @@ async function runsHost($: EngineInterface) {
       const { exitCode, stdout, stderr } = await $.process.run(
         windows ? ['tasklist', '/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'] : ['kill', '-0', String(pid)],
       );
-      if (windows) return exitCode === 0 && stdout.includes(`,"${pid}"`);
+      // A `tasklist` that fails answers nothing about the process.
+      if (windows) return exitCode === 0 ? stdout.includes(`,"${pid}"`) : undefined;
       // kill -0 on a process of another user fails with "Operation not permitted"; the process exists, as EPERM means in isswf-runs-core.
       return exitCode === 0 || /not permitted/i.test(stderr ?? '');
     } catch {
-      return false;
+      return undefined;
     }
   };
   return { indexDir, fs, pidAlive };
@@ -708,26 +716,24 @@ async function directorSubagents($: EngineInterface, projects: string[]) {
   return { subagents, subagentsOmitted: omitted };
 }
 
-// The coordinators the director launched: a run that has not finished and whose process is alive gets a `live` line, drawn with the
-// agents. A failure in the stream does not end it (Pi writes one for a retry or a compaction), as `status` reports it.
+// The coordinators the director launched: every run is checked, and one whose process is alive gets a `live` line, drawn with the
+// agents. A failure or a `result` in the stream does not end it, as `status` reports it.
 const coordinatorTailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>();
+// The streams of the finished runs found without a process: each probe starts one, so they are not probed again.
+const goneRuns = new Set<string>();
 async function liveCoordinators($: EngineInterface, runs: any[], t: Labels) {
-  const open = runs.filter((run) => run.pid && run.state !== 'finished');
+  const { fs, pidAlive } = await runsHost($);
+  const checked = await checkRuns(runs, pidAlive, goneRuns);
+  const live = checked.filter((run) => run.state === 'running');
   const shown = new Set<string>();
-  if (open.length) {
-    const { fs, pidAlive } = await runsHost($);
-    const alive = await Promise.all(open.map((run) => pidAlive(run.pid)));
-    const live = open.filter((_, index) => alive[index]);
-    // `runLine` starts with the initiative; a coordinator has none, so its role takes that place.
-    const items = live.map((run) => ({
-      streamPath: run.streamPath,
-      run: { initiative: t.director.coordinator, startedAt: run.startedAt },
-    }));
-    const lines = await lineOfRuns($, fs, items, coordinatorTailCache, undefined, shown, coordinatorActivity);
-    runs = runs.map((run) => (live.includes(run) ? { ...run, live: lines[live.indexOf(run)] } : run));
-  }
+  // `runLine` starts with the initiative; a coordinator has none, so its role takes that place.
+  const items = live.map((run) => ({
+    streamPath: run.streamPath,
+    run: { initiative: t.director.coordinator, startedAt: run.startedAt },
+  }));
+  const lines = await lineOfRuns($, fs, items, coordinatorTailCache, undefined, shown, coordinatorActivity);
   for (const path of coordinatorTailCache.keys()) if (!shown.has(path)) coordinatorTailCache.delete(path);
-  return runs;
+  return checked.map((run) => (live.includes(run) ? { ...run, live: lines[live.indexOf(run)] } : run));
 }
 
 function countLabel(jobs: any[], t: Labels) {

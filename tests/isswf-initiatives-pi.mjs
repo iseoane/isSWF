@@ -2570,6 +2570,7 @@ try {
         startedAt: '2026-12-07T13:00:00.000Z',
         state: 'finished',
         endedAt: '2026-12-07T13:01:00.000Z',
+        pid: spawnSync(process.execPath, ['-e', '']).pid,
         waiting: true,
         questions: 2,
       },

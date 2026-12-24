@@ -1713,6 +1713,11 @@ try {
     );
     const [listed] = (await director.list({ state: waitState })).runs;
     assert.deepEqual([listed.state, listed.note, 'result' in listed], ['running', 'turn-ended', false]);
+    assert.equal(await code(call({ state: waitState, followUp: id })), 'follow-up-not-finished');
+    assert.equal(
+      await code(director.continueRun({ ...base, state: waitState, run: id, ...files })),
+      'continue-not-finished',
+    );
     await fixtureRunAt(waitState, { ...run, pid: deadPid });
     const [ended] = (await director.status({ state: waitState })).runs;
     assert.deepEqual([ended.state, ended.note, typeof ended.endedAt], ['finished', undefined, 'string']);

@@ -2092,6 +2092,8 @@ test(
       files,
       times,
     });
+    // Every recorded process is gone.
+    on('process.run', () => processRun(1));
     await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
     const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
     const minute = (n: number) => `2026-12-07 10:0${n} UTC`;
@@ -2148,6 +2150,7 @@ test('the director pane reads Windows run-record paths', DIRECTOR, async ($, on)
     },
     times: { [runFile('run.json')]: Date.UTC(2026, 11, 7, 11, 0, 0), [runFile('stream.jsonl')]: endedAt },
   });
+  on('process.run', () => processRun(0, 'INFO: No tasks are running which match the specified criteria.'));
   await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
   const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
   expect(await text(ui, /^✓ p · /)).toBe('✓ p · claude · terminada 2026-12-07 11:05 UTC');
