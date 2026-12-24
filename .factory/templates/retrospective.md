@@ -60,12 +60,12 @@ One block per accepted proposal from an earlier retrospective while its effect c
 
 ## Run waste
 
-- Runs measured, and runs whose record directory is gone:
-- `isswf-run-waste` totals and the runs with the most waste, or the reason it was not run (the researcher of an initiative retrospective receives the whole output):
+- Runs measured, runs whose record directory is gone, and runs with no directory found (together, every `Run:` line of the reviewed records):
+- `isswf-run-waste` totals and the runs with the most waste, or the reason it was not run (the researcher of an initiative retrospective receives the output):
 
 ## Improvement proposals
 
-For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Replaces or removes` names the text that a change to a skill, a profile or a guide takes out, or says why nothing can go; write `not text` for any other change. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Coordinator decision` records `adopt: <reason>` or `reject: <reason>` for each proposal a researcher returned. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
+For each proposal, inspect the actual source it targets and check authorized local records for duplicates. Do not query a tracker unless the grant authorizes it. Keep factory issue proposals local and mark them `DRAFT`. `Replaces or removes` names the text that a change to `AGENTS.md`, a skill, a profile, a guide or other instruction text takes out, or says why nothing can go; write `not applicable` for any other change. `Effect check` names the exact command, record query or observation that shows whether the change helped, and the result that would count as helped. `Coordinator decision` records `adopt: <reason>` or `reject: <reason>` for each proposal a researcher returned. `Operator decision` records `accepted <date>`, `declined <date>` or `pending`.
 
 | Proposal and destination | Evidence and impact, including the `isswf-misses ledger` count that justifies it | Existing source or duplicate check | Structural fix considered first | Replaces or removes | Effect check | Coordinator decision | Operator decision | Scope: current grant or new grant required |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |

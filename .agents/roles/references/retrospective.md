@@ -16,7 +16,12 @@ A session-close retrospective may stay coordinator-run. The record's `Analyst` l
 
 ## Measure the runs
 
-Run `node <factory-root>/tools/isswf-run-waste.mjs --dir <record dir>`, with one `--dir` per directory that the `Run:` lines of the reviewed attempt and review records name and that still exists. It counts each run's failed calls by cause, its repeated calls and its tokens, without a model. Record how many runs it measured and how many record directories are gone; when none is left, say so. A count is a place to look, not a finding.
+Run `node <factory-root>/tools/isswf-run-waste.mjs --dir <record dir>`, with one `--dir` per record directory of the reviewed runs that still exists, as an absolute path with `~` expanded. Find the directory of each `Run:` line of the attempt and review records:
+
+- A line with `dir=` names it.
+- Any other line names only a session, as most reviews do. The directory of a review is the `recordDir` that `isswf-review-prepare prepare` printed: `<job>-<first 12 characters of the candidate>.<review ID>.dispatch`, beside the files of that handoff.
+
+The command counts each run's failed calls by cause, its repeated calls and its tokens, without a model. Record how many runs it measured, how many directories are gone and for how many runs you found no directory; the three add up to the `Run:` lines. When it measured none, say so. When the output does not fit in the researcher's task, supply the totals and the runs with the most waste, and say how many runs you left out. A count is a place to look, not a finding.
 
 ## Session close with active work
 
@@ -32,7 +37,7 @@ For each proposed improvement, state the observed problem, evidence, impact, aff
 
 The next retrospective reads the previous retrospective records of the same state directory and reruns the effect check of every accepted proposal whose check is open, recording each result in the template's `Open effect checks`. It proposes reopening the change when a miss of the same kind, using the `Misses` kinds, recurs after the change. A check that cannot be rerun stays open with the reason. When the operator decides on a proposal, the coordinator updates its `Operator decision` in that retrospective record.
 
-Before proposing a change to `AGENTS.md` or a skill, inspect the actual current source and identify the exact rule or gap. Prefer a structural correction, such as a type, check, or other deterministic mechanism, when it can prevent a mechanical failure. Do not repeat an instruction that an existing source already expresses. A proposal that changes a skill, a profile or a guide names the text it replaces or removes; one that only adds text says why nothing can go. Reserve instructions for judgment that cannot be encoded reliably. Do not edit policy automatically. Any policy change needs a separately authorized change, risk review, verification, and the project's normal review process.
+Before proposing a change to `AGENTS.md` or a skill, inspect the actual current source and identify the exact rule or gap. Prefer a structural correction, such as a type, check, or other deterministic mechanism, when it can prevent a mechanical failure. Do not repeat an instruction that an existing source already expresses. A proposal that changes `AGENTS.md`, a skill, a profile, a guide or other instruction text names the text it replaces or removes; one that only adds text says why nothing can go. Reserve instructions for judgment that cannot be encoded reliably. Do not edit policy automatically. Any policy change needs a separately authorized change, risk review, verification, and the project's normal review process.
 
 Check known local proposals and issue records in the authorized project artifacts for duplicates. Do not query a tracker or create/update an actual issue unless the grant explicitly authorizes that action. A factory improvement issue may be drafted locally for later triage. Label it `DRAFT`; it is not an issue, authorization, or executable job.
 
