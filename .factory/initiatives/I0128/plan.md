@@ -15,7 +15,7 @@ Integration: initiative-branch
 
 ## Proposals
 
-- A live Claude Code run that waits for background work already has a `result` event in its stream, so `status` and the panes show it as `finished` although `alive` is true. It could show as running. Seen in the probes of J001; the operator decides.
+- A live Claude Code run that waits for background work already has a `result` event in its stream, so `status` and the panes show it as `finished` although `alive` is true. It could show as running. Seen in the probes of J001. Accepted 2026-12-24 by the operator; I0129 J003.
 
 ## J001
 
