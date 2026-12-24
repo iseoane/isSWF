@@ -32,7 +32,7 @@ Use only for an explicit isSWF repository release request. For preparation-only 
 ## Execution Steps
 
 1. Read [the release procedure](references/procedure.md), its required canonical contracts and the project's setup/active brief. Inspect current main, versions, tags and release state.
-2. Prepare bounded version/notes changes and a canonical brief. Choose source delivery under current authority; the default is a reviewed feature PR, not a remembered direct-main exception.
+2. Prepare the delegation pin refresh, the dated `CHANGELOG.md` entry, the bounded version/notes changes and a canonical brief. Choose source delivery under current authority; the default is a reviewed feature PR, not a remembered direct-main exception.
 3. Verify the exact retained candidate and affected deltas. Retain adverse verdicts. Before publication require successful CI on the actual release source.
 4. Obtain both native packages and reports from that exact source. Inspect archive inventory, receipts, embedded source, version, compiler, target and checksums. Name missing native/live coverage honestly.
 5. Create a new draft release/tag only under authorization; upload the exact verified files and checksums, then publish after draft readback. Re-download or compare remote digests. Report failure or drift without blind replacement.
