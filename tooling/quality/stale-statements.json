@@ -1315,6 +1315,30 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: the content binding names no paths",
       "since": "I0128/J003"
+    },
+    {
+      "phrase": "one segment per `;` or nested bullet",
+      "scope": "docs/**",
+      "reason": "the methodology report also splits the consumption field at the end of a sentence",
+      "since": "I0129/J005"
+    },
+    {
+      "phrase": "un segmento por `;` o viñeta anidada",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the methodology report also splits at the end of a sentence",
+      "since": "I0129/J005"
+    },
+    {
+      "phrase": "every budgeted script that exists at HEAD when the budgets file",
+      "scope": "docs/**",
+      "reason": "a changed budgets file measures only the new or different entries",
+      "since": "I0129/J005"
+    },
+    {
+      "phrase": "existen en HEAD cuando cambió el fichero de presupuestos",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a changed budgets file measures only the new or different entries",
+      "since": "I0129/J005"
     }
   ]
 }

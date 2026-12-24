@@ -12,7 +12,7 @@
   "tests/check-quality-tools.mjs": 0,
   "tests/isswf-worktree.mjs": 204,
   "tests/isswf-foreign-projects.mjs": 1189,
-  "tests/check-test-budgets.mjs": 102,
+  "tests/check-test-budgets.mjs": 144,
   "tests/checkout-line-endings.mjs": 22,
   "tests/audit-dependencies.mjs": 102,
   "tests/check-identities.mjs": 96,

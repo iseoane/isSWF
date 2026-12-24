@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // Standalone spawn-budget check for the scripts under tests/, applying the rule and the counting preload of tools/check-quality.mjs
 // without running the whole suite. It measures the top-level test scripts changed since the merge base with the configured base branch's origin ref that the quality
-// run also budgets or lists in its test table, including one without a budget entry, and every budgeted script when `--all` is passed, when
-// that base cannot be resolved, or when the budgets file, the counting preload, the budget rule, this tool or a test helper changed.
+// run also budgets or lists in its test table, including one without a budget entry, and the scripts whose budget entry is new or different from
+// the one at that base. It measures every budgeted script when `--all` is passed, when that base cannot be resolved or its budgets file cannot be
+// read, or when the counting preload, the budget rule, this tool or a test helper changed. `tools/check-quality.mjs` applies every budget.
 // Under `isswf-verify`, a selected script that a row of the same run already ran and passed is judged by that run's count.
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { isDeepStrictEqual, promisify } from 'node:util';
 import {
   BUDGET_FILE,
   countingEnvironment,
@@ -38,11 +39,14 @@ try {
   process.exit(1);
 }
 
-/** The paths changed between the configured base branch's merge base and HEAD plus tracked working-tree changes, or undefined when Git cannot list them. */
-function changedPaths() {
+/** The merge base of HEAD and the configured base branch, or undefined when Git cannot resolve it. */
+function mergeBase() {
   const baseRef = baseBranchRef(configuredBaseBranchFromResult(git('config', '--get', BASE_BRANCH_CONFIG)));
-  const base = git('merge-base', 'HEAD', baseRef).stdout?.trim();
-  if (base === undefined || base === '') return undefined;
+  return git('merge-base', 'HEAD', baseRef).stdout?.trim() || undefined;
+}
+
+/** The paths changed between the merge base and HEAD plus tracked working-tree changes, or undefined when Git cannot list them. */
+function changedPaths(base) {
   const lists = [
     ['diff', '--name-only', '--no-renames', '-z', base, 'HEAD'],
     ['diff', '--name-only', '--no-renames', '-z', 'HEAD'],
@@ -51,7 +55,8 @@ function changedPaths() {
   return lists.flatMap((list) => list.stdout.split('\0').filter(Boolean));
 }
 
-const changed = process.argv.includes('--all') ? undefined : changedPaths();
+const base = process.argv.includes('--all') ? undefined : mergeBase();
+const changed = base === undefined ? undefined : changedPaths(base);
 // A change to the counting preload, the budget rule, this tool or a test helper can move any script's count, so every budgeted script is measured.
 const SHARED_PATHS = [
   'tooling/quality/spawn-counter.mjs',
@@ -60,9 +65,20 @@ const SHARED_PATHS = [
 ];
 // An unreadable change list selects more scripts, never fewer.
 const everyBudgeted =
-  changed === undefined ||
-  changed.includes(BUDGET_FILE) ||
-  changed.some((path) => SHARED_PATHS.includes(path) || path.startsWith('tests/support/'));
+  changed === undefined || changed.some((path) => SHARED_PATHS.includes(path) || path.startsWith('tests/support/'));
+/** The budgets file at the merge base, or undefined when Git cannot show it or it is not JSON, so that every entry counts as new. */
+function budgetsAtBase() {
+  const shown = git('show', `${base}:${BUDGET_FILE}`);
+  if (shown.status !== 0) return undefined;
+  try {
+    return JSON.parse(shown.stdout);
+  } catch {
+    return undefined;
+  }
+}
+const previousBudgets = changed?.includes(BUDGET_FILE) ? budgetsAtBase() : budgets;
+// The entry is compared whole, so a new count for either platform measures the script on this one.
+const editedBudget = (script) => !isDeepStrictEqual(previousBudgets?.[script], budgets[script]);
 // The quality run's test table names the tests it budgets; a CI-only test outside it is not measured here. An unreadable table leaves every
 // changed test eligible, so the run measures more, never fewer.
 function qualityTestTable() {
@@ -91,7 +107,10 @@ const existsAtHead = (path) => headPaths === undefined || headPaths.has(path);
 // of skipping the script; a CI-only test outside the table is not measured.
 const changedTests = (changed ?? []).filter((path) => /^tests\/[^/]+\.mjs$/u.test(path) && inTable(path));
 const scripts = [
-  ...new Set([...Object.keys(budgets).filter((script) => everyBudgeted || changed.includes(script)), ...changedTests]),
+  ...new Set([
+    ...Object.keys(budgets).filter((script) => everyBudgeted || changed.includes(script) || editedBudget(script)),
+    ...changedTests,
+  ]),
 ]
   .filter(existsAtHead)
   .sort();

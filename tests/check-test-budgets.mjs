@@ -95,7 +95,7 @@ try {
   assert.deepEqual(docsOnly.out.measured, []);
   assert.deepEqual(docsOnly.out.scripts, {});
 
-  // A changed budget file re-measures every budgeted script, including the ones this change did not touch.
+  // A new or different budget entry is measured, whether or not its script changed.
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   write('tests/quiet.mjs', quiet);
   write('tools/check-quality.mjs', testTable(['tests/spawner.mjs', 'tests/quiet.mjs']));
@@ -106,6 +106,43 @@ try {
   assert.deepEqual(all.out.measured, ['tests/quiet.mjs', 'tests/spawner.mjs']);
   assert.deepEqual(Object.keys(all.out.scripts).sort(), ['tests/quiet.mjs', 'tests/spawner.mjs']);
   assert.deepEqual(all.out.failures, []);
+
+  // Only the scripts whose entry is new or different are measured, for either platform; a removed entry measures nothing by itself.
+  const measuredAfter = (label, change) => {
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    change();
+    commit(label);
+    const result = run();
+    assert.equal(result.status, 0, `${label}: ${JSON.stringify(result.out.failures)}`);
+    return result.out.measured;
+  };
+  const afterBudgets = (label, text) => measuredAfter(label, () => write(budgetFile, text));
+  const both = ['tests/quiet.mjs', 'tests/spawner.mjs'];
+  assert.deepEqual(afterBudgets('one entry', budgets({ 'tests/quiet.mjs': 5, 'tests/spawner.mjs': 11 })), [
+    'tests/spawner.mjs',
+  ]);
+  assert.deepEqual(afterBudgets('removed entry', budgets({ 'tests/spawner.mjs': 11 })), []);
+  const perPlatform = (win32) => budgets({ 'tests/quiet.mjs': { win32, linux: 5 }, 'tests/spawner.mjs': 11 });
+  assert.deepEqual(afterBudgets('new entry', perPlatform(5)), ['tests/quiet.mjs']);
+  assert.deepEqual(afterBudgets('one platform', perPlatform(6)), ['tests/quiet.mjs']);
+  assert.deepEqual(
+    measuredAfter('changed test and another entry', () => {
+      write('tests/spawner.mjs', `${spawning}// changed\n`);
+      write(budgetFile, perPlatform(7));
+    }),
+    both,
+  );
+
+  // Without a readable version of the file at the merge base, every budgeted script is measured.
+  git('rm', '-q', budgetFile);
+  commit('no budgets file');
+  assert.deepEqual(afterBudgets('absent at base', perPlatform(5)), both);
+  write(budgetFile, '{');
+  commit('broken budgets file');
+  assert.deepEqual(
+    afterBudgets('unparseable at base', budgets({ 'tests/quiet.mjs': 5, 'tests/spawner.mjs': 10 })),
+    both,
+  );
 
   // A changed test without a budget entry is measured and refused as "no entry", the same rule check-quality applies, instead of passing unmeasured.
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
