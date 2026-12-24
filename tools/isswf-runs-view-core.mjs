@@ -189,6 +189,45 @@ export function tailActivity(text) {
 }
 
 /**
+ * What a coordinator the director launched is doing, from the tail of its `stream.jsonl`, in Claude's or Pi's format: the model, the
+ * context tokens and the last tool call of its own messages, each present only when the tail holds it. A subagent's messages do not count.
+ */
+export function coordinatorActivity(text) {
+  const found = {};
+  for (const line of String(text ?? '').split(/\r?\n/u)) {
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const message = event?.message;
+    const own = event?.type === 'assistant' ? !event.parent_tool_use_id : event?.type === 'message_end';
+    if (!own || message?.role !== 'assistant') continue;
+    const model = plain(message.model, 40);
+    if (model !== '') found.model = model;
+    const usage = message.usage ?? {};
+    const tokens = [
+      usage.input_tokens ?? usage.input,
+      usage.cache_creation_input_tokens ?? usage.cacheWrite,
+      usage.cache_read_input_tokens ?? usage.cacheRead,
+      usage.output_tokens ?? usage.output,
+    ].reduce((total, value) => total + (Number.isSafeInteger(value) && value > 0 ? value : 0), 0);
+    if (tokens > 0) found.tokens = tokens;
+    for (const block of Array.isArray(message.content) ? message.content : []) {
+      if (block?.type !== 'tool_use' && block?.type !== 'toolCall') continue;
+      const input = block.input ?? block.arguments ?? {};
+      const detail = [input.description, input.command, input.file_path, input.path, input.skill, input.pattern].find(
+        (value) => typeof value === 'string' && value !== '',
+      );
+      const action = plain([block.name, detail].filter((part) => typeof part === 'string').join(' '));
+      if (action !== '') found.action = action;
+    }
+  }
+  return found;
+}
+
+/**
  * The argv that prints the last `bytes` of a file, the path as one argument of its own: `tail -c` on Linux and macOS, PowerShell on Windows.
  * PowerShell takes its script as text, so the path is a single-quoted literal; a path with a double quote or a control character is refused.
  */
@@ -260,7 +299,7 @@ export function runLine({ run, state }, { now, activity = {}, labels = ENGLISH }
       .map((value) => plain(value, 16))
       .join('/') || '-',
     plain(String(run.role ?? '').replace(/^isswf-/u, ''), 24),
-    [run.model, run.effort]
+    [run.model ?? activity.model, run.effort]
       .filter(Boolean)
       .map((value) => plain(value, 40))
       .join(' '),

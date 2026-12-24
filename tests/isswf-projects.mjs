@@ -151,6 +151,37 @@ try {
     assert.equal(await readFile(inventory, 'utf8'), before);
   }
 
+  // `forget` removes only the entry of a project that is gone, and changes nothing otherwise.
+  {
+    const before = await readFile(inventory, 'utf8');
+    for (const [args, code] of [
+      [['--project', first], 'project-exists'],
+      [['--project', join(root, 'never-listed')], 'project-not-inventoried'],
+      [['--project', 'relative'], 'invalid-project'],
+      [[], 'usage'],
+    ]) {
+      const { status, out } = tool('forget', ...args);
+      assert.equal(status, 1);
+      assert.equal(out.code, code);
+    }
+    // The entry names `.factory/`; a project migrated to `.isswf/` since then is still there.
+    await mkdir(join(legacy, '.isswf'), { recursive: true });
+    assert.equal(tool('forget', '--project', legacy).out.code, 'project-exists');
+    await rm(join(legacy, '.isswf'), { recursive: true });
+    assert.equal(await readFile(inventory, 'utf8'), before);
+    // The project's folder remains, but it no longer uses isSWF.
+    const { status, out } = tool('forget', '--project', legacy);
+    assert.equal(status, 0);
+    assert.equal(out.forgotten.path, legacy);
+    assert.deepEqual(await read(), {
+      ...JSON.parse(before),
+      projects: JSON.parse(before).projects.filter(({ path }) => path !== legacy),
+    });
+    assert.equal(tool('forget', '--project', legacy).out.code, 'project-not-inventoried');
+    await writeFile(inventory, before);
+    await rm(legacy, { recursive: true });
+  }
+
   // `versions` reports missing host locations as absent, creates neither home, and marks a project's unobserved versions unknown.
   {
     const { status, out } = versions();

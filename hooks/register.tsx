@@ -12,8 +12,8 @@ import {
   serializeNote,
 } from '../tools/isswf-compaction-core.mjs';
 import {
-  directorRows,
   directorStateLocation,
+  directorView,
   inventoryLocation,
   readDirectorRuns,
   readPortfolio,
@@ -54,6 +54,7 @@ import {
   tallyPairs,
 } from '../tools/isswf-run-usage-core.mjs';
 import {
+  coordinatorActivity,
   limitGroups,
   readIndexedRuns,
   readRunsByProject,
@@ -149,6 +150,30 @@ const LABELS = {
     profile: 'perfil',
     writer: 'writer sin roles/worker.md',
     writerOk: 'writer con roles/worker.md',
+    director: {
+      agents: 'Agentes en curso',
+      coordinator: 'coordinador',
+      blocked: 'Bloqueadas',
+      statuses: {
+        pending: 'pendientes',
+        'in-progress': 'en curso',
+        'in-review': 'en revisión',
+        ready: 'listos para integrar',
+        'awaiting-human': 'te esperan',
+        blocked: 'bloqueados',
+        completed: 'completados',
+      } as Record<string, string>,
+      unavailable: 'No disponibles',
+      projectMissing: 'no se encuentra el proyecto o su estado',
+      inventoryUnreadable: 'no se puede leer el inventario',
+      noProjects: 'sin proyectos en el inventario',
+      directorRuns: 'Ejecuciones del director',
+      runsUnreadable: 'no se pueden leer las ejecuciones',
+      waitsForYou: 'te espera · preguntas',
+      finished: 'terminada',
+      failed: 'fallida',
+      noTerminal: 'sin evento final · última actividad',
+    },
   },
   en: {
     notActive: 'The isSWF coordinator is not active in this session.',
@@ -209,6 +234,30 @@ const LABELS = {
     profile: 'profile',
     writer: 'writer without roles/worker.md',
     writerOk: 'writer with roles/worker.md',
+    director: {
+      agents: 'Running agents',
+      coordinator: 'coordinator',
+      blocked: 'Blocked',
+      statuses: {
+        pending: 'pending',
+        'in-progress': 'in progress',
+        'in-review': 'in review',
+        ready: 'ready to integrate',
+        'awaiting-human': 'awaiting you',
+        blocked: 'blocked',
+        completed: 'completed',
+      } as Record<string, string>,
+      unavailable: 'Unavailable',
+      projectMissing: 'project or its state not found',
+      inventoryUnreadable: 'inventory unreadable',
+      noProjects: 'no inventoried projects',
+      directorRuns: 'Director runs',
+      runsUnreadable: 'runs unreadable',
+      waitsForYou: 'awaiting you · questions',
+      finished: 'finished',
+      failed: 'failed',
+      noTerminal: 'no terminal event yet · last activity',
+    },
   },
 };
 type Labels = typeof LABELS.en;
@@ -402,7 +451,7 @@ const directorRunCache = new Map<
   { size: number; mtimeMs: number; host: string; project: string; outcome: any }
 >();
 
-async function directorView($: EngineInterface) {
+async function readDirectorView($: EngineInterface) {
   const now = await $.clock.now();
   const generation = recordsGeneration;
   // The engine refuses `$.fs` passed as a value, so each call is spelled out.
@@ -428,7 +477,8 @@ async function directorView($: EngineInterface) {
   try {
     state = await directorStateDirectory($, file);
   } catch {}
-  const runs = state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache });
+  const runs: { runs: any[] } =
+    state === undefined ? { runs: [] } : await readDirectorRuns(fs, { state, cache: directorRunCache });
   let subagents = {};
   try {
     subagents = await directorSubagents(
@@ -437,6 +487,9 @@ async function directorView($: EngineInterface) {
         .filter((project: any) => !project.stale && !project.reason)
         .map((project: any) => project.path),
     );
+  } catch {}
+  try {
+    runs.runs = await liveCoordinators($, runs.runs, await labelsFor($));
   } catch {}
   return { ...portfolio, ...runs, ...subagents };
 }
@@ -587,16 +640,19 @@ async function lineOfRuns(
   cache: Map<string, { size: number; mtimeMs: number; activity: any }>,
   labels: { tokens: string; orphaned: string } | undefined,
   shown: Set<string>,
+  parse: (text: string | undefined) => any = tailActivity,
 ) {
   const now = await $.clock.now();
   return Promise.all(
     runs.map(async (item: any) => {
-      const path = `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`;
+      const path =
+        item.streamPath ??
+        `${item.recordDir.replace(/[\\/]+$/, '')}${item.recordDir.includes('\\') ? '\\' : '/'}stream.ndjson`;
       shown.add(path);
       const info = await $.fs.stat(path).catch(() => undefined);
       let cached = cache.get(path);
       if (info && (cached?.size !== info.size || cached.mtimeMs !== info.mtimeMs)) {
-        cached = { size: info.size, mtimeMs: info.mtimeMs, activity: tailActivity(await readStreamTail(fs, path)) };
+        cached = { size: info.size, mtimeMs: info.mtimeMs, activity: parse(await readStreamTail(fs, path)) };
         cache.set(path, cached);
       }
       return runLine(item, { now, activity: cached?.activity, labels });
@@ -632,6 +688,27 @@ async function directorSubagents($: EngineInterface, projects: string[]) {
   );
   for (const path of directorTailCache.keys()) if (!shown.has(path)) directorTailCache.delete(path);
   return { subagents, subagentsOmitted: omitted };
+}
+
+// The coordinators the director launched: a run without its final event whose process is alive gets a `live` line, drawn with the agents.
+const coordinatorTailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>();
+async function liveCoordinators($: EngineInterface, runs: any[], t: Labels) {
+  const open = runs.filter((run) => run.pid && run.state !== 'finished' && run.state !== 'failed');
+  const shown = new Set<string>();
+  if (open.length) {
+    const { fs, pidAlive } = await runsHost($);
+    const alive = await Promise.all(open.map((run) => pidAlive(run.pid)));
+    const live = open.filter((_, index) => alive[index]);
+    // `runLine` starts with the initiative; a coordinator has none, so its role takes that place.
+    const items = live.map((run) => ({
+      streamPath: run.streamPath,
+      run: { initiative: t.director.coordinator, startedAt: run.startedAt },
+    }));
+    const lines = await lineOfRuns($, fs, items, coordinatorTailCache, undefined, shown, coordinatorActivity);
+    runs = runs.map((run) => (live.includes(run) ? { ...run, live: lines[live.indexOf(run)] } : run));
+  }
+  for (const path of coordinatorTailCache.keys()) if (!shown.has(path)) coordinatorTailCache.delete(path);
+  return runs;
 }
 
 function countLabel(jobs: any[], t: Labels) {
@@ -1186,12 +1263,13 @@ export const register: Register = (on, options) => {
     on('ui.render', { component: 'Pane', requestId: DIRECTOR_PANE }, async ($, e) => {
       const { Box, Text } = $.ui.resolve(e);
       const { title } = await directorPaneSpec($);
-      let rows: { text: string; dim?: boolean }[];
+      const t = await labelsFor($);
+      let drawn: ReturnType<typeof directorView>;
       directorTick?.cancel();
       directorTick = undefined;
       try {
-        const view = await directorView($);
-        rows = directorRows(view);
+        const view = await readDirectorView($);
+        drawn = directorView(view, { ...t, ...t.director });
         // A live subagent keeps its elapsed time and last action moving, as the initiatives pane does.
         if ('subagents' in view && view.subagents?.length)
           directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'));
@@ -1204,10 +1282,42 @@ export const register: Register = (on, options) => {
           <Text bold color="merged">
             {title}
           </Text>
-          {rows.map(({ text, dim }) => (
-            <Text dimColor={dim} wrap="truncate-end">
-              {text}
-            </Text>
+          {drawn.agentCount > 0 && (
+            <Box flexDirection="column">
+              <Text bold>
+                {t.director.agents} {drawn.agentCount}
+              </Text>
+              {drawn.agents.map(({ project, summary, action }) => (
+                <Box flexDirection="column">
+                  <Text wrap="truncate-end">
+                    <Text color="claude">{project}</Text> · {summary}
+                  </Text>
+                  {action !== '' && (
+                    <Text dimColor wrap="truncate-end">
+                      {'  '}
+                      {action}
+                    </Text>
+                  )}
+                </Box>
+              ))}
+              {drawn.agentCount > drawn.agents.length && (
+                <Text dimColor>+{drawn.agentCount - drawn.agents.length}</Text>
+              )}
+            </Box>
+          )}
+          {drawn.cards.map((card) => (
+            <Box borderStyle="round" borderColor="subtle" flexDirection="column">
+              <Text bold color={card.color} wrap="truncate-end">
+                {card.title}
+              </Text>
+              {card.rows.map((row) => (
+                <Text bold={row.bold} dimColor={row.dim} wrap="truncate-end">
+                  {row.spans.map((span) => (
+                    <Text color={span.color}>{span.text}</Text>
+                  ))}
+                </Text>
+              ))}
+            </Box>
           ))}
         </Box>
       );

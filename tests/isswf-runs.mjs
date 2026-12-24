@@ -8,6 +8,7 @@ import {
   readTailWith,
   runIndexDir,
   runLine,
+  coordinatorActivity,
   tailActivity,
   tailCommand,
   userDataDir,
@@ -248,6 +249,36 @@ try {
   assert.deepEqual(tailActivity(stream), { tokens: 48210, costUsd: 0.31, action: 'Edit tools/x.mjs[31m' });
   assert.deepEqual(tailActivity(''), {});
   assert.deepEqual(tailActivity('not json\n{}\n'), {});
+
+  // A coordinator's stream: Claude's messages without those of its subagents, and Pi's.
+  const claude = (parent, name) => ({
+    type: 'assistant',
+    parent_tool_use_id: parent,
+    message: {
+      role: 'assistant',
+      model: 'opus',
+      usage: { input_tokens: 1, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 },
+      content: [{ type: 'tool_use', name, input: { command: 'ls', description: 'List files' } }],
+    },
+  });
+  const lines = (...events) => `{"cut\n${events.map((event) => JSON.stringify(event)).join('\n')}\n`;
+  assert.deepEqual(coordinatorActivity(lines(claude(null, 'Bash'), claude('t1', 'Read'), { type: 'user' })), {
+    model: 'opus',
+    tokens: 10,
+    action: 'Bash List files',
+  });
+  const pi = {
+    role: 'assistant',
+    model: 'glm',
+    usage: { input: 5, output: 1, cacheRead: 4, cacheWrite: 0 },
+    content: [{ type: 'toolCall', name: 'read', arguments: { path: 'a.md' } }],
+  };
+  assert.deepEqual(coordinatorActivity(lines({ type: 'message_end', message: pi })), {
+    model: 'glm',
+    tokens: 10,
+    action: 'read a.md',
+  });
+  assert.deepEqual(coordinatorActivity(undefined), {});
 
   // The bounded tail: a ranged read when the host has one, otherwise a whole read capped by size; never more than the cap.
   const big = 'x'.repeat(5 * 1024 * 1024);
