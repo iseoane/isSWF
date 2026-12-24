@@ -1327,6 +1327,18 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: the methodology report also splits at the end of a sentence",
       "since": "I0129/J005"
+    },
+    {
+      "phrase": "every budgeted script that exists at HEAD when the budgets file",
+      "scope": "docs/**",
+      "reason": "a changed budgets file measures only the new or different entries",
+      "since": "I0129/J005"
+    },
+    {
+      "phrase": "existen en HEAD cuando cambió el fichero de presupuestos",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a changed budgets file measures only the new or different entries",
+      "since": "I0129/J005"
     }
   ]
 }

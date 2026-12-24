@@ -122,8 +122,7 @@ try {
     'tests/spawner.mjs',
   ]);
   assert.deepEqual(afterBudgets('removed entry', budgets({ 'tests/spawner.mjs': 11 })), []);
-  const perPlatform = (win32) =>
-    budgets({ 'tests/quiet.mjs': { win32, linux: 5 }, 'tests/spawner.mjs': 11 });
+  const perPlatform = (win32) => budgets({ 'tests/quiet.mjs': { win32, linux: 5 }, 'tests/spawner.mjs': 11 });
   assert.deepEqual(afterBudgets('new entry', perPlatform(5)), ['tests/quiet.mjs']);
   assert.deepEqual(afterBudgets('one platform', perPlatform(6)), ['tests/quiet.mjs']);
   assert.deepEqual(
@@ -140,7 +139,10 @@ try {
   assert.deepEqual(afterBudgets('absent at base', perPlatform(5)), both);
   write(budgetFile, '{');
   commit('broken budgets file');
-  assert.deepEqual(afterBudgets('unparseable at base', budgets({ 'tests/quiet.mjs': 5, 'tests/spawner.mjs': 10 })), both);
+  assert.deepEqual(
+    afterBudgets('unparseable at base', budgets({ 'tests/quiet.mjs': 5, 'tests/spawner.mjs': 10 })),
+    both,
+  );
 
   // A changed test without a budget entry is measured and refused as "no entry", the same rule check-quality applies, instead of passing unmeasured.
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
