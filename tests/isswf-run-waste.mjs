@@ -92,6 +92,23 @@ function piRead(input, failure) {
   ];
 }
 
+/** A failed Pi shell call as Pi sends it: every one carries an exit code, also when the command never ran. */
+function piShellFailure(...output) {
+  const id = `call_${(nextId += 1)}`;
+  return [
+    update('tool_call', id, { title: 'bash', kind: 'execute', status: 'pending' }),
+    ...output.map((data, index) =>
+      update('tool_call_update', id, {
+        status: index === output.length - 1 ? 'failed' : 'in_progress',
+        _meta: {
+          terminal_output: { data },
+          ...(index === output.length - 1 && { terminal_exit: { exit_code: 1 } }),
+        },
+      }),
+    ),
+  ];
+}
+
 const { recordName } = await import(pathToFileURL(join(source, 'tools/isswf-run-waste-core.mjs')).href);
 
 /** Every file under `dir` with its size and modification time. */
@@ -251,6 +268,62 @@ try {
       other: 1,
     },
   });
+
+  const causesOf = async (name, agent, lines) => {
+    const dir = await record(name, { run: { agent, role: 'isswf-reviewer', model: 'm' }, lines });
+    const { status, output, stderr } = report(dir);
+    assert.equal(status, 0, stderr);
+    return output.runs[0].failures.map(({ tool, cause, count }) => `${tool} ${cause} ${count}`);
+  };
+
+  // The messages of isSWF's own integration gate and evidence tools.
+  const evidence = [
+    'This identity tool accepts no arguments.',
+    'This diff tool accepts no arguments.',
+    'This diff tool accepts only a chunk number.',
+    'This content tool arguments must be an object.',
+    'The diff chunk must be a positive integer.',
+    'The diff chunk is out of range; the patch has 2 chunk(s).',
+    'The content offset must be a non-negative integer and the length a positive integer.',
+  ];
+  assert.deepEqual(
+    await causesOf('own-messages', 'claude', [
+      ...claudeCall('Bash', { command: MARK }, `isSWF integration gate: refused. ${MARK}`, { kind: 'execute' }),
+      ...evidence.flatMap((text) => claudeCall('mcp__evidence__diff', { chunk: MARK }, text)),
+    ]),
+    [`mcp__evidence__diff invalid input ${evidence.length}`, 'Bash guard refusal 1'],
+  );
+
+  // Pi's own messages, for a shell call and for another tool. A command that prints the same words and exits is a command failure.
+  assert.deepEqual(
+    await causesOf('pi-messages', 'pi', [
+      ...piShellFailure(`isSWF command guard (package-acquisition): ${MARK}`),
+      ...piShellFailure('Operation aborted'),
+      ...piShellFailure('Command aborted'),
+      ...piShellFailure(`${MARK} output`, '\n\nCommand aborted'),
+      ...piShellFailure(`Validation failed for tool "bash":\n  - command: ${MARK}`),
+      ...piShellFailure('Operation aborted\n', '\n\nCommand exited with code 1'),
+      ...piRead({ path: file }, 'Operation aborted'),
+      ...piRead({ path: `${file}.1` }, `Validation failed for tool "read":\n  - path: ${MARK}`),
+      ...piRead({ path: `${file}.2` }, 'Tool read not found'),
+    ]),
+    [
+      'bash cancelled 3',
+      'bash guard refusal 1',
+      'bash invalid input 1',
+      'bash command failure 1',
+      'read no such tool 1',
+      'read invalid input 1',
+      'read cancelled 1',
+    ],
+  );
+
+  // Only Pi puts the tool name in the title. For another host a title is free text, also when it is one word.
+  const titled = [
+    update('tool_call', 'titled', { title: MARK, kind: 'execute', status: 'pending' }),
+    update('tool_call_update', 'titled', { status: 'failed', rawOutput: MARK }),
+  ];
+  assert.deepEqual(await causesOf('titled', 'codex', titled), ['other other 1']);
 
   // Most waste first: failed calls, then repeated calls, then tokens. A parent directory names its record subdirectories.
   const parent = join(root, 'parent');
