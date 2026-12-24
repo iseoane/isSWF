@@ -2,7 +2,7 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
-## Unreleased
+## 1.14.0 (2026-12-24)
 
 - The Claude Code end-of-turn memory reminder and the usage of a run read a long session line by line instead of whole. On a transcript of 108 MB that takes about 40 % less time and 75 MiB of memory instead of about 515. The results are the same.
 - A check of `<state>/verification.json` may have the field `counts`, a module of your project: every `node` check before it then runs with that module preloaded, and the check receives the list of what they finished with, so it does not have to run them again. Without the field nothing changes. Checks start in the order of the file, so put the long ones first.
