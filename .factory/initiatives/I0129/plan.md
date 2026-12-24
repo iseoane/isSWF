@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-24: Origin and start of I0129. The operator asked whether a Warp article on self-improvement loops for software factories (https://x.com/warpdotdev/status/2135794237148922335) holds anything useful. The coordinator recommended two things: a command that finds wasted work in the recorded runs without another model, whose worst cases go to the retrospective, and a rule that a retrospective's change to a skill revises the whole skill instead of adding a paragraph. It advised against a model that scores runs and against scheduled automation, and proposed a small initiative that starts after I0128 closes. The operator answered "Si me gusta tu propuesta!". This starts both jobs once I0128 is closed. No release is requested.
 - Coordinator 2026-12-24: What to count. A first measure of nine recorded runs of I0128 found no identical repeated read and 23 failed tool calls: repeated failures of the record check, refusals by a guard, reads the launch does not allow, and results over a display or size limit. The command therefore puts failed and refused calls first. Repeated reads are counted too, because runs in other projects may differ.
 - 2026-12-24: J003 added to I0129. The coordinator asked whether the open proposal of I0128, a Claude Code run that waits for background work and is shown as `finished`, should be one more job of this initiative. The operator answered "Ok".
+- 2026-12-24: J004 added to I0129. The close report of I0128 asked whether to add a small job that splits `tests/bun-release.mjs` in two, because the script takes about 40 s alone against a maximum of 48 s and fails when the machine is loaded. The operator answered "Ok a los 3 puntos!".
 
 ## Proposals
 
@@ -66,3 +67,20 @@ Integration: initiative-branch
 - The questions that a run left for the operator stay visible, and the limit on sessions counts the same runs as today.
 - It works for a project of another kind, on Linux and Windows, with tests.
 - The guides in both languages agree with it.
+
+## J004
+
+- Status: pending
+- Size: S, one test script split in two
+- Objective: The Bun release test no longer fails its time limit when the machine is loaded
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief.
+
+### Acceptance
+
+- The checks of the migration from the old release run in a test script of their own. Together the two scripts check everything that the one checks today.
+- Each script stays well under 80 % of its time limit when it runs alone, with the measured times recorded.
+- Both scripts have their entry in the verification file, the budgets file and CI, on the platforms where the one runs today.
+- No time limit or budget rule is relaxed.
