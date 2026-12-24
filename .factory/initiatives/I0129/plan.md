@@ -47,13 +47,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one procedure and its template
 - Objective: A retrospective uses the measured waste, and its changes to a skill keep the skill short
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Coordinator change on branch i0129-j002-a001.
+- Next step: None.
 
 ### Acceptance
 
@@ -61,15 +61,20 @@ Integration: initiative-branch
 - A proposal that changes a skill, a profile or a guide says what it replaces or removes. A proposal that only adds text says why nothing can go.
 - The guides in both languages agree with the procedure.
 
+### Evidence
+
+- Review V002 passed at 55665bf35a101cb4225dcb6df19a25a21fa83b13 after the corrections of V001; job tier stamp at 3b1b656970992048971c1eb9226cc0ff68cf080b
+- merge risk: medium (V002)
+
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one state rule and the three places that show it
 - Objective: A coordinator that waits for background work shows as running, not as finished
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J002 is integrated.
+- Next step: Worker attempt A001, then the job tier and review V001.
 
 ### Acceptance
 
