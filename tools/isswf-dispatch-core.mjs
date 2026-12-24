@@ -1780,7 +1780,7 @@ async function runDispatch(
   }
   // Both launch shapes of a Claude reviewer approve the Reads of the same handoff files, so the note names the same list on either shape.
   const handoffReadNote =
-    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, delta diff, remerge diffs and previous-report copy the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references) and its `.factory/templates/` directory (one `.factory/templates/**` allowlist rule: the record templates), while every other request stays denied";
+    "the reviewer reads the handoff files the dispatch guard verified — the envelope and its diff by digest, plus the review-guide copy, review-checks, consumers list, delta diff, remerge diffs and previous-report copy the envelope names — and its Read of exactly those files is approved (the permission policy and one allowlist rule per verified handoff file), as is the Read of the factory root's `.agents/` directory (one `.agents/**` allowlist rule: role profile, host guides, skills and their references) and its `.factory/templates/` directory (one `.factory/templates/**` allowlist rule: the record templates), while every other request stays denied";
   const boundHandoffReads = role === 'isswf-reviewer' && evidenceRoute === 'acp-mcp' && bindings !== undefined;
   const notes = [
     verdict.note,

@@ -536,6 +536,11 @@ try {
       [3, 2, second],
     );
 
+    // A reviewer that had one tool request denied still returned its whole report.
+    const denied = await resultFile('denied.json', finished(candidate, { status: 'finished-with-refusal' }));
+    const fromDenied = await chain(second, made.handoff.path, denied, { '--out': join(temp, 'out denied') });
+    assert.equal(fromDenied.ok, true, JSON.stringify(fromDenied));
+
     // Nothing the previous handoff names becomes part of the new one.
     const forged = await resultFile('forged handoff.json', {
       ...envelope,

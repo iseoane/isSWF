@@ -46,7 +46,7 @@ The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candi
 | `previous-options-incomplete`, `previous-path-not-absolute` | Give `--previous-handoff` and `--previous-result` together, each as an absolute path. |
 | `previous-unreadable`, `previous-too-large` | The path is not a readable regular file, or it is over 1 MiB; correct the path. |
 | `previous-handoff-invalid`, `previous-not-code-only` | The first file is not the handoff of a code-only review; give the `handoff.path` that `code-only` printed. |
-| `previous-result-invalid`, `previous-result-not-review` | The second file is not the `result.json` of a finished `isswf-reviewer` dispatch with a report; give the one of the previous review, or review again without the two options. |
+| `previous-result-invalid`, `previous-result-not-review` | The second file is not the `result.json` of an `isswf-reviewer` dispatch that ended `finished` or `finished-with-refusal` with a report; give the one of the previous review, or review again without the two options. |
 | `previous-report-other-candidate` | The report does not name the full SHA of the previous candidate, so it may belong to another review; check the two files. |
 | `previous-candidate-not-ancestor` | The new candidate must descend from the previous one and differ from it. |
 | `out-inside-project`, `invalid-out` | Choose an absolute directory outside the project. |

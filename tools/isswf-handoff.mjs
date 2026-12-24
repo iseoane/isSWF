@@ -315,7 +315,7 @@ async function previousReview({ git, handoffPath, resultPath, candidate }) {
     throw recordError('previous-result-invalid', { field: 'previous-result' });
   if (
     result.role !== 'isswf-reviewer' ||
-    result.status !== 'finished' ||
+    !['finished', 'finished-with-refusal'].includes(result.status) ||
     typeof result.finalText !== 'string' ||
     !result.finalText.trim()
   )
