@@ -86,13 +86,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, the order of one pane and one bounded read
 - Objective: The director pane shows the director's runs first, then the agents, then the initiatives, and shows how a long run ended
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Commit the change, run the job tier and send it to review.
+- Next step: None.
 
 ### Acceptance
 
@@ -100,3 +100,9 @@ Integration: initiative-branch
 - A Claude run whose record is over the pane's read limit shows its real state. When its end cannot be read, the row says so in plain words in the session's language.
 - With the pane option off nothing changes.
 - The guides in both languages describe it.
+
+### Evidence
+
+- Reviews V001 and V002 pass, V002 on the exact head; job tier passed with a stamp at cf32863d (59 rows)
+- Initiative tier passed with a stamp at 72723760 (92 rows); pull request #114 merged as a699936e with green CI on Linux and Windows at that head
+- merge risk: medium (V002)
