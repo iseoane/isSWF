@@ -160,6 +160,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-director-mailbox-core.mjs",
         "tools/isswf-home-path-core.mjs",
         "tests/isswf-review-prepare-replay.mjs",
         "tests/support/git-fixture.mjs",
@@ -1282,6 +1283,7 @@
       ],
       "cost": "job",
       "covers": [
+        "tools/isswf-director-mailbox-core.mjs",
         "tools/isswf-home-path-core.mjs",
         "tools/isswf-dogfood.mjs",
         "tools/isswf-director-pane-core.mjs",
