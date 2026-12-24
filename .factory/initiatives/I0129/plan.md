@@ -11,10 +11,14 @@ Integration: initiative-branch
 - 2026-12-24: J003 added to I0129. The coordinator asked whether the open proposal of I0128, a Claude Code run that waits for background work and is shown as `finished`, should be one more job of this initiative. The operator answered "Ok".
 - 2026-12-24: J004 added to I0129. The close report of I0128 asked whether to add a small job that splits `tests/bun-release.mjs` in two, because the script takes about 40 s alone against a maximum of 48 s and fails when the machine is loaded. The operator answered "Ok a los 3 puntos!".
 - Coordinator 2026-12-24: J004 goes first, because every later check run of this initiative includes that test. `tests/bun-release.mjs` has no row in the verification file: its entry there is a named exemption in `tests/verification-ci-coverage.mjs`, and the new script gets the same one.
+- 2026-12-24: J005 added to I0129. The I0128 retrospective proposed two fixes: the methodology report counts a resource as missing because of a sentence about another one (P1), and a one-line budget edit makes the job tier measure every test (P2). The coordinator asked whether to add both as one job right after J004. The operator answered "Si".
+- 2026-12-24: The retrospective of I0129 is approved in advance. The operator wrote "Para 129 aprobada también la repro", which the coordinator read as "retro" and said so. It runs at the close without another question.
+- Coordinator 2026-12-24: J004 changes hands. The host stopped the worker of attempt A001 (dispatch `eb10a1dd-ed9c-4df0-886a-394fbcca5a3c`) because the machine was low on memory. No process of it remains, and its uncommitted work is intact. The brief allows one worker call, so the coordinator finishes the job inline under brief r2, which also uses less memory than another agent. The independent review does not change.
 
 ## Proposals
 
-- The command guard refused two worker calls as package acquisition in I0128 (J002 A001 and J003 A001) that ran a Python script to edit a file. The cause was not investigated; it may be a false refusal. The operator decides whether to look at it.
+- The command guard refused two worker calls as package acquisition in I0128 (J002 A001 and J003 A001), and the cause was not known. Resolved: the I0128 retrospective (F5) found that both calls ran `npx --no-install prettier`, so the refusals were correct.
+- A dispatch without a job record writes an initiative and job in its `run.json` that it takes from the text of the task: the researcher of the I0128 retrospective was recorded as I0067 J002. The panes could show that run under the wrong job. The operator decides whether to fix it.
 
 ## J001
 
@@ -24,7 +28,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after I0128 closes.
+- Next step: Write the brief after J005 is integrated.
 
 ### Acceptance
 
@@ -59,7 +63,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after I0128 closes.
+- Next step: Write the brief after J002 is integrated.
 
 ### Acceptance
 
@@ -75,9 +79,9 @@ Integration: initiative-branch
 - Size: S, one test script split in two
 - Objective: The Bun release test no longer fails its time limit when the machine is loaded
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: A worker writes attempt A001 from brief r1.
+- Next step: The coordinator finishes the change and its attempt record from brief r2.
 
 ### Acceptance
 
@@ -85,3 +89,19 @@ Integration: initiative-branch
 - Each script stays well under 80 % of its time limit when it runs alone, with the measured times recorded.
 - Both scripts have their entry in the verification file, the budgets file and CI, on the platforms where the one runs today.
 - No time limit or budget rule is relaxed.
+
+## J005
+
+- Status: pending
+- Size: S, two small fixes to development and report tools
+- Objective: The methodology report blames no resource for a sentence about another one, and a budget edit measures only the scripts it changes
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief after J004 is integrated.
+
+### Acceptance
+
+- The methodology report counts a resource as missing only when a sentence of the attempt says so of that resource. For I0128 it reports no missing resource.
+- When only the budgets file changed, the budget check measures the scripts whose entry is new or different. It still measures every script when it cannot compare, or when something that moves every count changed.
+- The initiative check on Linux and CI still apply every budget, and the guides in both languages say so.

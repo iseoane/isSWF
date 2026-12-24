@@ -1,7 +1,11 @@
 {
   "tests/bun-release.mjs": {
     "win32": 1,
-    "linux": 79
+    "linux": 50
+  },
+  "tests/bun-release-legacy.mjs": {
+    "win32": 1,
+    "linux": 34
   },
   "tests/check-budgets.mjs": 1,
   "tests/check-coverage-mode.mjs": 1,
