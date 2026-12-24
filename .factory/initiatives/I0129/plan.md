@@ -23,13 +23,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, one read-only command over a record format that another tool already reads
 - Objective: One command shows what a recorded agent run spent on calls that gave nothing
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J006 is integrated.
+- Next step: A worker makes the change from brief r1.
 
 ### Acceptance
 
@@ -119,13 +119,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: in-progress
+- Status: completed
 - Size: S, one rule that labels a recorded run
 - Objective: A run without a job is not shown under the job that its task text happens to cite
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator makes the change from brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -133,3 +133,8 @@ Integration: initiative-branch
 - A dispatch whose task only cites records of other jobs is recorded with no initiative and no job, and the views show it without them.
 - It works for a project of another kind, with a test there, on Linux and Windows.
 - The guides in both languages describe the rule.
+
+### Evidence
+
+- Review V001 pass; job tier passed with its stamp at 7244676a52f7d4cc1ae4156cc4daccc5b4eea30c
+- merge risk: low (V001)
