@@ -1,6 +1,11 @@
 // No Node imports: the Claude hooks runtime loads this module with only its injected fs, and the Pi pane
 // extension shares it so both hosts draw the director pane from the same reads and the same lines.
-import { retrospectiveHintText, retrospectiveSummary, retrospectiveSummaryText } from './isswf-plan-core.mjs';
+import {
+  retrospectiveFile,
+  retrospectiveHintText,
+  retrospectiveSummary,
+  retrospectiveSummaryText,
+} from './isswf-plan-core.mjs';
 import { joiner, portfolioInitiative, readInitiatives } from './isswf-snapshot-core.mjs';
 
 const MAX_BYTES = 1024 * 1024;
@@ -290,6 +295,8 @@ async function readRun(fs, state, runId, cache) {
     host: meta.host,
     startedAt: typeof meta.startedAt === 'string' ? meta.startedAt : undefined,
     lastActivity: timeOf(latest),
+    ...(Number.isSafeInteger(meta.pid) && meta.pid > 0 && { pid: meta.pid }),
+    streamPath,
   };
   if (!streamInfo) return { ...base, state: 'unknown', reason: 'stream-missing' };
   if (meta.host === 'pi' && streamInfo.size > MAX_RUN_STREAM_BYTES)
@@ -425,19 +432,19 @@ export async function readPortfolio(fs, { file, state } = {}) {
   return { inventory: file, projects, ...(await runs()) };
 }
 
-/** The running subagents of the listed projects: `subagents` holds `{ project, lines }` groups, each line a `{ summary, action }` the host took from the shared runs view. A run is its summary row and, when it has an action, a dimmed row one level deeper. */
-function subagentRows({ subagents, subagentsOmitted = 0 }) {
+/** The running subagents of the listed projects: `subagents` holds `{ project, lines }` groups, each line a `{ summary, action }` the host took from the shared runs view. A run is its summary line and, when it has an action, a line one level deeper. */
+function subagentLines({ subagents, subagentsOmitted = 0 }) {
   const shown = subagents?.reduce((total, group) => total + group.lines.length, 0) ?? 0;
   if (!shown) return [];
-  const lines = [{ text: `subagents · ${shown + subagentsOmitted}` }];
+  const lines = [`subagents · ${shown + subagentsOmitted}`];
   for (const group of subagents) {
-    lines.push({ text: `  ${clean(group.project, PATH_MAX)}` });
+    lines.push(`  ${clean(group.project, PATH_MAX)}`);
     for (const { summary, action } of group.lines) {
-      lines.push({ text: `    ${summary}` });
-      if (action) lines.push({ text: `      ${action}`, dim: true });
+      lines.push(`    ${summary}`);
+      if (action) lines.push(`      ${action}`);
     }
   }
-  if (subagentsOmitted) lines.push({ text: `  +${subagentsOmitted} more subagents` });
+  if (subagentsOmitted) lines.push(`  +${subagentsOmitted} more subagents`);
   return lines;
 }
 
@@ -513,23 +520,170 @@ function projectLines({ projects = [], error } = {}) {
   return lines;
 }
 
-const plainRows = (lines) => lines.map((text) => ({ text }));
-
-/** The pane's rows: `directorLines` with a `dim` flag on the ones the pane draws dimmed, the subagents' last actions. */
-export function directorRows(input = {}) {
-  return [...plainRows(projectLines(input)), ...plainRows(runLines(input)), ...subagentRows(input)];
+export function directorLines(input = {}) {
+  return [...projectLines(input), ...runLines(input), ...subagentLines(input)];
 }
 
-export function directorLines(input = {}) {
-  return directorRows(input).map((row) => row.text);
+const CARD_TEXT_MAX = 200;
+const IN_FLIGHT = ['in-progress', 'in-review', 'ready'];
+const MARKS = {
+  pending: { mark: '○' },
+  'in-progress': { mark: '▸', color: 'suggestion' },
+  'in-review': { mark: '▸', color: 'suggestion' },
+  ready: { mark: '◆', color: 'planMode' },
+  'awaiting-human': { mark: '◆', color: 'warning' },
+  blocked: { mark: '■' },
+  completed: { mark: '✓', color: 'success' },
+};
+
+// A project shows as its folder name; two projects with the same one show their whole path.
+function projectNamer(paths) {
+  const folder = (path) =>
+    String(path)
+      .replace(/[\\/]+$/u, '')
+      .split(/[\\/]/u)
+      .pop() || String(path);
+  const seen = new Map();
+  for (const path of new Set(paths)) seen.set(folder(path), (seen.get(folder(path)) ?? 0) + 1);
+  return (path) => clean(seen.get(folder(path)) > 1 ? path : folder(path), PATH_MAX);
+}
+
+const minute = (iso) => (typeof iso === 'string' ? `${clean(iso, 32).slice(0, 16).replace('T', ' ')} UTC` : '?');
+
+/** An initiative waits for the operator when a job that is not `blocked` reports a blocker, and is blocked when it has blocked jobs, none in flight and none eligible. */
+function initiativeGroup({ counts = {}, awaitingOperator = [], next }) {
+  if (counts['awaiting-human'] || awaitingOperator.some((job) => job.status !== 'blocked')) return 'waiting';
+  if (IN_FLIGHT.some((status) => counts[status])) return 'active';
+  return counts.blocked && next?.state !== 'eligible' ? 'blocked' : 'pending';
+}
+
+const jobRow = (job, color) => ({
+  spans: [{ text: `    ${clean(job.id, 16)} ${clean(job.blocker, CARD_TEXT_MAX)}`, color }],
+});
+
+function initiativeRows(initiative, group, t) {
+  const head = `${clean(initiative.id, 16)} ${clean(initiative.title, CARD_TEXT_MAX)}`;
+  const waits = initiative.awaitingOperator ?? [];
+  if (group === 'blocked') {
+    const [first, ...others] = waits;
+    const reason = first ? ` · ${clean(first.id, 16)} ${clean(first.blocker, CARD_TEXT_MAX)}` : '';
+    return [{ dim: true, spans: [{ text: `■ ${head}${reason}${others.length ? ` +${others.length}` : ''}` }] }];
+  }
+  const { mark, color } = MARKS[{ waiting: 'awaiting-human', active: 'in-progress', pending: 'pending' }[group]];
+  const counts = STATUS_ORDER.filter((status) => initiative.counts?.[status]).map((status) => ({
+    text: `  ${MARKS[status].mark} ${t.statuses[status]} ${initiative.counts[status]}`,
+    color: MARKS[status].color,
+  }));
+  const next =
+    initiative.next?.state === 'eligible' ? [{ text: `  → ${clean(initiative.next.job, 16)}`, color: 'claude' }] : [];
+  return [
+    { bold: group === 'waiting', spans: [{ text: `${mark} ${head}`, color }] },
+    ...waits.filter((job) => job.status !== 'blocked').map((job) => jobRow(job, 'warning')),
+    ...waits.filter((job) => job.status === 'blocked').map((job) => jobRow(job)),
+    { dim: true, spans: [{ text: '  ' }, ...counts, ...next] },
+  ];
+}
+
+function projectCard(project, name, t) {
+  const open = project.initiatives.filter((initiative) => initiative.open && initiative.status !== 'unknown');
+  const rows = [];
+  const inGroup = (group) => open.filter((initiative) => initiativeGroup(initiative) === group);
+  for (const group of ['waiting', 'active', 'pending'])
+    for (const initiative of inGroup(group)) rows.push(...initiativeRows(initiative, group, t));
+  const blocked = inGroup('blocked');
+  if (blocked.length) {
+    rows.push({ bold: true, spans: [{ text: `${t.blocked} ${blocked.length}` }] });
+    for (const initiative of blocked) rows.push(...initiativeRows(initiative, 'blocked', t));
+  }
+  const warn = (text) => rows.push({ spans: [{ text: `⚠ ${text}`, color: 'warning' }] });
+  for (const initiative of project.initiatives)
+    if (initiative.status === 'unknown') warn(`${clean(initiative.id, 16)} · ${t.unparsed}`);
+  const pending = project.initiatives.filter((initiative) => initiative.retrospectivePending);
+  const summary = retrospectiveSummary(pending.map((initiative) => clean(initiative.id, 16)));
+  if (summary) {
+    const hint =
+      project.retrospectiveCutoff === null ? ` · ${t.retrospectiveHint(retrospectiveFile(project.stateDir))}` : '';
+    const rest = summary.rest ? ` +${summary.rest}` : '';
+    warn(`${t.retrospectivesMissing(summary.count)}: ${summary.shown.join(' ')}${rest}${hint}`);
+  } else
+    for (const initiative of pending)
+      warn(`${clean(initiative.id, 16)} · ${clean(initiative.title, CARD_TEXT_MAX)} · ${t.retrospectiveMissing}`);
+  return { title: `● ${name} · ${open.length} ${t.open}`, color: open.length ? 'claude' : undefined, rows };
+}
+
+function runCard({ runs = [], runsOmitted, runsError }, nameOf, t) {
+  if (runsError) return [{ title: `⚠ ${t.runsUnreadable}`, color: 'warning', rows: [] }];
+  if (!runs.length) return [];
+  const rows = runs.flatMap((run) => {
+    const project = run.project ? nameOf(run.project) : t.unknown;
+    const { mark, color, state } = run.waiting
+      ? { ...MARKS['awaiting-human'], state: `${t.waitsForYou} ${run.questions} · ${minute(run.endedAt)}` }
+      : run.state === 'finished'
+        ? { ...MARKS.completed, state: `${t.finished} ${minute(run.endedAt)}` }
+        : run.state === 'failed'
+          ? { mark: '✗', color: 'error', state: `${t.failed} ${minute(run.endedAt)} · ${clean(run.reason, 64)}` }
+          : run.state === 'no-terminal'
+            ? { ...MARKS['in-progress'], state: `${t.noTerminal} ${minute(run.lastActivity)}` }
+            : { mark: '?', color: 'warning', state: `${t.unknown} · ${clean(run.reason, 64)}` };
+    return [
+      { spans: [{ text: `${mark} ${project} · ${clean(run.host, 16) || t.unknown} · ${state}`, color }] },
+      { dim: true, spans: [{ text: `    ${clean(run.runId, 32)}` }] },
+    ];
+  });
+  return [{ title: `${t.directorRuns} ${runs.length}${runsOmitted ? ` (+${runsOmitted})` : ''}`, rows }];
 }
 
 /**
- * The pane's lines within `maxLines`: the run and subagent sections come first and project lines take what room is left;
+ * The Claude pane's drawing, as data: the running agents, which go first, and one card per project, then the projects it cannot
+ * read and the recorded runs. A card is a title and rows of coloured spans; `t` holds the pane's labels in the session language.
+ */
+export function directorView(input, t) {
+  const { projects = [], error, subagents = [], subagentsOmitted = 0 } = input;
+  const nameOf = projectNamer([
+    ...projects.map((project) => project.path),
+    ...(input.runs ?? []).filter((run) => run.project).map((run) => run.project),
+  ]);
+  // A run the host found alive carries its `live` line: it is drawn as an agent, before its project's subagents, and not again as a run.
+  const allRuns = input.runs ?? [];
+  const groups = [
+    ...allRuns.filter((run) => run.live).map((run) => ({ project: run.project, lines: [run.live] })),
+    ...subagents,
+  ];
+  const agents = [...new Set(groups.map((group) => group.project))].flatMap((project) =>
+    groups
+      .filter((group) => group.project === project)
+      .flatMap((group) => group.lines)
+      .map(({ summary, action }) => ({ project: nameOf(project), summary, action })),
+  );
+  const ended = { ...input, runs: allRuns.filter((run) => !run.live) };
+  const isUnavailable = (project) => project.stale || project.reason;
+  const unavailable = projects.filter(isUnavailable);
+  const cards = projects
+    .filter((project) => !isUnavailable(project))
+    .map((project) => projectCard(project, nameOf(project.path), t));
+  if (error) cards.push({ title: `⚠ ${t.inventoryUnreadable}`, color: 'warning', rows: [] });
+  else if (!projects.length) cards.push({ title: t.noProjects, rows: [] });
+  if (unavailable.length)
+    cards.push({
+      title: `${t.unavailable} ${unavailable.length}`,
+      rows: unavailable.map((project) => ({
+        spans: [
+          {
+            text: `⚠ ${clean(project.path, PATH_MAX)} · ${project.stale ? t.projectMissing : clean(project.reason, 64)}`,
+            color: 'warning',
+          },
+        ],
+      })),
+    });
+  return { agents, agentCount: agents.length + subagentsOmitted, cards: [...cards, ...runCard(ended, nameOf, t)] };
+}
+
+/**
+ * The Pi widget's lines within `maxLines`: the run and subagent sections come first and project lines take what room is left;
  * a section taller than `maxLines` is cut to its first lines plus a count of those left out.
  */
 export function directorWidgetLines(input = {}, maxLines) {
-  const runs = [...runLines(input), ...subagentRows(input).map((row) => row.text)];
+  const runs = [...runLines(input), ...subagentLines(input)];
   if (runs.length > maxLines) {
     const kept = Math.max(0, maxLines - 1);
     return [...runs.slice(0, kept), `+${runs.length - kept} more lines`].slice(0, maxLines);

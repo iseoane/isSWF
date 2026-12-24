@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const director = await import(pathToFileURL(join(source, 'tools/isswf-director.mjs')));
-const { directorLines, directorRows, directorWidgetLines, readPortfolio } = await import(
+const { directorLines, directorView, directorWidgetLines, readPortfolio } = await import(
   pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs'))
 );
 const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
@@ -1011,6 +1011,108 @@ try {
     );
   }
 
+  // The Claude pane's cards: subagents apart, one card per project with what waits for the operator first and the blocked initiatives last.
+  {
+    const labels = {
+      open: 'open',
+      blocked: 'Blocked',
+      statuses: { pending: 'pending', 'in-review': 'in review', 'awaiting-human': 'awaiting you', blocked: 'blocked' },
+      unavailable: 'Unavailable',
+      projectMissing: 'not found',
+      unparsed: 'plan unreadable',
+      inventoryUnreadable: 'inventory unreadable',
+      noProjects: 'no inventoried projects',
+      runsUnreadable: 'runs unreadable',
+      retrospectiveMissing: 'retrospective line missing',
+      retrospectivesMissing: (count) => `${count} retrospective lines missing`,
+      retrospectiveHint: (path) => `set "from" in ${path}`,
+    };
+    const wait = (id, status, blocker) => ({ id, status, blocker });
+    const item = (id, counts, awaitingOperator = [], next) => ({
+      id,
+      title: `Title ${id}`,
+      open: true,
+      counts,
+      awaitingOperator,
+      next,
+    });
+    const text = (card) => [card.title, ...card.rows.map((row) => row.spans.map((span) => span.text).join(''))];
+    const input = {
+      projects: [
+        {
+          path: '/work/shop',
+          initiatives: [
+            item('I0001', { blocked: 2 }, [
+              wait('J001', 'blocked', 'Needs I0003.'),
+              wait('J002', 'blocked', 'Needs J001.'),
+            ]),
+            item('I0002', { pending: 1, blocked: 1 }, [wait('J002', 'blocked', 'Needs a host.')], {
+              state: 'eligible',
+              job: 'J001',
+            }),
+            item('I0003', { 'in-review': 1, blocked: 1 }, [wait('J002', 'blocked', 'Needs J001.')]),
+            item('I0004', { 'awaiting-human': 1 }, [wait('J001', 'awaiting-human', 'Pick\u001b[31m one.')]),
+            { id: 'I0005', status: 'unknown' },
+          ],
+        },
+        { path: 'C:\\other\\api', initiatives: [] },
+        { path: '/work/api', initiatives: [] },
+        { path: '/gone', stale: true, reason: 'project-or-state-missing' },
+        { path: '/odd', reason: 'state-ambiguous' },
+      ],
+      subagents: [{ project: '/work/shop', lines: [{ summary: 'I0003/J001 · reviewer', action: 'Read x' }] }],
+      subagentsOmitted: 4,
+    };
+    const view = directorView(input, labels);
+    assert.deepEqual(view.agents, [{ project: 'shop', summary: 'I0003/J001 · reviewer', action: 'Read x' }]);
+    assert.equal(view.agentCount, 5);
+    assert.deepEqual(text(view.cards[0]), [
+      '● shop · 4 open',
+      '◆ I0004 Title I0004',
+      '    J001 Pick[31m one.',
+      '    ◆ awaiting you 1',
+      '▸ I0003 Title I0003',
+      '    J002 Needs J001.',
+      '    ▸ in review 1  ■ blocked 1',
+      '○ I0002 Title I0002',
+      '    J002 Needs a host.',
+      '    ○ pending 1  ■ blocked 1  → J001',
+      'Blocked 1',
+      '■ I0001 Title I0001 · J001 Needs I0003. +1',
+      '⚠ I0005 · plan unreadable',
+    ]);
+    assert.deepEqual(
+      view.cards.slice(1).map(text),
+      [
+        ['● C:\\other\\api · 0 open'],
+        ['● /work/api · 0 open'],
+        ['Unavailable 2', '⚠ /gone · not found', '⚠ /odd · state-ambiguous'],
+      ],
+      'two projects with the same folder name show their path, and the projects that cannot be read share one card',
+    );
+    const closed = (id) => ({ id, title: `Closed ${id}`, open: false, retrospectivePending: true });
+    const late = (ids) =>
+      text(
+        directorView(
+          { projects: [{ path: '/a', stateDir: '.isswf', retrospectiveCutoff: null, initiatives: ids.map(closed) }] },
+          labels,
+        ).cards[0],
+      ).slice(1);
+    assert.deepEqual(late(['I0001']), ['⚠ I0001 · Closed I0001 · retrospective line missing']);
+    assert.equal(late(['I0001', 'I0002', 'I0003', 'I0004']).length, 1);
+    assert.match(
+      late(['I0001', 'I0002', 'I0003', 'I0004'])[0],
+      /^⚠ 4 .*: I0001 I0002 I0003 \+1 · set "from" in \.isswf/u,
+    );
+    assert.deepEqual(directorView({ projects: [], error: 'inventory-unreadable' }, labels).cards.map(text), [
+      ['⚠ inventory unreadable'],
+    ]);
+    assert.deepEqual(directorView({ projects: [], runsError: 'x' }, labels).cards.map(text), [
+      ['no inventoried projects'],
+      ['⚠ runs unreadable'],
+    ]);
+  }
+
   // The running subagents of each listed project show as one section, grouped under the project; with none live there is no section.
   {
     const projects = [
@@ -1041,13 +1143,6 @@ try {
       lines.slice(lines.indexOf('subagents · 3')),
       section,
       'the action sits under its run, one level deeper; no action, no second line',
-    );
-    assert.deepEqual(
-      directorRows({ projects, subagents })
-        .filter((row) => row.dim)
-        .map((row) => row.text),
-      ['      Read x'],
-      'only the action line is dimmed',
     );
     assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(-2), [
       '    -  · worker',

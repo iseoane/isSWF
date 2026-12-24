@@ -36,6 +36,16 @@ export const projectKey = (path, platform = process.platform) => (platform === '
 
 const isDirectory = async (path) => (await lstat(path).catch(() => undefined))?.isDirectory() === true;
 
+/** `isDirectory` for a caller that deletes on absence: only a missing path or parent is absent, never one that cannot be inspected. */
+const holdsDirectory = async (path) => {
+  try {
+    return (await lstat(path)).isDirectory();
+  } catch (error) {
+    if (['ENOENT', 'ENOTDIR'].includes(error.code)) return false;
+    throw fail('project-unreadable');
+  }
+};
+
 async function readInventory(file) {
   let text;
   try {
@@ -114,6 +124,23 @@ export async function recordProject({
     : [...data.projects, entry];
   await writeInventory(file, data);
   return { ok: true, inventory: file, project: entry, updated: existing !== undefined };
+}
+
+/**
+ * Removes the entry of a project that no longer exists, named by the absolute path `list` prints. Refused while the path still holds a
+ * state directory, also one the entry does not name (after a migration): that project is in use, and its next setup updates the entry.
+ * Refused too when the path cannot be inspected, since it may still be there.
+ */
+export async function forgetProject({ project, file = inventoryPath(), platform = process.platform }) {
+  if (typeof project !== 'string' || !isAbsolute(project)) throw fail('invalid-project');
+  const data = await readInventory(file);
+  const key = projectKey(resolve(project), platform);
+  const entry = data.projects.find((candidate) => projectKey(candidate.path, platform) === key);
+  if (!entry) throw fail('project-not-inventoried');
+  if ((await holdsDirectory(join(entry.path, '.isswf'))) || (await holdsDirectory(join(entry.path, '.factory'))))
+    throw fail('project-exists');
+  await writeInventory(file, { ...data, projects: data.projects.filter((candidate) => candidate !== entry) });
+  return { ok: true, inventory: file, forgotten: entry };
 }
 
 /** Reads the inventory without changing it; an entry whose path or state directory is gone is reported `stale`, never removed. */
@@ -325,7 +352,13 @@ export async function versionReport({
 }
 
 function parseArgs([command, ...parts]) {
-  const spec = { record: ['--project', '--host', '--version'], list: [], portfolio: [], versions: [] }[command];
+  const spec = {
+    record: ['--project', '--host', '--version'],
+    forget: ['--project'],
+    list: [],
+    portfolio: [],
+    versions: [],
+  }[command];
   if (!spec) throw fail('usage');
   const optional = command === 'versions' ? ['--claude-home', '--pi-home'] : [];
   const args = {};
@@ -341,6 +374,7 @@ function parseArgs([command, ...parts]) {
 async function run(argv) {
   const { command, args } = parseArgs(argv);
   if (command === 'list') return listProjects();
+  if (command === 'forget') return forgetProject({ project: args['--project'] });
   if (command === 'portfolio') return portfolio();
   if (command === 'versions') return versionReport({ claudeHome: args['--claude-home'], piHome: args['--pi-home'] });
   return recordProject({ project: args['--project'], host: args['--host'], version: args['--version'] });

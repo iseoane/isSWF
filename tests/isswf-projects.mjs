@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const { inventoryPath, projectKey, portfolio, versionReport } = await import(
+const { forgetProject, inventoryPath, projectKey, portfolio, versionReport } = await import(
   pathToFileURL(join(source, 'tools/isswf-projects.mjs'))
 );
 const { directorLines, readPortfolio } = await import(
@@ -149,6 +149,39 @@ try {
     );
     assert.equal(out.projects[0].hosts.claude.version, '1.9.17');
     assert.equal(await readFile(inventory, 'utf8'), before);
+  }
+
+  // `forget` removes only the entry of a project that is gone, and changes nothing otherwise.
+  {
+    const before = await readFile(inventory, 'utf8');
+    const refused = async (project, code) => {
+      await assert.rejects(forgetProject({ project, file: inventory }), { code });
+      assert.equal(await readFile(inventory, 'utf8'), before);
+    };
+    await refused(join(root, 'never-listed'), 'project-not-inventoried');
+    await refused('relative', 'invalid-project');
+    const { status: refusedStatus, out: refusal } = tool('forget', '--project', first);
+    assert.deepEqual([refusedStatus, refusal.code], [1, 'project-exists']);
+    // The entry names `.factory/`; a project migrated to `.isswf/` since then is still there.
+    await mkdir(join(legacy, '.isswf'), { recursive: true });
+    await refused(legacy, 'project-exists');
+    await rm(join(legacy, '.isswf'), { recursive: true });
+    // A folder that cannot be inspected may still hold the project; root and Windows ignore the mode bits.
+    if (process.platform !== 'win32' && process.getuid() !== 0) {
+      await chmod(legacy, 0o000);
+      await refused(legacy, 'project-unreadable');
+      await chmod(legacy, 0o700);
+    }
+    // The project's folder remains, but it no longer uses isSWF.
+    const { status, out } = tool('forget', '--project', legacy);
+    assert.equal(status, 0);
+    assert.equal(out.forgotten.path, legacy);
+    assert.deepEqual(await read(), {
+      ...JSON.parse(before),
+      projects: JSON.parse(before).projects.filter(({ path }) => path !== legacy),
+    });
+    await writeFile(inventory, before);
+    await rm(legacy, { recursive: true });
   }
 
   // `versions` reports missing host locations as absent, creates neither home, and marks a project's unobserved versions unknown.

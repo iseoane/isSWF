@@ -17,7 +17,7 @@ If it refuses (`ok: false`), report the `code` and stop. Do not repair the inven
 
 Show the operator one table per project, in the operator's language:
 
-- The project path and whether it is stale (its path or state directory is gone) or has a `reason` instead of initiatives.
+- The project path and whether it is stale (its path or state directory is gone; the operator can remove that entry with `node <factory-root>/tools/isswf-projects.mjs forget --project <path>`, which you run only when they ask) or has a `reason` instead of initiatives.
 - For each initiative: id, title, job counts and whether it is open.
 - For each open initiative: the next job (`next`) and the jobs awaiting the operator, with their blocker text.
 
