@@ -41,13 +41,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one option of one command and the file list of the reviewer launch
 - Objective: A second review of a change without a job receives the previous report and the right round
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J001 is integrated.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
