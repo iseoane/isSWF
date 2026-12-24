@@ -23,7 +23,7 @@
   "tests/fixture-repositories.mjs": 0,
   "tests/fsmonitor-orphans.mjs": 0,
   "tests/git-blobs.mjs": 19,
-  "tests/git-content.mjs": 208,
+  "tests/git-content.mjs": 231,
   "tests/git-evidence-mcp.mjs": 38,
   "tests/git-evidence.mjs": 52,
   "tests/git-fixture-helper.mjs": 17,
