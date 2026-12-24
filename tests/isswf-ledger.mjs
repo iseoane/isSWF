@@ -434,7 +434,7 @@ try {
     );
   });
 
-  // Consumption is counted from the attempt records' field, split by `;` and by nested bullets; an entry that states no source or no status is unclassified, a placeholder counts nothing.
+  // Consumption is counted from the attempt records' field, split by `;`, by sentence and by nested bullets; an entry that states no source or no status is unclassified, a placeholder counts nothing.
   test('methodology counts observed, self-reported, consumed, missing and unclassified', async () => {
     const out = await usageOf(methodologyFiles());
     assert.deepEqual(
