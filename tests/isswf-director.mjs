@@ -1126,9 +1126,10 @@ try {
     assert.deepEqual(directorView({ projects: [], error: 'inventory-unreadable' }, labels).cards.map(text), [
       ['⚠ inventory unreadable'],
     ]);
-    assert.deepEqual(directorView({ projects: [], runsError: 'x' }, labels).cards.map(text), [
-      ['no inventoried projects'],
-      ['⚠ runs unreadable'],
+    const unreadable = directorView({ projects: [], runsError: 'x' }, labels);
+    assert.deepEqual([unreadable.runs.map(text), unreadable.cards.map(text)], [
+      [['⚠ runs unreadable']],
+      [['no inventoried projects']],
     ]);
   }
 
@@ -1159,11 +1160,11 @@ try {
       '    -  · worker',
     ];
     assert.deepEqual(
-      lines.slice(lines.indexOf('subagents · 3')),
+      lines.slice(0, section.length),
       section,
       'the action sits under its run, one level deeper; no action, no second line',
     );
-    assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(-2), [
+    assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(6, 8), [
       '    -  · worker',
       '  +4 more subagents',
     ]);
@@ -1177,7 +1178,7 @@ try {
     );
     assert.deepEqual(
       directorWidgetLines({ projects, subagents }, 8),
-      ['+2 more lines', ...section],
+      [...section, '+2 more lines'],
       'a widget keeps the subagent section whole and cuts project lines',
     );
     const narrow = directorWidgetLines({ projects, subagents }, 5);
@@ -1251,6 +1252,21 @@ try {
       directorLines(hookView).find((line) => line.includes(large)),
       / · unknown \(stream-too-large-for-pane\)$/u,
     );
+    const longTail = (readLongTail) =>
+      readPortfolio({ ...unranged, readLongTail }, { file: inventory, state: largeState }).then(({ runs }) => runs[0]);
+    assert.deepEqual(
+      [(await longTail(readTail)).state, (await longTail(readTail)).endedAt],
+      ['finished', status.endedAt],
+      'a host that reads whole files up to a limit gets the end of a larger one through `readLongTail`',
+    );
+    assert.equal(
+      (await longTail(async () => Promise.reject(Error('tail failed')))).reason,
+      'stream-too-large-for-pane',
+      'a failed long read keeps the reason',
+    );
+    const order = directorLines({ ...hookView, subagents: [{ project: '/p', lines: [{ summary: 's', action: '' }] }] });
+    const at = (start) => order.findIndex((line) => line.startsWith(start));
+    assert.ok(at('runs · ') === 0 && at('subagents · ') > 0 && at('subagents · ') < at(project), 'runs, agents, projects');
   }
 
   // A launch records the run, passes only the project as cwd and detaches the child's streams to files.
