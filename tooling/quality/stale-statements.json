@@ -1339,6 +1339,18 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: a changed budgets file measures only the new or different entries",
       "since": "I0129/J005"
+    },
+    {
+      "phrase": "only when a task line names",
+      "scope": "docs/**",
+      "reason": "only the path of a job's brief names a run, not any path of the job",
+      "since": "I0129/J006"
+    },
+    {
+      "phrase": "solo cuando una línea de la tarea nombra",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: only the path of a job's brief names a run",
+      "since": "I0129/J006"
     }
   ]
 }

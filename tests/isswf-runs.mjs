@@ -430,7 +430,8 @@ try {
   assert.deepEqual(briefIdentity('No brief here.\nbase abc'), {});
   assert.deepEqual(briefIdentity('see initiatives/I0007/plan.md only'), {});
   // Only the brief that the dispatch guard checks names the run: a record of another job that the task cites does not, wherever it stands.
-  const cited = 'Compare with .isswf/initiatives/I0003/jobs/J002/V003.md and .isswf/initiatives/I0003/jobs/J004/A001.md.';
+  const cited =
+    'Compare with .isswf/initiatives/I0003/jobs/J002/V003.md and .isswf/initiatives/I0003/jobs/J004/A001.md.';
   for (const task of [cited, cited.replaceAll('/', '\\')]) {
     assert.deepEqual(briefIdentity(task), {});
     for (const state of ['.isswf', '.factory']) {
