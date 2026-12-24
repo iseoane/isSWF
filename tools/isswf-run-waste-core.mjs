@@ -35,13 +35,25 @@ function failureText(update) {
   );
 }
 
-// Each pattern is anchored at the start of the message, so a word the output of a command happens to hold names no cause.
-function causeOf({ message, terminal, exited }) {
+// Each pattern is anchored to the message, so a word the output of a command happens to hold names no cause. Pi gives every failed shell call an exit
+// code, also one that never ran, so the refusals and Pi's own messages come before the exit code.
+function causeOf({ message, terminal, ending, exited }) {
   const raw = message ?? terminal ?? '';
   const text = raw.replace(/^<tool_use_error>\s*/u, '').replace(/^Error: /u, '');
-  if (/^The turn was cancelled/u.test(text)) return 'cancelled';
-  if (/^(?:PreToolUse:\S+ hook error: )?isSWF [\w -]*guard\b/u.test(text) || /^<tool_use_error>Blocked:/u.test(raw))
+  if (/^The turn was cancelled|^(?:Operation|Command) aborted$/u.test(text) || /\n\nCommand aborted$/u.test(ending))
+    return 'cancelled';
+  if (
+    /^(?:PreToolUse:\S+ hook error: )?isSWF [\w -]*(?:guard|gate)\b/u.test(text) ||
+    /^<tool_use_error>Blocked:/u.test(raw)
+  )
     return 'guard refusal';
+  if (/^No such tool available|^Tool "?[^\s"]+"? not found$/u.test(text)) return 'no such tool';
+  if (
+    /^InputValidationError|^Validation failed for tool "[^"\n]+":|^This (?:identity|content|diff) tool (?:accepts|arguments must)|^The diff chunk (?:must be|is out of range)|^The content offset must be/u.test(
+      text,
+    )
+  )
+    return 'invalid input';
   if (exited || /^Exit code \d/u.test(text)) return 'command failure';
   if (/^(?:User refused permission|Permission denied)/u.test(text)) return 'permission denied';
   if (/^(?:\{[^\n]*?"reason":")?[a-z-]*path-not-allowed/u.test(text)) return 'path not allowed';
@@ -53,8 +65,6 @@ function causeOf({ message, terminal, exited }) {
     return 'over a limit';
   if (/^(?:File does not exist|ENOENT|EISDIR|Path not found|String to replace not found)/u.test(text))
     return 'not found';
-  if (/^No such tool available/u.test(text)) return 'no such tool';
-  if (/^(?:InputValidationError|This (?:content|diff) tool accepts only)/u.test(text)) return 'invalid input';
   return 'other';
 }
 
@@ -68,7 +78,9 @@ function apply(call, update) {
   if (input && Object.keys(input).length > 0) call.input = input;
   else if (input) call.emptyInput = true;
   const meta = update._meta;
-  call.terminal ??= string(meta?.terminal_output?.data ?? meta?.terminal_output_delta?.data)?.slice(0, 200);
+  const output = string(meta?.terminal_output?.data ?? meta?.terminal_output_delta?.data);
+  call.terminal ??= output?.slice(0, 200);
+  call.ending = output?.slice(-200) ?? call.ending;
   if (meta?.terminal_exit) call.exited = true;
   if (update.status !== 'failed') return;
   call.failed = true;
@@ -107,8 +119,9 @@ function inputOf(call, kind) {
   return kind === 'other' && call.emptyInput ? '{}' : undefined;
 }
 
-/** The counts of one `stream.ndjson`. A line that is not JSON makes it damaged, except an unfinished last line when `partialTail` says it may be. */
-function streamCounts(streamText, { partialTail }) {
+/** The counts of one `stream.ndjson`. A line that is not JSON makes it damaged, except an unfinished last line when `partialTail` says it may be.
+ *  `titleIsTool` says that this host puts the tool name in the first title; for any other host a title is free text. */
+function streamCounts(streamText, { partialTail, titleIsTool }) {
   const calls = new Map();
   const lines = String(streamText).split('\n');
   for (const [index, line] of lines.entries()) {
@@ -133,7 +146,7 @@ function streamCounts(streamText, { partialTail }) {
   let failedCalls = 0;
   for (const call of calls.values()) {
     const name = call.name ?? call.announcedTitle ?? '';
-    const tool = TOOL_NAME.test(name) ? name : 'other';
+    const tool = (call.name !== undefined || titleIsTool) && TOOL_NAME.test(name) ? name : 'other';
     if (call.failed) {
       failedCalls += 1;
       const cause = causeOf(call);
@@ -183,7 +196,10 @@ export function runReport(dir, { run, result, stream }) {
   const outcome = result === undefined ? undefined : parseObject(result);
   if (!identity || (result !== undefined && !outcome)) return { record, error: 'record-damaged' };
   const status = result === undefined ? 'unfinished' : outcome.status;
-  const counts = streamCounts(stream, { partialTail: !/^finished/u.test(status) });
+  const counts = streamCounts(stream, {
+    partialTail: !/^finished/u.test(status),
+    titleIsTool: identity.agent === 'pi',
+  });
   if (counts.damaged) return { record, error: 'record-damaged' };
   const field = (value, shape = WORD) => (typeof value === 'string' && shape.test(value) ? value : 'other');
   return {
