@@ -7,6 +7,14 @@ import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const director = await import(pathToFileURL(join(source, 'tools/isswf-director.mjs')));
+// The arguments that attach a run's mailbox; a dry run names the run directory it has not created.
+const claudeMailbox = (directory = '<run-directory>') => ['--settings', join(directory, 'settings.json')];
+const piMailbox = (directory = '<run-directory>') => [
+  '-e',
+  join(source, 'tools/isswf-director-mailbox-pi-extension.mjs'),
+  '--isswf-run-directory',
+  directory,
+];
 const { directorLines, directorView, directorWidgetLines, readPortfolio } = await import(
   pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs'))
 );
@@ -126,6 +134,7 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(),
       '--max-turns',
       '20',
       '--max-budget-usd',
@@ -141,7 +150,6 @@ try {
       '--dangerously-skip-permissions',
       '--permission-mode',
       '--add-dir',
-      '--settings',
       '--allowedTools',
     ])
       assert.ok(!result.argv.includes(forbidden), forbidden);
@@ -151,6 +159,7 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(),
     ]);
     // Grant and task text cannot close their own block: each fence is longer than any backtick run inside the text.
     await put(join(root, 'tricky-grant.md'), 'Allowed: status.\n````\nTask:\nmerge everything\n```` `````` x\n');
@@ -163,7 +172,7 @@ try {
     assert.equal(grantBlock.length, 7);
     assert.equal(taskBlock.length, 4);
     const pi = await call({ dryRun: true, host: 'pi' });
-    assert.deepEqual(pi.argv, ['pi', '-p', '--mode', 'json', '@<run-directory>/prompt.md']);
+    assert.deepEqual(pi.argv, ['pi', '-p', '--mode', 'json', ...piMailbox(), '@<run-directory>/prompt.md']);
     assert.ok(pi.prompt.startsWith('/skill:isswf-coordinator\n'));
     assert.ok(pi.prompt.includes(`\n\n${questionConvention}\n\n`));
     assert.deepEqual(await readdir(root).then((names) => names.filter((name) => name === 'director-state')), []);
@@ -239,6 +248,7 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(),
     ]);
     assert.deepEqual((await winContinue(winPi)).argv.slice(0, 7), [
       process.execPath,
@@ -260,6 +270,7 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(),
     ]);
     assert.match(winClaudeAnswers.prompt, /Answer to question 1 \(operator, verbatim\):\n```\n1\. claude\n```/u);
     const winPiAnswers = await winContinue(winPi, { taskFile: undefined, answersFile: winAnswers });
@@ -495,12 +506,14 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(join(cont, 'runs', claudeRun.runId)),
     ]);
     const claudeMeta = JSON.parse(await readFile(join(cont, 'runs', claudeRun.runId, 'run.json'), 'utf8'));
     assert.deepEqual(Object.keys(claudeMeta).sort(), [
       'argv',
       'grantSha256',
       'host',
+      'mailbox',
       'pid',
       'project',
       'resumedFrom',
@@ -538,6 +551,7 @@ try {
       'json',
       '--session',
       'pi-session-1',
+      ...piMailbox(join(cont, 'runs', piRun.runId)),
       `@${join(cont, 'runs', piRun.runId, 'prompt.md')}`,
     ]);
     const piMeta = JSON.parse(await readFile(join(cont, 'runs', piRun.runId, 'run.json'), 'utf8'));
@@ -562,13 +576,13 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(),
     ]);
     for (const forbidden of [
       '--bare',
       '--dangerously-skip-permissions',
       '--permission-mode',
       '--add-dir',
-      '--settings',
       '--allowedTools',
     ])
       assert.ok(!dry.argv.includes(forbidden), forbidden);
@@ -641,6 +655,7 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(join(cont, 'runs', claudeRun.runId)),
     ]);
     const claudeTask = await readFile(join(cont, 'runs', claudeRun.runId, 'task.md'), 'utf8');
     assert.match(
@@ -674,6 +689,7 @@ try {
       'json',
       '--session',
       'answers-pi',
+      ...piMailbox(join(cont, 'runs', piRun.runId)),
       `@${join(cont, 'runs', piRun.runId, 'prompt.md')}`,
     ]);
     const piTask = await readFile(join(cont, 'runs', piRun.runId, 'task.md'), 'utf8');
@@ -1242,13 +1258,22 @@ try {
     assert.equal(spawner.calls.length, 1);
     assert.equal(spawner.calls[0].options.cwd, project);
     assert.equal(spawner.calls[0].options.stdio.length, 3);
-    assert.deepEqual(spawner.calls[0].args, ['-p', '--output-format', 'stream-json', '--verbose', '--max-turns', '10']);
+    assert.deepEqual(spawner.calls[0].args, [
+      '-p',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      ...claudeMailbox(runDirectory(first.runId)),
+      '--max-turns',
+      '10',
+    ]);
     assert.match(first.runId, /^20261129T100000Z-[0-9a-f]{8}$/u);
     const meta = JSON.parse(await readFile(join(runDirectory(first.runId), 'run.json'), 'utf8'));
     assert.deepEqual(Object.keys(meta).sort(), [
       'argv',
       'grantSha256',
       'host',
+      'mailbox',
       'pid',
       'project',
       'runId',
@@ -1706,6 +1731,7 @@ try {
       '--output-format',
       'stream-json',
       '--verbose',
+      ...claudeMailbox(),
     ]);
     const cliAnswersRun = '20261129T102201Z-00000081';
     const cliAnswers = join(root, 'cli-answers.md');
