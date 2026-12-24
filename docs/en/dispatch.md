@@ -23,6 +23,28 @@ node <factory-root>/tools/isswf-dispatch.mjs --project /absolute/checkout --agen
 - **Worker guards.** A dispatched worker has its guards in its own session. On Claude, the launch runs the pinned adapter behind `tools/isswf-claude-acp-wrapper.mjs`, which passes the ACP stream on unchanged except that it adds to the session options of `session/new`, `load`, `resume` and `fork` a `PreToolUse` hook, `tools/isswf-claude-guard-hook.mjs --checkout <checkout> --branch <branch>`, keeping every other option. The hook applies the [shell command guard](guards.md#shell-command-guard)'s shell-call decision, with its publication rule, to `Bash` and `PowerShell`, and the [record location guard](guards.md#record-location-guard) to `Edit`, `Write` and `MultiEdit`; every other tool passes. The wrapper ends with the adapter and gives its exit code, stopping it stops the adapter, and a session request it cannot add the hook to is not sent: it stops the adapter and the run fails. On Pi, the launch loads the extensions the worker profile declares in `subagentOnlyExtensions` (the record guard and the command guard) with `-e` through a command wrapper in the record directory, named by `PI_ACP_PI_COMMAND`; the operator's package may load a second copy, which changes no decision. A missing guard file refuses the launch with `guard-hook-not-found`, `extension-not-found` or `extension-load-failed` before any record. Reviewer, researcher and planner launches are unchanged. Limits: Claude Code runs the hook command through a shell, so on Windows it needs `node` on `PATH`, and a hook that cannot start does not block the call; a checkout or branch holding `"`, `$` or a backtick refuses the Windows session.
 - **Refused routes.** The Claude hook and Pi guard extensions refuse a direct `Agent`-tool or `subagent` dispatch of an isSWF role; the shell command guard refuses raw `acpx` and the retired launchers. `node <factory-root>/tools/isswf-dispatch.mjs` itself passes the shell guard. The old launchers are removed and no extension entry point is a delegation route.
 
+## What a run spent on calls that gave nothing
+
+`isswf-run-waste` reads the records of finished or running runs and counts the calls that gave nothing, without a model:
+
+```sh
+node <factory-root>/tools/isswf-run-waste.mjs --dir /absolute/record-dir [--dir /absolute/other-dir]
+```
+
+`--dir` is a record directory, or a folder whose direct subdirectories are record directories. The command starts no process, uses no network and writes nothing. It prints one JSON object: `runs`, the most waste first (failed calls, then repeated calls, then tokens), and `totals`, with the failed calls by cause.
+
+Each run holds its record directory name, `agent`, `role`, `initiative` and `job` when the run has them, `model`, `status` (`unfinished` while there is no `result.json`), `toolCalls`, `failedCalls`, `failures` (tool, cause and count), `repeated` and the reported `tokens` (`null` when the run reports none). A failed call counts once. A call is `repeated` when an earlier call used the same tool with the same input; `reads`, `commands` and `other` count those calls. A read of another range of a file is not a repetition, and the description an agent gives a Claude shell command does not make it different. The output never holds the text of a command, a path, a file or a result. A tool the host does not name, and a tool name or run field that is not a short plain word, show as `other`.
+
+The causes are `guard refusal`, `permission denied`, `path not allowed`, `over a limit`, `not found`, `no such tool`, `invalid input`, `command failure`, `cancelled` and `other`. A shell command that ran and exited with an error is a `command failure`, whatever its output says.
+
+A run that cannot be read appears last with its name and `record-missing`, `record-damaged`, `record-too-large` (a file over 256 MiB) or `record-unreadable`, and the other runs are still reported. A half-written last line of a run that did not finish is not damage. The exit code is 0 when every run was read, 1 when one was not and 2 for wrong arguments.
+
+Limits:
+
+- Causes come from the messages hosts send today. A message the command does not know counts as `other`.
+- Codex and OpenCode records are read as far as they hold the same fields as Claude and Pi records.
+- A call whose record holds no input is never counted as repeated.
+
 ## Parallel work
 
 Independent jobs can run at the same time, each in its own worktree and on its own branch. A job that depends on another waits for it. The coordinator creates each worktree under `isswf.worktreeRoot` with `node <factory-root>/tools/isswf-worktree.mjs prepare --project <primary checkout> --branch <branch> --path <isswf.worktreeRoot>/<id> --base <base sha>` (for a job of an initiative, run `git fetch origin initiative/<id>` first and add `--initiative <id>`: the tool, which never fetches, refuses with `base-not-initiative-tip` a base that is not the tip of `refs/remotes/origin/initiative/<id>`, else of `refs/heads/initiative/<id>`, and with `initiative-branch-not-found` a missing branch; `--allow-base <reason>` accepts an older base and reports the reason) — it runs `git worktree add -b <branch> <path> <base>`, refuses an existing path or branch before creating anything and reports one JSON object — and dispatches the worker in the background with `checkout:` and `branch:` lines, so the [branch guard](guards.md#branch-guard) refuses the worker's commits anywhere else.

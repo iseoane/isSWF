@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "17d5d277f3b14cc571b7be253760639c4d4be86141bb62027ffb23a06267ca76"
+      "sha256": "68d2a09d65f7d2b1403577a6af83a28fc0aa7ecd29bdc3615bc2a560764d7e78"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -2083,6 +2083,26 @@
         "tests/fixtures/trace-reads/"
       ],
       "timeoutSeconds": 300
+    },
+    {
+      "id": "isswf-run-waste",
+      "argv": [
+        "node",
+        "tests/isswf-run-waste.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-run-waste.mjs",
+        "tools/isswf-run-waste-core.mjs",
+        "tools/isswf-trace-reads-core.mjs",
+        "tests/isswf-run-waste.mjs"
+      ],
+      "timeoutSeconds": 120
     },
     {
       "id": "lint",

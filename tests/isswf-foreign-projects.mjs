@@ -342,6 +342,28 @@ async function toolProblems(project) {
     '--file',
     join(records, 'jobs', 'J001', 'brief-r1.md'),
   ]);
+
+  // A record of a run in this project: the report holds its counts and none of its paths.
+  const runs = join(root, `${project.name}-runs`);
+  const call = (fields) => ({
+    method: 'session/update',
+    params: { update: { sessionUpdate: 'tool_call', toolCallId: 'c1', ...fields } },
+  });
+  const path = join(project.dir, project.test);
+  await write(runs, {
+    'one.dispatch/run.json': JSON.stringify({ agent: 'claude', role: 'isswf-worker', project: project.dir }),
+    'one.dispatch/stream.ndjson': `${JSON.stringify(
+      call({
+        name: 'Read',
+        status: 'failed',
+        rawInput: { file_path: path },
+        rawOutput: `File does not exist. ${path}`,
+      }),
+    )}\n`,
+  });
+  const waste = run('isswf-run-waste.mjs', ['--dir', runs]);
+  if (!waste.includes('"not found": 1') || waste.includes(project.test))
+    problems.push(`${project.name}: isswf-run-waste.mjs: wrong report: ${waste}`);
   return problems;
 }
 

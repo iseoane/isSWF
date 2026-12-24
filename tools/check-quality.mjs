@@ -312,6 +312,7 @@ const testTable = [
   ['verificationGuardResult', 'tests/isswf-verification-guard.mjs'],
   ['undispatchedResult', 'tests/isswf-undispatched.mjs'],
   ['traceReadsResult', 'tests/isswf-trace-reads.mjs'],
+  ['runWasteResult', 'tests/isswf-run-waste.mjs'],
   ['initiativeRetrospectiveResult', 'tests/initiative-retrospective.mjs'],
   ['recordTemplatesResult', 'tests/isswf-record-templates.mjs'],
   ['fsmonitorOrphansResult', 'tests/fsmonitor-orphans.mjs'],
