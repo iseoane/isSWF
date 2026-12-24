@@ -68,6 +68,7 @@ import {
 const PANE = 'isswf-initiatives';
 const DIRECTOR_PANE = 'isswf-director';
 const DIRECTOR_RUN_LINES = 12;
+const SHORT_TAIL_BYTES = 64 * 1024;
 const TOUCHED = { plugin: 'isswf', key: 'touched' } as const;
 const PINNED = { plugin: 'isswf', key: 'pinned' } as const;
 const EXPANDED = { plugin: 'isswf', key: 'expanded' } as const;
@@ -173,6 +174,10 @@ const LABELS = {
       finished: 'terminada',
       failed: 'fallida',
       noTerminal: 'sin evento final · última actividad',
+      reasons: {
+        'stream-too-large': 'registro demasiado grande para leerlo',
+        'stream-too-large-for-pane': 'registro demasiado grande para leerlo aquí',
+      } as Record<string, string>,
     },
   },
   en: {
@@ -257,6 +262,10 @@ const LABELS = {
       finished: 'finished',
       failed: 'failed',
       noTerminal: 'no terminal event yet · last activity',
+      reasons: {
+        'stream-too-large': 'its record is too large to read',
+        'stream-too-large-for-pane': 'its record is too large to read here',
+      } as Record<string, string>,
     },
   },
 };
@@ -460,6 +469,15 @@ async function readDirectorView($: EngineInterface) {
     list: (path: string) => $.fs.list(path),
     stat: (path: string) => $.fs.stat(path),
     read: (path: string) => $.fs.read(path),
+    // A stream over the host's read limit: a spawned tail, and a shorter one when the host cuts the output of the first.
+    readLongTail: async (path: string, bytes: number) => {
+      const { readTail } = (await runsHost($)).fs;
+      const text = await readTail(path, bytes).catch(() => readTail(path, SHORT_TAIL_BYTES));
+      // The tail starts inside a line. When that line is all there is, nothing in it can be read.
+      const whole = text.slice(text.indexOf('\n') + 1);
+      if (!text.includes('\n') || !whole) throw Error('tail-without-a-whole-line');
+      return whole;
+    },
   };
   let file: string;
   try {
@@ -1277,11 +1295,26 @@ export const register: Register = (on, options) => {
         return <Text color="error">{String((error as Error).message)}</Text>;
       }
 
+      const drawCard = (card: any) => (
+        <Box borderStyle="round" borderColor="subtle" flexDirection="column">
+          <Text bold color={card.color} wrap="truncate-end">
+            {card.title}
+          </Text>
+          {card.rows.map((row: any) => (
+            <Text bold={row.bold} dimColor={row.dim} wrap="truncate-end">
+              {row.spans.map((span: any) => (
+                <Text color={span.color}>{span.text}</Text>
+              ))}
+            </Text>
+          ))}
+        </Box>
+      );
       return (
         <Box flexDirection="column">
           <Text bold color="merged">
             {title}
           </Text>
+          {drawn.runs.map(drawCard)}
           {drawn.agentCount > 0 && (
             <Box flexDirection="column">
               <Text bold>
@@ -1305,20 +1338,7 @@ export const register: Register = (on, options) => {
               )}
             </Box>
           )}
-          {drawn.cards.map((card) => (
-            <Box borderStyle="round" borderColor="subtle" flexDirection="column">
-              <Text bold color={card.color} wrap="truncate-end">
-                {card.title}
-              </Text>
-              {card.rows.map((row) => (
-                <Text bold={row.bold} dimColor={row.dim} wrap="truncate-end">
-                  {row.spans.map((span) => (
-                    <Text color={span.color}>{span.text}</Text>
-                  ))}
-                </Text>
-              ))}
-            </Box>
-          ))}
+          {drawn.cards.map(drawCard)}
         </Box>
       );
     });

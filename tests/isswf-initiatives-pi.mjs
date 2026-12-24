@@ -2552,7 +2552,7 @@ try {
   await capped.emit('session_start', { reason: 'startup' });
   const cappedLines = last(capped).lines;
   assert.equal(cappedLines.length, 9);
-  assert.deepEqual(cappedLines.slice(0, 6), [
+  assert.deepEqual(cappedLines.slice(3), [
     '/p/0 · 0 open',
     '/p/1 · 0 open',
     '/p/2 · 0 open',
@@ -2560,7 +2560,7 @@ try {
     '/p/4 · 0 open',
     '+5 more lines',
   ]);
-  assert.deepEqual(cappedLines.slice(-3), [
+  assert.deepEqual(cappedLines.slice(0, 3), [
     'runs · 2',
     '  20261207T130001Z-00000001 · /p/0 · claude · started 2026-12-07T13:00:00.000Z · finished 2026-12-07T13:01:00.000Z · waiting for operator (2 questions)',
     '  20261207T130002Z-00000002 · /p/1 · pi · started 2026-12-07T13:00:00.000Z · no terminal event yet · last activity 2026-12-07T13:02:00.000Z',

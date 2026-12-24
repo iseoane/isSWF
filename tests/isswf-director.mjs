@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, open, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,7 +27,7 @@ const piMailbox = (directory = '<run-directory>') => [
   '--isswf-run-directory',
   directory,
 ];
-const { directorLines, directorView, directorWidgetLines, readPortfolio } = await import(
+const { directorLines, directorView, directorWidgetLines, readDirectorRuns, readPortfolio } = await import(
   pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs'))
 );
 const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
@@ -1126,10 +1138,11 @@ try {
     assert.deepEqual(directorView({ projects: [], error: 'inventory-unreadable' }, labels).cards.map(text), [
       ['⚠ inventory unreadable'],
     ]);
-    assert.deepEqual(directorView({ projects: [], runsError: 'x' }, labels).cards.map(text), [
-      ['no inventoried projects'],
-      ['⚠ runs unreadable'],
-    ]);
+    const unreadable = directorView({ projects: [], runsError: 'x' }, labels);
+    assert.deepEqual(
+      [unreadable.runs.map(text), unreadable.cards.map(text)],
+      [[['⚠ runs unreadable']], [['no inventoried projects']]],
+    );
   }
 
   // The running subagents of each listed project show as one section, grouped under the project; with none live there is no section.
@@ -1159,11 +1172,11 @@ try {
       '    -  · worker',
     ];
     assert.deepEqual(
-      lines.slice(lines.indexOf('subagents · 3')),
+      lines.slice(0, section.length),
       section,
       'the action sits under its run, one level deeper; no action, no second line',
     );
-    assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(-2), [
+    assert.deepEqual(directorLines({ projects, subagents, subagentsOmitted: 4 }).slice(6, 8), [
       '    -  · worker',
       '  +4 more subagents',
     ]);
@@ -1177,7 +1190,7 @@ try {
     );
     assert.deepEqual(
       directorWidgetLines({ projects, subagents }, 8),
-      ['+2 more lines', ...section],
+      [...section, '+2 more lines'],
       'a widget keeps the subagent section whole and cuts project lines',
     );
     const narrow = directorWidgetLines({ projects, subagents }, 5);
@@ -1250,6 +1263,38 @@ try {
     assert.match(
       directorLines(hookView).find((line) => line.includes(large)),
       / · unknown \(stream-too-large-for-pane\)$/u,
+    );
+    const longTail = (readLongTail) =>
+      readPortfolio({ ...unranged, readLongTail }, { file: inventory, state: largeState }).then(({ runs }) => runs[0]);
+    assert.deepEqual(
+      [(await longTail(readTail)).state, (await longTail(readTail)).endedAt],
+      ['finished', status.endedAt],
+      'a host that reads whole files up to a limit gets the end of a larger one through `readLongTail`',
+    );
+    assert.equal(
+      (await longTail(async () => Promise.reject(Error('tail failed')))).reason,
+      'stream-too-large-for-pane',
+      'a failed long read keeps the reason',
+    );
+    let tails = 0;
+    const cache = new Map();
+    const failing = { ...unranged, readLongTail: async () => Promise.reject(Error(`tail ${++tails} failed`)) };
+    for (const draw of [1, 2]) {
+      const { runs } = await readDirectorRuns(failing, { state: largeState, cache });
+      assert.deepEqual(
+        [draw, runs[0].reason, tails],
+        [draw, 'stream-too-large-for-pane', 1],
+        'one read per stream change',
+      );
+    }
+    await appendFile(join(largeState, 'runs', large, 'stream.jsonl'), '{}\n');
+    await readDirectorRuns(failing, { state: largeState, cache });
+    assert.equal(tails, 2, 'a changed stream is read again');
+    const order = directorLines({ ...hookView, subagents: [{ project: '/p', lines: [{ summary: 's', action: '' }] }] });
+    const at = (start) => order.findIndex((line) => line.startsWith(start));
+    assert.ok(
+      at('runs · ') === 0 && at('subagents · ') > 0 && at('subagents · ') < at(project),
+      'runs, agents, projects',
     );
   }
 
