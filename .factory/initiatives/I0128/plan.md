@@ -11,6 +11,7 @@ Integration: initiative-branch
 - Coordinator 2026-12-24: Authority of a message. A message is the operator's own text inside the grant the run already has. It can answer, correct, narrow or redirect the work. A wider grant still needs `continue --grant-file`.
 - Coordinator 2026-12-24: J001 worker interrupted. The host stopped the first worker call after five minutes because the machine was low on memory, with work of another project running. No process of it remains, and its RED commit and its uncommitted changes are intact in the worktree. A second call continues attempt A001 in the same worktree. It takes the place of one of the three correction calls of the brief, so the total of worker calls stays at four and two correction cycles remain.
 - Coordinator 2026-12-24: J001 corrections of V001. The coordinator made the four small corrections itself, as the first of the two correction cycles that remain. The two worker calls of brief r2 are the two already made; a further worker call would use a correction cycle.
+- 2026-12-24: J004 added to I0128. The operator wrote, about the director pane with a row `stream-too-large-for-pane`, "las ejecuciones del director deberian ser lo primero luego agentes y luego inciativcas, y ademas [Image #4] que es eso de too large to pane??". This sets the order of the pane (the director's runs, then the agents, then the initiatives) and asks about that row. The coordinator decided to fix the row in the same job, because the run had ended well and only its record was over the 4 MiB that Claude Code lets the pane read.
 
 ## Proposals
 
@@ -69,7 +70,7 @@ Integration: initiative-branch
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: Integrate the reviewed candidate.
 
 ### Acceptance
 
@@ -77,3 +78,20 @@ Integration: initiative-branch
 - A review of many files keeps its bound evidence when only the number of paths made it unbound before.
 - An independent security review of the change passes.
 - The host guides and the guides in both languages describe it.
+
+## J004
+
+- Status: pending
+- Size: S, the order of one pane and one bounded read
+- Objective: The director pane shows the director's runs first, then the agents, then the initiatives, and shows how a long run ended
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief on the initiative tip with J003.
+
+### Acceptance
+
+- The Claude Code pane and the Pi widget draw the director's runs, then the running agents, then the projects with their initiatives.
+- A Claude run whose record is over the pane's read limit shows its real state. When its end cannot be read, the row says so in plain words in the session's language.
+- With the pane option off nothing changes.
+- The guides in both languages describe it.
