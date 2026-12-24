@@ -68,13 +68,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S, one state rule and the three places that show it
 - Objective: A coordinator that waits for background work shows as running, not as finished
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J002 is integrated.
+- Next step: Worker attempt A001, then the job tier and review V001.
 
 ### Acceptance
 
