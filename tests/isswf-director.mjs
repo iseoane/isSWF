@@ -1127,10 +1127,10 @@ try {
       ['⚠ inventory unreadable'],
     ]);
     const unreadable = directorView({ projects: [], runsError: 'x' }, labels);
-    assert.deepEqual([unreadable.runs.map(text), unreadable.cards.map(text)], [
-      [['⚠ runs unreadable']],
-      [['no inventoried projects']],
-    ]);
+    assert.deepEqual(
+      [unreadable.runs.map(text), unreadable.cards.map(text)],
+      [[['⚠ runs unreadable']], [['no inventoried projects']]],
+    );
   }
 
   // The running subagents of each listed project show as one section, grouped under the project; with none live there is no section.
@@ -1266,7 +1266,10 @@ try {
     );
     const order = directorLines({ ...hookView, subagents: [{ project: '/p', lines: [{ summary: 's', action: '' }] }] });
     const at = (start) => order.findIndex((line) => line.startsWith(start));
-    assert.ok(at('runs · ') === 0 && at('subagents · ') > 0 && at('subagents · ') < at(project), 'runs, agents, projects');
+    assert.ok(
+      at('runs · ') === 0 && at('subagents · ') > 0 && at('subagents · ') < at(project),
+      'runs, agents, projects',
+    );
   }
 
   // A launch records the run, passes only the project as cwd and detaches the child's streams to files.

@@ -323,7 +323,9 @@ async function readRun(fs, state, runId, cache) {
     } else if (typeof fs.readTail !== 'function' && streamInfo.size > MAX_UNRANGED_STREAM_BYTES) {
       // Only Claude's outcome is in the end of its stream; Pi's rules need every event.
       const tail =
-        meta.host === 'claude' ? await fs.readLongTail?.(streamPath, CLAUDE_TAIL_BYTES).catch(() => undefined) : undefined;
+        meta.host === 'claude'
+          ? await fs.readLongTail?.(streamPath, CLAUDE_TAIL_BYTES).catch(() => undefined)
+          : undefined;
       if (tail === undefined)
         return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: timeOf(streamInfo) };
       text = tail;
@@ -629,7 +631,11 @@ function runCard({ runs = [], runsOmitted, runsError }, nameOf, t) {
           ? { mark: '✗', color: 'error', state: `${t.failed} ${minute(run.endedAt)} · ${clean(run.reason, 64)}` }
           : run.state === 'no-terminal'
             ? { ...MARKS['in-progress'], state: `${t.noTerminal} ${minute(run.lastActivity)}` }
-            : { mark: '?', color: 'warning', state: `${t.unknown} · ${t.reasons?.[run.reason] ?? clean(run.reason, 64)}` };
+            : {
+                mark: '?',
+                color: 'warning',
+                state: `${t.unknown} · ${t.reasons?.[run.reason] ?? clean(run.reason, 64)}`,
+              };
     return [
       { spans: [{ text: `${mark} ${project} · ${clean(run.host, 16) || t.unknown} · ${state}`, color }] },
       { dim: true, spans: [{ text: `    ${clean(run.runId, 32)}` }] },
