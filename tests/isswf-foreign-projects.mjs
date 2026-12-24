@@ -397,6 +397,77 @@ async function refusalTextProblems(kind) {
   return problems;
 }
 
+// The unfilled record of the attempt in progress, untracked in the job's checkout: a commit that leaves it out and the job tier pass beside it.
+async function attemptInProgressProblems(kind) {
+  const project = await build(kind, { name: `${kind.name}-attempt` });
+  const problems = [];
+  const row = { id: 'ok', argv: ['git', '--version'], platforms: [process.platform], cost: 'job', covers: [] };
+  await write(project.dir, {
+    '.isswf/verification.json': JSON.stringify({
+      schemaVersion: 1,
+      derivedFrom: [],
+      checks: [{ ...row, timeoutSeconds: 20 }],
+    }),
+  });
+  git(project.dir, 'update-ref', 'refs/remotes/origin/main', commit(project.dir, 'checks'));
+  const jobDir = '.isswf/initiatives/I0001/jobs/J001';
+  const attempt = `${jobDir}/A001.md`;
+  const template = await readFile(join(source, '.factory/templates/attempt.md'), 'utf8');
+  await write(project.dir, { [attempt]: template, 'src/new.txt': 'x\n' });
+  const sources = join(project.dir, 'src').replaceAll('\\', '/');
+  for (const command of [
+    'git add src && git commit -m code',
+    `git add "${sources}" && git commit -m code`,
+    'git add -A src/ && git commit -m code',
+    'git add -u && git commit -m code',
+    'cd src && git add . && git commit -m code',
+    'git add -v -- src/new.txt; git commit -m code',
+  ]) {
+    const deny = await decide(command, { cwd: project.dir });
+    if (deny !== undefined) problems.push(`${project.name}: refused the code-only \`${command}\`: ${deny}`);
+  }
+  for (const command of [
+    'git add -A && git commit -m all',
+    'git add . && git commit -m all',
+    `git add ${attempt} && git commit -m record`,
+    `git add ./${jobDir}/ && git commit -m record`,
+    `cd src && git add ../.isswf && git commit -m record`,
+    `git add src && git add .isswf && git commit -m record`,
+    // Pathspecs the guard does not expand count as taking the record in.
+    "git add '*.md' && git commit -m record",
+    `git add ${jobDir}/* && git commit -m record`,
+    "git add ':(top).isswf' && git commit -m record",
+    'git add $FILES && git commit -m record',
+    'git add --pathspec-from-file=list && git commit -m record',
+  ]) {
+    const deny = await decide(command, { cwd: project.dir });
+    if (!deny?.includes('A001.md')) problems.push(`${project.name}: did not refuse \`${command}\`: ${deny}`);
+  }
+  const tier = (name = 'job') => {
+    const args = [join(source, 'tools/isswf-verify.mjs'), '--project', project.dir, '--tier', name];
+    const result = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 60000 });
+    return JSON.parse(result.stdout).stamp?.written;
+  };
+  const stamped = (label, expected, written) => {
+    if (written !== expected) problems.push(`${project.name}: stamp with ${label}: ${written}, expected ${expected}`);
+  };
+  git(project.dir, 'add', 'src');
+  git(project.dir, 'commit', '-qm', 'code');
+  stamped('the attempt in progress', true, tier());
+  stamped('the attempt in progress in the initiative tier', false, tier('initiative'));
+  for (const other of ['notes.txt', `${jobDir}/A002.md`, `${jobDir}/V001.md`, `${jobDir}/notes.md`]) {
+    await write(project.dir, { [other]: 'x\n' });
+    stamped(`the attempt and an untracked ${other}`, false, tier());
+    await rm(join(project.dir, other));
+  }
+  git(project.dir, 'add', attempt);
+  stamped('a staged attempt', false, tier());
+  git(project.dir, 'reset', '-q');
+  await write(project.dir, { 'src/new.txt': 'changed\n' });
+  stamped('the attempt and a tracked change', false, tier());
+  return problems;
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -406,7 +477,10 @@ try {
   for (const project of [python, java])
     problems.push(...missedFlags(project), ...(await refusalProblems(project)), ...(await toolProblems(project)));
   problems.push(...(await silenceProblems(plain)));
-  for (const kind of [PYTHON, JAVA]) problems.push(...(await refusalTextProblems(kind)));
+  for (const kind of [PYTHON, JAVA]) {
+    problems.push(...(await refusalTextProblems(kind)));
+    problems.push(...(await attemptInProgressProblems(kind)));
+  }
   assert.deepEqual(problems, [], problems.join('\n'));
 
   // Negative controls: each check above fails when the guard it reads is wrong.
