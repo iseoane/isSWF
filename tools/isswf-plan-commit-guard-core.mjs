@@ -1,5 +1,5 @@
 // No Node imports, like isswf-branch-guard-core.mjs: the Claude hooks module passes `$.process` and `$.fs`, and Pi passes `execFile` and `readFile`.
-import { targetDir } from './isswf-branch-guard-core.mjs';
+import { resolveDir, targetDir } from './isswf-branch-guard-core.mjs';
 import { commitsOf } from './isswf-command-core.mjs';
 import {
   parsePlan,
@@ -410,18 +410,45 @@ async function recordViolations({ path, text, all, root, git, read, untracked, l
   }
 }
 
-/** Whether an earlier `git add` of the call takes the untracked `path` in: `-A`, `--all`, `.` or a pathspec that names it or a directory above it. */
-function addCovers(earlier, path) {
-  return earlier.some(
-    ({ git }) =>
-      git?.subcommand === 'add' &&
-      git.args.some((arg) => {
-        if (arg === '-A' || arg === '--all' || arg === '.' || arg === ':/') return true;
-        const spec = arg.replace(/^\.\//u, '').replace(/\/+$/u, '');
-        return !arg.startsWith('-') && spec !== '' && (path === spec || path.startsWith(`${spec}/`));
-      }),
-  );
+// `git add` options that do not change which paths it takes in.
+const ADD_NEUTRAL = new Set(
+  '-v --verbose -f --force -n --dry-run -N --intent-to-add --renormalize -p --patch -A --all'.split(' '),
+);
+// A pathspec whose paths the text does not give: a glob, a brace or comma list, `:` magic, a variable, `~`, a substitution or the tokenizer's placeholder.
+// eslint-disable-next-line no-control-regex
+const OPAQUE_PATHSPEC = /[*?[{,$`\u0001]|^[:~]/u;
+
+/** Whether one `git add` segment, run from `cwd`, takes in the untracked `path` of the checkout `root`. In doubt it does. */
+function addTakes(segment, { cwd, root, path }) {
+  const { args } = segment.git;
+  const end = args.indexOf('--');
+  const before = end === -1 ? args : args.slice(0, end);
+  const options = before.filter((arg) => arg.startsWith('-'));
+  const specs = [...before.filter((arg) => !arg.startsWith('-')), ...(end === -1 ? [] : args.slice(end + 1))];
+  // `-u` stages tracked files only.
+  if (options.some((arg) => arg === '-u' || arg === '--update')) return false;
+  if (options.some((arg) => !ADD_NEUTRAL.has(arg))) return true;
+  // Paths the text does not show: a substitution or a word-initial brace ends the segment, and `xargs` adds its own.
+  if (['(', '{'].includes(segment.after) || segment.words.some((word) => /(?:^|[\\/])xargs$/u.test(word))) return true;
+  // `-A` alone takes everything. Any other add without a path counts as covering too.
+  if (!specs.length) return true;
+  const dir = targetDir(cwd, segment);
+  if (dir === undefined) return true;
+  // Lower case, for the file systems that ignore it.
+  const top = resolveDir(root, '.').toLowerCase();
+  const file = resolveDir(root, path).toLowerCase();
+  const under = (child, parent) => child === parent || child.startsWith(`${parent.replace(/\/$/u, '')}/`);
+  return specs.some((spec) => {
+    if (OPAQUE_PATHSPEC.test(spec)) return true;
+    const taken = resolveDir(dir, spec).toLowerCase();
+    // Outside the checkout as written: another spelling of it, such as a symbolic link.
+    return under(file, taken) || !under(taken, top);
+  });
 }
+
+/** Whether an earlier `git add` of the call takes the untracked `path` in. */
+const addCovers = (earlier, where) =>
+  earlier.some((segment) => segment.git?.subcommand === 'add' && addTakes(segment, where));
 
 /**
  * Refuses a `git commit` that would record a plan `isswf-status` cannot read back, before it runs: the staged plan, or the working-tree plan with `-a`, a pathspec, or an earlier command in the same call.
@@ -478,6 +505,13 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       for (const path of paths) {
         const match = PLAN_PATH.exec(path);
         if (!match && isAttemptOrReview(path)) {
+          // The attempt in progress stays untracked and unfilled in the job's checkout: a commit that does not take it in is not held back by it.
+          if (
+            path.slice(path.lastIndexOf('/') + 1).startsWith('A') &&
+            !listed.stdout.split('\0').includes(path) &&
+            !addCovers(earlier, { cwd, root, path })
+          )
+            continue;
           const record = all
             ? { exitCode: 0, stdout: await read(`${root}/${path}`) }
             : await git(['show', `:${path}`], root);
@@ -487,7 +521,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
             if (
               !all ||
               listed.stdout.split('\0').includes(path) ||
-              addCovers(earlier, path) ||
+              addCovers(earlier, { cwd, root, path }) ||
               paths.some((other) => other && other !== path && other.startsWith(`${jobDir}/`))
             )
               return true;

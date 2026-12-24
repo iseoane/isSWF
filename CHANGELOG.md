@@ -2,6 +2,11 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
+## 1.14.1 (2026-12-24)
+
+- The untracked attempt record of the job in progress no longer gets in the way of its code: a commit after a `git add` that does not take the record in is allowed, and the job tier writes its stamp beside it. `git add -A`, `git add .` or a path that covers an unfilled record is still refused.
+- The delegation packages move to `@agentclientprotocol/codex-acp` 2.17.0. Repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages) to update them.
+
 ## 1.14.0 (2026-12-24)
 
 - The Claude Code end-of-turn memory reminder and the usage of a run read a long session line by line instead of whole. On a transcript of 108 MB that takes about 40 % less time and 75 MiB of memory instead of about 515. The results are the same.

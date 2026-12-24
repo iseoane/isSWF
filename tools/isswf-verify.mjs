@@ -709,6 +709,15 @@ export function platformNotice({ selected, costs, platform }) {
   return `on win32 these checks will be "not run": ${skipped.map((check) => check.id).join(', ')}; the close gate refuses a record that lists them. Record a passing CI run instead: write <state directory>/initiatives/<ID>/close-verification.json with the same fields as a local record (schema "isswf.close-verification", schemaVersion 1, initiative, head, verificationSha256, checks as {id, status} all passed) but source "ci", plus the run's runUrl and its head SHA, then commit it and the plan.`;
 }
 
+/** Whether the one change of the working tree is an untracked attempt record: the coordinator fills it while the job runs, and it is not part of the candidate. */
+function onlyAttemptInProgress(project, state) {
+  const entries = gitText(project, ['status', '--porcelain', '-z', '--untracked-files=all'])
+    ?.split('\0')
+    .filter(Boolean);
+  if (entries?.length !== 1 || !entries[0].startsWith(`?? ${state}/`)) return false;
+  return /^initiatives\/I\d+\/jobs\/J\d+\/A\d{3}\.md$/u.test(entries[0].slice(`?? ${state}/`.length));
+}
+
 /** Runs the checks the base ref approved for this platform and returns one stamp-ready result per check. With `record`, runs every cost and writes the initiative's close record. */
 async function verify(options, warn) {
   const read = readApproved(options);
@@ -724,7 +733,8 @@ async function verify(options, warn) {
     throw fail('check-not-found', `no check ${options.only}`);
   // A status that fails or overflows is unknown, so the stamp says `null` rather than claiming a clean tree.
   const status = gitText(project, ['status', '--porcelain']);
-  const dirty = status === undefined ? null : status !== '';
+  const dirty =
+    status === undefined ? null : status !== '' && !(options.tier === 'job' && onlyAttemptInProgress(project, state));
   const verificationSha256 = sha256(blob.stdout);
   const recordPath = options.record === undefined ? undefined : closeRecordTarget(options, project, state);
   // A stale manifest means the approved checks may not match the project, so a record run stops before it spends any check.

@@ -38,7 +38,7 @@ const fallbackPins = {
   adapters: {
     claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.119.2', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
-    codex: { name: '@agentclientprotocol/codex-acp', version: '2.16.1', bin: 'codex-acp' },
+    codex: { name: '@agentclientprotocol/codex-acp', version: '2.17.0', bin: 'codex-acp' },
   },
 };
 let ACPX_PINS = fallbackPins;
