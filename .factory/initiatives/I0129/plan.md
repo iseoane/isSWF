@@ -23,13 +23,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one read-only command over a record format that another tool already reads
 - Objective: One command shows what a recorded agent run spent on calls that gave nothing
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: A worker makes the change from brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -39,6 +39,11 @@ Integration: initiative-branch
 - It reads runs of Claude Code and Pi. A missing, damaged or oversized record gives a named result for that run and does not stop the others.
 - It works for a project of another kind, with a test there.
 - The guides in both languages describe it.
+
+### Evidence
+
+- V002 pass at db0c9cbd, job tier stamp at cb33421c
+- merge risk: low (V002)
 
 ## J002
 
