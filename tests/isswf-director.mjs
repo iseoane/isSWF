@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, open, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  mkdtemp,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,7 +27,7 @@ const piMailbox = (directory = '<run-directory>') => [
   '--isswf-run-directory',
   directory,
 ];
-const { directorLines, directorView, directorWidgetLines, readPortfolio } = await import(
+const { directorLines, directorView, directorWidgetLines, readDirectorRuns, readPortfolio } = await import(
   pathToFileURL(join(source, 'tools/isswf-director-pane-core.mjs'))
 );
 const { nodeFs } = await import(pathToFileURL(join(source, 'tools/isswf-snapshot.mjs')));
@@ -1264,6 +1276,20 @@ try {
       'stream-too-large-for-pane',
       'a failed long read keeps the reason',
     );
+    let tails = 0;
+    const cache = new Map();
+    const failing = { ...unranged, readLongTail: async () => Promise.reject(Error(`tail ${++tails} failed`)) };
+    for (const draw of [1, 2]) {
+      const { runs } = await readDirectorRuns(failing, { state: largeState, cache });
+      assert.deepEqual(
+        [draw, runs[0].reason, tails],
+        [draw, 'stream-too-large-for-pane', 1],
+        'one read per stream change',
+      );
+    }
+    await appendFile(join(largeState, 'runs', large, 'stream.jsonl'), '{}\n');
+    await readDirectorRuns(failing, { state: largeState, cache });
+    assert.equal(tails, 2, 'a changed stream is read again');
     const order = directorLines({ ...hookView, subagents: [{ project: '/p', lines: [{ summary: 's', action: '' }] }] });
     const at = (start) => order.findIndex((line) => line.startsWith(start));
     assert.ok(

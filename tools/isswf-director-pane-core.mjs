@@ -326,8 +326,6 @@ async function readRun(fs, state, runId, cache) {
         meta.host === 'claude'
           ? await fs.readLongTail?.(streamPath, CLAUDE_TAIL_BYTES).catch(() => undefined)
           : undefined;
-      if (tail === undefined)
-        return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: timeOf(streamInfo) };
       text = tail;
     } else {
       try {
@@ -337,10 +335,15 @@ async function readRun(fs, state, runId, cache) {
       }
       if (meta.host === 'claude') text = tailOf(text, streamInfo.size > CLAUDE_TAIL_BYTES);
     }
-    outcome = meta.host === 'pi' ? piOutcome(completeLines(text), meta.project) : claudeOutcome(completeLines(text));
+    // A long stream that could not be read is cached as well: each failed read starts processes, and the pane draws every few seconds.
+    if (text === undefined) outcome = { terminal: 'unread' };
+    else
+      outcome = meta.host === 'pi' ? piOutcome(completeLines(text), meta.project) : claudeOutcome(completeLines(text));
     cache?.set(streamPath, { size: streamInfo.size, mtimeMs: stamp, host: meta.host, project: meta.project, outcome });
   }
   const endedAt = timeOf(streamInfo);
+  if (outcome.terminal === 'unread')
+    return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: endedAt };
   if (outcome.terminal === 'none') return { ...base, state: 'no-terminal' };
   if (outcome.terminal === 'failed') return { ...base, state: 'failed', reason: outcome.reason, endedAt };
   const questions = outcome.truncated ? [] : questionsOf(outcome.result);
