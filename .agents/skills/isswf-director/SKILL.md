@@ -1,11 +1,11 @@
 ---
 name: isswf-director
-description: Show the operator every isSWF project on this machine with its initiatives, the next eligible job and what awaits the operator, from one read-only command, or hand one task the operator grants to a project's coordinator. Use when the operator asks what is open across projects, which project needs a decision, or to start a task in another project.
+description: Show the operator every isSWF project on this machine with its initiatives, the next eligible job and what awaits the operator, from one read-only command, or hand one task the operator grants to a project's coordinator. Use when the operator asks what is open across projects, which project needs a decision, or to start or message a task in another project.
 ---
 
 # Show the portfolio of isSWF projects
 
-The director gives the operator one view across the projects on this machine. It shows read-only and grants nothing; it can also hand one task the operator grants to a project's coordinator. Each project keeps its own setup, guards and coordinator, and authority stays with the operator, project by project.
+The director gives the operator one view across the projects on this machine. It shows read-only and grants nothing; it can also hand one task the operator grants to a project's coordinator, and pass the operator's message to that coordinator while it works. Each project keeps its own setup, guards and coordinator, and authority stays with the operator, project by project.
 
 ## 1. Run the portfolio command
 
@@ -29,4 +29,6 @@ The view alone starts nothing. Do not start, dispatch, edit, commit, push or mer
 
 Before launching a task, following up on a run, continuing a run or checking a run's status, read [the handoff reference](references/handoff.md).
 
-Complete when the table and the stop notice are shown, the launch or continuation result or its refusal is reported, or the requested status is shown.
+When the operator wants to say something to a live run, do not stop it: read the same reference and send their exact text with `message`. When they widen the scope, use `continue` with their grant.
+
+Complete when the table and the stop notice are shown, the launch, message or continuation result or its refusal is reported, or the requested status is shown.

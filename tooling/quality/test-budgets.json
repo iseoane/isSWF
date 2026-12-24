@@ -45,6 +45,7 @@
   "tests/isswf-command-guard.mjs": 1150,
   "tests/isswf-wait.mjs": 3,
   "tests/isswf-compaction.mjs": 18,
+  "tests/isswf-director-mailbox.mjs": 7,
   "tests/isswf-director.mjs": {
     "win32": 16,
     "linux": 11
