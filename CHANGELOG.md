@@ -5,7 +5,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 ## Unreleased
 
 - The director pane of Claude Code is easier to read: the running agents come first, now with the coordinators the director launched, and each project has its own coloured box, with what waits for you at the top and the blocked initiatives at the end. It follows the session's language. The Pi widget keeps its plain lines.
-- `node tools/isswf-projects.mjs forget --project <path>` removes a project that no longer exists from the project inventory. It refuses a project that still has its state directory.
+- `node tools/isswf-projects.mjs forget --project <path>` removes a project that no longer exists from the project inventory. It refuses a project that still has its state directory, or whose folder it cannot inspect.
 
 ## 1.14.1 (2026-12-24)
 

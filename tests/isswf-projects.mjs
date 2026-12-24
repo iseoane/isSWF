@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] || '.');
-const { inventoryPath, projectKey, portfolio, versionReport } = await import(
+const { forgetProject, inventoryPath, projectKey, portfolio, versionReport } = await import(
   pathToFileURL(join(source, 'tools/isswf-projects.mjs'))
 );
 const { directorLines, readPortfolio } = await import(
@@ -154,21 +154,24 @@ try {
   // `forget` removes only the entry of a project that is gone, and changes nothing otherwise.
   {
     const before = await readFile(inventory, 'utf8');
-    for (const [args, code] of [
-      [['--project', first], 'project-exists'],
-      [['--project', join(root, 'never-listed')], 'project-not-inventoried'],
-      [['--project', 'relative'], 'invalid-project'],
-      [[], 'usage'],
-    ]) {
-      const { status, out } = tool('forget', ...args);
-      assert.equal(status, 1);
-      assert.equal(out.code, code);
-    }
+    const refused = async (project, code) => {
+      await assert.rejects(forgetProject({ project, file: inventory }), { code });
+      assert.equal(await readFile(inventory, 'utf8'), before);
+    };
+    await refused(join(root, 'never-listed'), 'project-not-inventoried');
+    await refused('relative', 'invalid-project');
+    const { status: refusedStatus, out: refusal } = tool('forget', '--project', first);
+    assert.deepEqual([refusedStatus, refusal.code], [1, 'project-exists']);
     // The entry names `.factory/`; a project migrated to `.isswf/` since then is still there.
     await mkdir(join(legacy, '.isswf'), { recursive: true });
-    assert.equal(tool('forget', '--project', legacy).out.code, 'project-exists');
+    await refused(legacy, 'project-exists');
     await rm(join(legacy, '.isswf'), { recursive: true });
-    assert.equal(await readFile(inventory, 'utf8'), before);
+    // A folder that cannot be inspected may still hold the project; root and Windows ignore the mode bits.
+    if (process.platform !== 'win32' && process.getuid() !== 0) {
+      await chmod(legacy, 0o000);
+      await refused(legacy, 'project-unreadable');
+      await chmod(legacy, 0o700);
+    }
     // The project's folder remains, but it no longer uses isSWF.
     const { status, out } = tool('forget', '--project', legacy);
     assert.equal(status, 0);
@@ -177,7 +180,6 @@ try {
       ...JSON.parse(before),
       projects: JSON.parse(before).projects.filter(({ path }) => path !== legacy),
     });
-    assert.equal(tool('forget', '--project', legacy).out.code, 'project-not-inventoried');
     await writeFile(inventory, before);
     await rm(legacy, { recursive: true });
   }

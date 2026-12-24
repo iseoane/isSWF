@@ -690,10 +690,11 @@ async function directorSubagents($: EngineInterface, projects: string[]) {
   return { subagents, subagentsOmitted: omitted };
 }
 
-// The coordinators the director launched: a run without its final event whose process is alive gets a `live` line, drawn with the agents.
+// The coordinators the director launched: a run that has not finished and whose process is alive gets a `live` line, drawn with the
+// agents. A failure in the stream does not end it (Pi writes one for a retry or a compaction), as `status` reports it.
 const coordinatorTailCache = new Map<string, { size: number; mtimeMs: number; activity: any }>();
 async function liveCoordinators($: EngineInterface, runs: any[], t: Labels) {
-  const open = runs.filter((run) => run.pid && run.state !== 'finished' && run.state !== 'failed');
+  const open = runs.filter((run) => run.pid && run.state !== 'finished');
   const shown = new Set<string>();
   if (open.length) {
     const { fs, pidAlive } = await runsHost($);
@@ -1270,9 +1271,8 @@ export const register: Register = (on, options) => {
       try {
         const view = await readDirectorView($);
         drawn = directorView(view, { ...t, ...t.director });
-        // A live subagent keeps its elapsed time and last action moving, as the initiatives pane does.
-        if ('subagents' in view && view.subagents?.length)
-          directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'));
+        // A live agent keeps its elapsed time and last action moving, as the initiatives pane does.
+        if (drawn.agentCount > 0) directorTick = $.clock.after(5000, () => $.ui.invalidate('ui.render'));
       } catch (error) {
         return <Text color="error">{String((error as Error).message)}</Text>;
       }

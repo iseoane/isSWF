@@ -2436,6 +2436,22 @@ test(
         update({ sessionUpdate: 'usage_update', used: 2_500_000, size: 9, cost: { amount: 2, currency: 'USD' } }),
         update({ sessionUpdate: 'tool_call', toolCallId: 't', title: 'Edit big.ts' }),
       ].join('\n'),
+      // A live Pi coordinator whose stream holds a compaction, which reads as a failure once the process has ended.
+      '/state/runs/20261217T090003Z-00000003/run.json': JSON.stringify({
+        version: 1,
+        host: 'pi',
+        project: '/p',
+        pid: 444,
+        startedAt: '2026-12-17T09:00:00.000Z',
+      }),
+      '/state/runs/20261217T090003Z-00000003/stream.jsonl': [
+        { type: 'session', cwd: '/p' },
+        { type: 'compaction_start' },
+        { type: 'message_end', message: { role: 'assistant', model: 'pi-model', content: [] } },
+        '',
+      ]
+        .map((event) => (event === '' ? '' : JSON.stringify(event)))
+        .join('\n'),
       // Three runs of the director without a final event: one is alive, one process is gone and one has no recorded pid.
       ...Object.fromEntries(
         [222, 333, undefined].flatMap((pid, index) => [
@@ -2480,14 +2496,57 @@ test(
       'truncate-end',
       'truncate-end',
     ]);
-    expect(await text(ui, /^Agentes en curso/)).toBe('Agentes en curso 2');
-    expect(await text(ui, /coordinador/)).toMatch(/^p · coordinador · opus · .+ · 90\.1k tok$/);
+    expect(await text(ui, /^Agentes en curso/)).toBe('Agentes en curso 3');
+    expect(await text(ui, /coordinador · pi-model/)).toMatch(/^p · coordinador · pi-model/);
+    expect(await text(ui, /coordinador · opus/)).toMatch(/^p · coordinador · opus · .+ · 90\.1k tok$/);
     expect(await text(ui, /git status/)).toBe('  Bash git status');
     // The live one is not repeated as a run; the other two stay there.
     expect(await text(ui, /^Ejecuciones/)).toBe('Ejecuciones del director 2');
     await ui.unmount();
   },
 );
+
+test('the director pane keeps redrawing a live coordinator that has no subagents', DIRECTOR, async ($, on) => {
+  const stream = '/state/runs/20261217T090000Z-00000000/stream.jsonl';
+  const call = (command: string) =>
+    `${JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'opus', content: [{ type: 'tool_use', name: 'Bash', input: { command } }] } })}\n`;
+  const files: Record<string, string> = {
+    [DIRECTOR_INVENTORY]: JSON.stringify({
+      schemaVersion: 1,
+      projects: [{ path: '/p', stateDir: '.factory', hosts: {} }],
+    }),
+    '/state/runs/20261217T090000Z-00000000/run.json': JSON.stringify({
+      version: 1,
+      host: 'claude',
+      project: '/p',
+      pid: 222,
+      startedAt: '2026-12-17T09:00:00.000Z',
+    }),
+    [stream]: call('git status'),
+  };
+  const { clock, put } = engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, {
+    env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, ISSWF_DIRECTOR_STATE: '/state', XDG_DATA_HOME: '/d' },
+    files,
+  });
+  on('process.run', (_: unknown, e: { argv: string[] }) => ({
+    value: {
+      exitCode: 0,
+      stdout: e.argv[0] === 'tail' ? files[e.argv.at(-1)!] : '',
+      stderr: '',
+      isStdoutTruncated: false,
+      isStderrTruncated: false,
+    },
+  }));
+  await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
+  const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
+  expect(await text(ui, /^Agentes en curso/)).toBe('Agentes en curso 1');
+  expect(await text(ui, /Bash/)).toBe('  Bash git status');
+  files[stream] += call('git log --oneline');
+  put(stream, files[stream]);
+  await clock.advance(5000);
+  expect(await text(ui, /Bash/)).toBe('  Bash git log --oneline');
+  await ui.unmount();
+});
 
 test(
   'the initiatives pane warns about a closed initiative without its retrospective line, in the session language',
