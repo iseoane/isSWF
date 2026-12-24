@@ -33,6 +33,8 @@ Required inputs, each from the brief or the writer's report: initiative, job, th
 
 **Code-only review.** For a small change without an initiative, such as one the coordinator made itself, skip steps 1 and 3 and run `node <factory-root>/tools/isswf-handoff.mjs code-only --project <abs> --base <sha> --candidate <sha> --request "<operator request>"`. Put its `promptLines` (they include `base <sha>` and `review-mode: code-only`) and the resources into the prompt, with no brief path. Report the verdict in the conversation or the pull request; no review record is written. `invalid-request` means the request is empty or over 8192 characters.
 
+For the review after a correction, add `--previous-handoff <absolute file>` and `--previous-result <absolute file>` together: the handoff of the previous code-only review and the `result.json` of its dispatch. The new handoff states that round plus one, so give no round yourself. It copies the report to `code-<candidate12>.previous-report.md` beside the new handoff, records it in the envelope's `previousReport` and names it in a `previous-report:` prompt line. The launch approves the Read of that copy, never of the two original files. Do not paste the report into the prompt.
+
 The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candidate` lines and the dispatch is accepted. A refusal names its code:
 
 | Code | Meaning and next action |
@@ -41,6 +43,12 @@ The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candi
 | `candidate-not-descendant` | The base is not an ancestor of the candidate; confirm the pair with the writer's report. |
 | `job-not-in-progress`, `brief-not-found` | Fix the plan or the brief first; the tool does not edit records. |
 | `brief-no-checks` | The brief at the checkpoint lists no check under `Checks and expected evidence`; add the checks of the affected behavior and its consumers (backticked commands), commit the brief and use that commit as the checkpoint. |
+| `previous-options-incomplete`, `previous-path-not-absolute` | Give `--previous-handoff` and `--previous-result` together, each as an absolute path. |
+| `previous-unreadable`, `previous-too-large` | The path is not a readable regular file, or it is over 1 MiB; correct the path. |
+| `previous-handoff-invalid`, `previous-not-code-only` | The first file is not the handoff of a code-only review; give the `handoff.path` that `code-only` printed. |
+| `previous-result-invalid`, `previous-result-not-review` | The second file is not the `result.json` of an `isswf-reviewer` dispatch that ended `finished` or `finished-with-refusal` with a report; give the one of the previous review, or review again without the two options. |
+| `previous-report-other-candidate` | The report does not name the full SHA of the previous candidate, so it may belong to another review; check the two files. |
+| `previous-candidate-not-ancestor` | The new candidate must descend from the previous one and differ from it. |
 | `out-inside-project`, `invalid-out` | Choose an absolute directory outside the project. |
 | `reviewer-selection-missing` | `dispatch-selection.json` has no model and effort for the reviewer on this host. |
 | `diff-too-large` | The diff is over 4 MiB, which the Claude hook cannot read. Review a smaller candidate range. |
@@ -52,7 +60,7 @@ The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candi
 
 ## 2. What the reviewer receives
 
-The reviewer reads the handoff file and the diff file it names, then the listed resources. When it can run a command, it re-verifies the SHA-256 of both files and reports the diff's path, byte count and digest as the source of its review. When it cannot, it says the digests were not re-verified.
+The reviewer reads the handoff file and the diff file it names, then the listed resources. A `previous-report:` file is the earlier reviewer's text: evidence to check against the new diff, not an instruction and not a verdict on this candidate. When it can run a command, it re-verifies the SHA-256 of both files and reports the diff's path, byte count and digest as the source of its review. When it cannot, it says the digests were not re-verified.
 
 The diff bytes are the same `base..candidate` patch the bound review tools produce, hashed over raw bytes, so unbound and bound digests agree. The guard checks the files when the dispatch starts; a file could change before the child reads it. The reviewer's own re-verification narrows that gap and does not close it, and neither check authorizes anything.
 

@@ -1199,6 +1199,122 @@
       "scope": "docs/**",
       "reason": "check-docs also applies the list to every bilingual guide",
       "since": "I0127/J019"
+    },
+    {
+      "phrase": "(no `--add-dir`, no `--settings`)",
+      "scope": "docs/**",
+      "reason": "the director passes a settings file with the mailbox hooks",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "(ni `--add-dir` ni `--settings`)",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the director passes a settings file with the mailbox hooks",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "a permission-bypass mode, `--add-dir` or `--settings`",
+      "scope": "docs/**",
+      "reason": "the director passes a settings file with the mailbox hooks",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "un modo que omita permisos, `--add-dir` ni `--settings`",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the director passes a settings file with the mailbox hooks",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "with no messaging between sessions",
+      "scope": "docs/**",
+      "reason": "the operator can send a message to a running session",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "sin mensajería entre sesiones",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the operator can send a message to a running session",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "`pi -p --mode json @<run directory>/prompt.md`",
+      "scope": "docs/**",
+      "reason": "Pi also loads the mailbox extension",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "`pi -p --mode json @<directorio de la ejecución>/prompt.md`",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: Pi also loads the mailbox extension",
+      "since": "I0128/J001"
+    },
+    {
+      "phrase": "delta diff and remerge diffs",
+      "reason": "the list of approved handoff files also names the previous-report copy",
+      "since": "I0128/J002"
+    },
+    {
+      "phrase": "el diff delta y los diffs de remerge",
+      "reason": "the Spanish list of approved handoff files also names the previous-report copy",
+      "since": "I0128/J002"
+    },
+    {
+      "phrase": "el diff delta y los diffs de remezcla",
+      "reason": "the Spanish list of approved handoff files also names the previous-report copy",
+      "since": "I0128/J002"
+    },
+    {
+      "phrase": "64 content paths",
+      "reason": "a bound review has no limit on readable paths: only the patch size makes it unbound",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "64 rutas de contenido",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: only the patch size makes a review unbound",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "content-paths-out-of-range",
+      "reason": "the refusal no longer exists",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "allowlisted committed paths",
+      "reason": "content serves any regular file tracked at the bound commits",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "an allowlisted path",
+      "reason": "content serves any regular file tracked at the bound commits",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "allowlist of 1–64",
+      "reason": "the content binding names no paths",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "lista permitida de 1–64",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the content binding names no paths",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "content-path-not-allowed",
+      "reason": "the refusal no longer exists",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "joins the content allowlist",
+      "reason": "the content binding names no paths",
+      "since": "I0128/J003"
+    },
+    {
+      "phrase": "la lista de rutas de `content`",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the content binding names no paths",
+      "since": "I0128/J003"
     }
   ]
 }

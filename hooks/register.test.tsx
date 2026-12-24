@@ -2506,6 +2506,63 @@ test(
   },
 );
 
+test(
+  'the director pane draws runs, agents and projects in that order, and reads the end of a run over the read limit',
+  DIRECTOR,
+  async ($, on) => {
+    const startedAt = '2026-12-17T09:00:00.000Z';
+    const run = (id: string, name: string) => `/state/runs/${id}/${name}`;
+    const [live, large, pi] = ['20261217T090001Z-00000001', '20261217T090002Z-00000002', '20261217T090003Z-00000003'];
+    const longLine = '20261217T090000Z-00000000';
+    const padding = `${JSON.stringify({ type: 'user', text: 'x'.repeat(1000) })}\n`.repeat(4300);
+    const files: Record<string, string> = {
+      [DIRECTOR_INVENTORY]: JSON.stringify({
+        schemaVersion: 1,
+        projects: [{ path: '/p', stateDir: '.factory', hosts: {} }],
+      }),
+      [run(live, 'run.json')]: JSON.stringify({ version: 1, host: 'claude', project: '/p', pid: 222, startedAt }),
+      [run(live, 'stream.jsonl')]:
+        `${JSON.stringify({ type: 'assistant', message: { role: 'assistant', model: 'opus', content: [] } })}\n`,
+      [run(large, 'run.json')]: JSON.stringify({ version: 1, host: 'claude', project: '/p', pid: 333, startedAt }),
+      [run(large, 'stream.jsonl')]:
+        `${padding}${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'Done.' })}\n`,
+      [run(pi, 'run.json')]: JSON.stringify({ version: 1, host: 'pi', project: '/p', pid: 333, startedAt }),
+      [run(pi, 'stream.jsonl')]: padding,
+      // Its last line alone is longer than the shorter tail, so no whole line can be read.
+      [run(longLine, 'run.json')]: JSON.stringify({ version: 1, host: 'claude', project: '/p', pid: 333, startedAt }),
+      [run(longLine, 'stream.jsonl')]:
+        `${padding}${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'y'.repeat(70_000) })}\n`,
+    };
+    const { reads } = engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, {
+      env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, ISSWF_DIRECTOR_STATE: '/state', XDG_DATA_HOME: '/d' },
+      files,
+    });
+    const tails: string[] = [];
+    on('process.run', (_: unknown, e: { argv: string[] }) => {
+      const isTail = e.argv[0] === 'tail';
+      if (isTail) tails.push(e.argv[2]);
+      // This host cuts an output of 1 MiB, so the shorter tail has to answer.
+      const isStdoutTruncated = isTail && Number(e.argv[2]) > 100_000;
+      const stdout = isTail ? files[e.argv.at(-1)!].slice(-Number(e.argv[2])) : '';
+      const exitCode = e.argv[0] === 'kill' && e.argv.at(-1) === '333' ? 1 : 0;
+      return { value: { exitCode, stdout, stderr: '', isStdoutTruncated, isStderrTruncated: false } };
+    });
+    await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
+    const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
+    expect(await text(ui, /^✓ p · claude/)).toMatch(/^✓ p · claude · terminada /);
+    expect(await text(ui, /^\? p · pi/)).toBe('? p · pi · desconocido · registro demasiado grande para leerlo aquí');
+    expect(await text(ui, /^\? p · claude/)).toBe(
+      '? p · claude · desconocido · registro demasiado grande para leerlo aquí',
+    );
+    expect(reads.filter((path) => path === run(large, 'stream.jsonl'))).toEqual([]);
+    expect([...new Set(tails)]).toEqual(['1048576', '65536']);
+    const drawn = JSON.stringify(await ui.find({ type: 'Box' }));
+    const order = ['Ejecuciones del director 3', 'Agentes en curso', '● p · '].map((title) => drawn.indexOf(title));
+    expect(order.every((at, index) => at > (order[index - 1] ?? -1))).toBe(true);
+    await ui.unmount();
+  },
+);
+
 test('the director pane keeps redrawing a live coordinator that has no subagents', DIRECTOR, async ($, on) => {
   const stream = '/state/runs/20261217T090000Z-00000000/stream.jsonl';
   const call = (command: string) =>

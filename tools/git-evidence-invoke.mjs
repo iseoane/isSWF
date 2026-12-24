@@ -64,7 +64,7 @@ export function checkArguments(operation, params, { chunked = false } = {}) {
       typeof params.path !== 'string'
     )
       throw Error(
-        'This content tool accepts only an allowlisted path, a base/candidate slot and an optional byte offset and length.',
+        'This content tool accepts only a path, a base/candidate slot and an optional byte offset and length.',
       );
     if (
       keys !== 'path,slot' &&

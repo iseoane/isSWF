@@ -23,7 +23,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Preparar planes y recibir issues | `tools/isswf-plan.mjs`, `tools/isswf-plan-core.mjs`, `tools/isswf-plan-edit.mjs`, `tools/isswf-plan-edit-core.mjs`, `tools/isswf-intake.mjs` |
 | Crear registros de intento y de revisión | `tools/isswf-record-new.mjs`, `tools/isswf-record-new-core.mjs` |
 | Registrar los proyectos con una configuración de isSWF | `tools/isswf-projects.mjs` |
-| Encargar una tarea concedida al coordinador de un proyecto e informar de sus sesiones | `tools/isswf-director.mjs` |
+| Encargar una tarea concedida al coordinador de un proyecto, informar de sus sesiones y pasar los mensajes del operador a una en curso | `tools/isswf-director.mjs`, `tools/isswf-director-mailbox-core.mjs`, `tools/isswf-director-mailbox-claude-hook.mjs`, `tools/isswf-director-mailbox-pi-extension.mjs` |
 | Delegar un rol en Claude o Pi mediante la vía fijada de acpx | `tools/isswf-dispatch.mjs`, `tools/isswf-dispatch-core.mjs`, `tools/isswf-claude-acp-wrapper.mjs`, `tools/isswf-dispatch-guard-core.mjs` |
 | Ejecutar las comprobaciones de verificación aprobadas e imprimir la tabla de comprobaciones | `tools/isswf-verify.mjs` |
 | Dar al revisor el diff exacto y comprobar que todo commit está revisado | `tools/isswf-handoff.mjs`, `tools/isswf-review-prepare.mjs`, `tools/isswf-handoff-core.mjs`, `tools/isswf-dispatch-guard-core.mjs`, `tools/check-quality.mjs` |

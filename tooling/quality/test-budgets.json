@@ -23,7 +23,7 @@
   "tests/fixture-repositories.mjs": 0,
   "tests/fsmonitor-orphans.mjs": 0,
   "tests/git-blobs.mjs": 19,
-  "tests/git-content.mjs": 124,
+  "tests/git-content.mjs": 231,
   "tests/git-evidence-mcp.mjs": 38,
   "tests/git-evidence.mjs": 52,
   "tests/git-fixture-helper.mjs": 17,
@@ -45,6 +45,7 @@
   "tests/isswf-command-guard.mjs": 1150,
   "tests/isswf-wait.mjs": 3,
   "tests/isswf-compaction.mjs": 18,
+  "tests/isswf-director-mailbox.mjs": 7,
   "tests/isswf-director.mjs": {
     "win32": 16,
     "linux": 11
@@ -60,7 +61,7 @@
   "tests/isswf-handoff-coverage-ranges.mjs": 571,
   "tests/isswf-handoff-coverage-resolutions.mjs": 178,
   "tests/isswf-handoff-coverage.mjs": 1500,
-  "tests/isswf-handoff.mjs": 1186,
+  "tests/isswf-handoff.mjs": 1375,
   "tests/isswf-initiatives-pi.mjs": 0,
   "tests/isswf-integrate-initiative.mjs": 3549,
   "tests/isswf-integrate-recovery.mjs": 252,

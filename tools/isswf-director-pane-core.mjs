@@ -321,7 +321,12 @@ async function readRun(fs, state, runId, cache) {
         return { ...base, state: 'unknown', reason: 'stream-unreadable', lastActivity: timeOf(streamInfo) };
       }
     } else if (typeof fs.readTail !== 'function' && streamInfo.size > MAX_UNRANGED_STREAM_BYTES) {
-      return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: timeOf(streamInfo) };
+      // Only Claude's outcome is in the end of its stream; Pi's rules need every event.
+      const tail =
+        meta.host === 'claude'
+          ? await fs.readLongTail?.(streamPath, CLAUDE_TAIL_BYTES).catch(() => undefined)
+          : undefined;
+      text = tail;
     } else {
       try {
         text = await fs.read(streamPath);
@@ -330,10 +335,15 @@ async function readRun(fs, state, runId, cache) {
       }
       if (meta.host === 'claude') text = tailOf(text, streamInfo.size > CLAUDE_TAIL_BYTES);
     }
-    outcome = meta.host === 'pi' ? piOutcome(completeLines(text), meta.project) : claudeOutcome(completeLines(text));
+    // A long stream that could not be read is cached as well: each failed read starts processes, and the pane draws every few seconds.
+    if (text === undefined) outcome = { terminal: 'unread' };
+    else
+      outcome = meta.host === 'pi' ? piOutcome(completeLines(text), meta.project) : claudeOutcome(completeLines(text));
     cache?.set(streamPath, { size: streamInfo.size, mtimeMs: stamp, host: meta.host, project: meta.project, outcome });
   }
   const endedAt = timeOf(streamInfo);
+  if (outcome.terminal === 'unread')
+    return { ...base, state: 'unknown', reason: 'stream-too-large-for-pane', lastActivity: endedAt };
   if (outcome.terminal === 'none') return { ...base, state: 'no-terminal' };
   if (outcome.terminal === 'failed') return { ...base, state: 'failed', reason: outcome.reason, endedAt };
   const questions = outcome.truncated ? [] : questionsOf(outcome.result);
@@ -521,7 +531,7 @@ function projectLines({ projects = [], error } = {}) {
 }
 
 export function directorLines(input = {}) {
-  return [...projectLines(input), ...runLines(input), ...subagentLines(input)];
+  return [...runLines(input), ...subagentLines(input), ...projectLines(input)];
 }
 
 const CARD_TEXT_MAX = 200;
@@ -624,7 +634,11 @@ function runCard({ runs = [], runsOmitted, runsError }, nameOf, t) {
           ? { mark: '✗', color: 'error', state: `${t.failed} ${minute(run.endedAt)} · ${clean(run.reason, 64)}` }
           : run.state === 'no-terminal'
             ? { ...MARKS['in-progress'], state: `${t.noTerminal} ${minute(run.lastActivity)}` }
-            : { mark: '?', color: 'warning', state: `${t.unknown} · ${clean(run.reason, 64)}` };
+            : {
+                mark: '?',
+                color: 'warning',
+                state: `${t.unknown} · ${t.reasons?.[run.reason] ?? clean(run.reason, 64)}`,
+              };
     return [
       { spans: [{ text: `${mark} ${project} · ${clean(run.host, 16) || t.unknown} · ${state}`, color }] },
       { dim: true, spans: [{ text: `    ${clean(run.runId, 32)}` }] },
@@ -634,8 +648,8 @@ function runCard({ runs = [], runsOmitted, runsError }, nameOf, t) {
 }
 
 /**
- * The Claude pane's drawing, as data: the running agents, which go first, and one card per project, then the projects it cannot
- * read and the recorded runs. A card is a title and rows of coloured spans; `t` holds the pane's labels in the session language.
+ * The Claude pane's drawing, as data, in the order it is drawn: the card of the recorded runs, the running agents, then one card per
+ * project and one for the projects it cannot read. A card is a title and rows of coloured spans; `t` holds the pane's labels in the session language.
  */
 export function directorView(input, t) {
   const { projects = [], error, subagents = [], subagentsOmitted = 0 } = input;
@@ -675,11 +689,11 @@ export function directorView(input, t) {
         ],
       })),
     });
-  return { agents, agentCount: agents.length + subagentsOmitted, cards: [...cards, ...runCard(ended, nameOf, t)] };
+  return { runs: runCard(ended, nameOf, t), agents, agentCount: agents.length + subagentsOmitted, cards };
 }
 
 /**
- * The Pi widget's lines within `maxLines`: the run and subagent sections come first and project lines take what room is left;
+ * The Pi widget's lines within `maxLines`: the run and subagent sections are drawn first and project lines take what room is left;
  * a section taller than `maxLines` is cut to its first lines plus a count of those left out.
  */
 export function directorWidgetLines(input = {}, maxLines) {
@@ -690,8 +704,8 @@ export function directorWidgetLines(input = {}, maxLines) {
   }
   const projects = projectLines(input);
   const room = maxLines - runs.length;
-  if (projects.length <= room) return [...projects, ...runs];
+  if (projects.length <= room) return [...runs, ...projects];
   if (room < 1) return runs;
   const shown = projects.slice(0, room - 1);
-  return [...shown, `+${projects.length - shown.length} more lines`, ...runs];
+  return [...runs, ...shown, `+${projects.length - shown.length} more lines`];
 }

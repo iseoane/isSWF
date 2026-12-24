@@ -159,6 +159,7 @@ try {
   await mkdir(workspace);
   initRepository(workspace, [], { git, localConfig: false });
   await writeFile(join(workspace, 'tracked.txt'), 'bound MCP identity\n');
+  await writeFile(join(workspace, 'untouched.txt'), 'never changed\n');
   await writeFile(join(workspace, 'binary.dat'), Buffer.from([0, 255, 10]));
   await writeFile(join(workspace, 'exact.txt'), Buffer.from([0xef, 0xbb, 0xbf, 0x62, 0x61, 0x73, 0x65, 0x0d, 0x0a]));
   gitRun(['add', '-A']);
@@ -181,11 +182,7 @@ try {
   const bindings = {
     'isswf.git-evidence/1': { ...common, outputBytes: 4096 },
     'isswf.git-evidence.diff/1': { ...common, outputBytes: 22000 },
-    'isswf.git-evidence.content/1': {
-      ...common,
-      outputBytes: 65536,
-      paths: ['tracked.txt', 'binary.dat', 'exact.txt', 'absent.txt'],
-    },
+    'isswf.git-evidence.content/1': { ...common, outputBytes: 65536 },
   };
 
   await check('initialize negotiates, ignores notifications, refuses unknown methods, answers ping', async () => {
@@ -313,6 +310,10 @@ try {
       assert.equal(ranged.content[1].text, 'this', 'a byte range returns exactly those committed bytes');
       const halfRange = await client.call('content', { slot: 'candidate', path: 'tracked.txt', offset: 7 });
       assert.equal(halfRange.isError, true, 'offset and length must be given together');
+      for (const slot of ['base', 'candidate']) {
+        const untouched = await client.call('content', { slot, path: 'untouched.txt' });
+        assert.equal(untouched.content[1].text, 'never changed\n', `an unchanged tracked file is served at ${slot}`);
+      }
       const absent = await client.call('content', { slot: 'candidate', path: 'absent.txt' });
       assert.equal(absent.isError, undefined);
       assert.equal(JSON.parse(absent.content[0].text).status, 'absent');
@@ -321,10 +322,10 @@ try {
 
   await check('CLI refusals surface as tool errors with their explicit reason', async () => {
     await withClient(bindings, async (client) => {
-      const refused = await client.call('content', { slot: 'candidate', path: 'unlisted.txt' });
+      const refused = await client.call('content', { slot: 'candidate', path: '../outside.txt' });
       assert.equal(refused.isError, true);
       assert.match(refused.content[0].text, /^\{"version":1,"status":"error"/u, 'the CLI refusal itself is returned');
-      assert.equal(JSON.parse(refused.content[0].text).reason, 'content-path-not-allowed');
+      assert.equal(JSON.parse(refused.content[0].text).reason, 'invalid-content-path');
     });
     const wrongRoot = {
       ...bindings,
@@ -409,10 +410,10 @@ try {
           ['diff', { chunk: 0 }, /positive integer/u],
           ['diff', { chunk: 1.5 }, /positive integer/u],
           ['diff', { chunk: '1' }, /positive integer/u],
-          ['content', { slot: 'candidate', path: 'tracked.txt', repository: workspace }, /allowlisted path/u],
-          ['content', { slot: 'candidate' }, /allowlisted path/u],
-          ['content', { slot: 'HEAD', path: 'tracked.txt' }, /allowlisted path/u],
-          ['content', { slot: 'candidate', path: 7 }, /allowlisted path/u],
+          ['content', { slot: 'candidate', path: 'tracked.txt', repository: workspace }, /accepts only a path/u],
+          ['content', { slot: 'candidate' }, /accepts only a path/u],
+          ['content', { slot: 'HEAD', path: 'tracked.txt' }, /accepts only a path/u],
+          ['content', { slot: 'candidate', path: 7 }, /accepts only a path/u],
           ['identity', [], /arguments/u],
           ['content', 'tracked.txt', /arguments/u],
         ]) {
@@ -533,7 +534,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await client.call('identity', {});
       await client.call('diff', {});
       for (const slot of ['base', 'candidate'])
-        for (const path of ['tracked.txt', 'exact.txt', 'binary.dat', 'absent.txt', 'unlisted.txt'])
+        for (const path of ['tracked.txt', 'exact.txt', 'binary.dat', 'absent.txt', '../outside.txt'])
           await client.call('content', { slot, path });
     });
     const after = await snapshot(workspace);
@@ -613,23 +614,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     assert.equal((await idle.close()).code, 0);
   });
 
-  await check('a maximal valid three-namespace binding stays within the Windows environment block budget', async () => {
-    const paths = Array.from({ length: 64 }, (_, index) => `${'d'.repeat(120)}${String(index).padStart(3, '0')}.txt`);
-    const maximal = {
-      ...common,
-      repository: 'C:\\' + 'r'.repeat(200),
-      gitExecutable: 'C:\\' + 'g'.repeat(200) + '\\git.exe',
-      baseSha: 'a'.repeat(64),
-      candidateSha: 'b'.repeat(64),
-    };
-    const text = JSON.stringify({
-      'isswf.git-evidence/1': { ...maximal, outputBytes: 8192 },
-      'isswf.git-evidence.diff/1': { ...maximal, outputBytes: 192000 },
-      'isswf.git-evidence.content/1': { ...maximal, outputBytes: 65536, paths },
-    });
-    assert.ok(text.length < 16000, `binding environment value is ${text.length} characters`);
-  });
-
   // Last: it adds a commit, so HEAD moves away from the identity fixture.
   await check(
     'a large diff is delivered as numbered chunks whose model-visible metadata and UTF-8 views fit the host inline bound',
@@ -652,12 +636,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const bigBindings = {
         'isswf.git-evidence/1': { ...common, candidateSha: large, outputBytes: 4096 },
         'isswf.git-evidence.diff/1': { ...common, baseSha: candidate, candidateSha: large, outputBytes: 192000 },
-        'isswf.git-evidence.content/1': {
-          ...common,
-          candidateSha: large,
-          outputBytes: 65536,
-          paths: ['huge.txt', 'big.txt', 'fits.txt'],
-        },
+        'isswf.git-evidence.content/1': { ...common, candidateSha: large, outputBytes: 65536 },
       };
       await withClient(bigBindings, async (client) => {
         const first = await client.call('diff', {});

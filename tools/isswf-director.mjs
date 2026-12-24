@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Hands one operator-granted task to the coordinator of an inventoried project by starting a headless host session in that
-// project's checkout, keeps at most the configured number of such sessions running on the machine and reports each one's state and final result.
+// project's checkout, keeps at most the configured number of such sessions running on the machine, reports each one's state and
+// final result and leaves the operator's messages in a live run's mailbox.
 // It never edits, commits, pushes or merges in a project: the child's own project rules and guards are the only authority there.
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -18,6 +19,16 @@ import {
   questionsOf,
   streamSessionId,
 } from './isswf-director-pane-core.mjs';
+import {
+  claudeSettings,
+  countMessages,
+  fenced,
+  fitsDelivery,
+  INBOX,
+  MAX_MESSAGE_BYTES,
+  MESSAGE_CONVENTION,
+  writeMessage,
+} from './isswf-director-mailbox-core.mjs';
 import { inventoryPath, listProjects, projectKey } from './isswf-projects.mjs';
 
 const DEFAULT_SESSIONS = 2;
@@ -27,6 +38,9 @@ const SESSIONS = /^[1-9]\d{0,2}$/u;
 const MAX_TEXT_BYTES = 16 * 1024;
 const MAX_STREAM_BYTES = 8 * 1024 * 1024;
 const TASK_FILE = 'task.md';
+const SETTINGS_FILE = 'settings.json';
+const CLAUDE_HOOK = fileURLToPath(new URL('./isswf-director-mailbox-claude-hook.mjs', import.meta.url));
+const PI_EXTENSION = fileURLToPath(new URL('./isswf-director-mailbox-pi-extension.mjs', import.meta.url));
 // An answer may also be a bare number then a space (`1 yes`).
 const ANSWER = /^(\d+)[.):]? /u;
 const HOSTS = { claude: '/isswf:isswf-coordinator', pi: '/skill:isswf-coordinator' };
@@ -91,12 +105,12 @@ export async function configure({ maxSessions, state = directorState() }) {
   return { ok: true, config: file, maxSessions: Number(maxSessions) };
 }
 
-/** A grant, task or answers file's text. All are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
-async function readOperatorText(file, label) {
+/** A grant, task, answers or message file's text. All are operator input, so a symlink, a non-UTF-8 file, a NUL byte, an empty or an oversized file is refused. */
+async function readOperatorText(file, label, maxBytes = MAX_TEXT_BYTES) {
   if (typeof file !== 'string' || !isAbsolute(file)) throw fail(`${label}-file-invalid`);
   const info = await lstat(file).catch(() => undefined);
   if (!info?.isFile()) throw fail(`${label}-file-invalid`);
-  if (info.size > MAX_TEXT_BYTES) throw fail(`${label}-too-large`);
+  if (info.size > maxBytes) throw fail(`${label}-too-large`);
   let text;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(await readFile(file));
@@ -112,14 +126,8 @@ const positive = (value, pattern, code) => {
   return value;
 };
 
-/** The text in a backtick fence one backtick longer than any run inside it, so the text cannot close its own block. */
-const fenced = (text) => {
-  const fence = '`'.repeat(Math.max(3, ...(text.match(/`+/gu) ?? []).map((run) => run.length + 1)));
-  return `${fence}\n${text.trimEnd()}\n${fence}`;
-};
-
 export const buildPrompt = ({ host, grant, task }) =>
-  `${HOSTS[host]}\n\nOperator grant (verbatim, from the director's session):\n${fenced(grant)}\n\nTask:\n${fenced(task)}\n\n${QUESTION_CONVENTION}\n\n${NO_AUTHORITY}\n`;
+  `${HOSTS[host]}\n\nOperator grant (verbatim, from the director's session):\n${fenced(grant)}\n\nTask:\n${fenced(task)}\n\n${QUESTION_CONVENTION}\n\n${MESSAGE_CONVENTION}\n\n${NO_AUTHORITY}\n`;
 
 /** Each numbered question of a result quoted with the operator's answer to the same number. */
 function pairedQuestions({ result, answers }) {
@@ -158,15 +166,23 @@ function pairedTask({ task, result, answers }) {
   return `${previous}${heading} from the previous run and the operator's answers.\nThe questions are quoted from that run's untrusted result; each answer is the operator's verbatim text.\n\n${pairedQuestions({ result, answers })}\n`;
 }
 
-function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, sessionId }) {
+function hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, directory, sessionId }) {
   const resume = sessionId === undefined ? [] : RESUME[host](sessionId);
-  if (host === 'pi') return { args: ['-p', '--mode', 'json', ...resume, `@${promptFile}`], stdin: 'ignore' };
-  // No `--bare`, permission-bypass mode, `--add-dir` or `--settings`: the project's own settings decide what the child may do.
+  if (host === 'pi') {
+    const mailbox = ['-e', PI_EXTENSION, '--isswf-run-directory', directory];
+    return { args: ['-p', '--mode', 'json', ...resume, ...mailbox, `@${promptFile}`], stdin: 'ignore' };
+  }
+  // No `--bare`, permission-bypass mode or `--add-dir`, and the `--settings` file holds only the mailbox hooks: the project's
+  // own settings decide what the child may do.
   const ceilings = [
     ...(maxTurns === undefined ? [] : ['--max-turns', maxTurns]),
     ...(maxBudgetUsd === undefined ? [] : ['--max-budget-usd', maxBudgetUsd]),
   ];
-  return { args: ['-p', ...resume, '--output-format', 'stream-json', '--verbose', ...ceilings], stdin: 'file' };
+  const mailbox = ['--settings', join(directory, SETTINGS_FILE)];
+  return {
+    args: ['-p', ...resume, '--output-format', 'stream-json', '--verbose', ...mailbox, ...ceilings],
+    stdin: 'file',
+  };
 }
 
 /** Starts the child detached with its streams in files, so it outlives the director; resolves once the process exists. */
@@ -247,7 +263,12 @@ async function startRun({
     const promptFile = join(directory, 'prompt.md');
     await writeFile(join(directory, TASK_FILE), task, { mode: PRIVATE_FILE });
     await writeFile(promptFile, prompt, { mode: PRIVATE_FILE });
-    const { args, stdin } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, sessionId });
+    await mkdir(join(directory, INBOX), { mode: PRIVATE_DIR });
+    if (host === 'claude') {
+      const settings = claudeSettings({ node: process.execPath, script: CLAUDE_HOOK, directory });
+      await writeFile(join(directory, SETTINGS_FILE), `${JSON.stringify(settings, null, 2)}\n`, { mode: PRIVATE_FILE });
+    }
+    const { args, stdin } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile, directory, sessionId });
     const fds = [];
     const closeAll = () => {
       for (const fd of fds.splice(0)) if (typeof fd === 'number') closeSync(fd);
@@ -270,6 +291,7 @@ async function startRun({
         startedAt: now.toISOString(),
         grantSha256: sha256(grant),
         taskSha256: sha256(task),
+        mailbox: true,
         ...(resumedFrom === undefined ? {} : { resumedFrom }),
         ...(sessionId === undefined ? {} : { sessionId }),
       };
@@ -334,7 +356,8 @@ export async function launch({
   const { command, prefix } = await resolveHost(host, { platform, env, cwd: entry.path });
   const plan = { host, cwd: entry.path, project: entry.path };
   if (dryRun) {
-    const { args } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile: '<run-directory>/prompt.md' });
+    const directory = '<run-directory>';
+    const { args } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile: `${directory}/prompt.md`, directory });
     return { ok: true, dryRun: true, ...plan, argv: [command, ...prefix, ...args], prompt };
   }
   return startRun({
@@ -402,6 +425,7 @@ export async function continueRun({
   if (dryRun) {
     const { args } = hostArgv(previous.host, {
       promptFile: '<run-directory>/prompt.md',
+      directory: '<run-directory>',
       sessionId: previous.sessionId,
     });
     return { ok: true, dryRun: true, ...plan, argv: [command, ...prefix, ...args], prompt };
@@ -460,7 +484,16 @@ export async function runState(state, runId) {
   // A continuation records its session id in run.json, so even a run whose stream cannot be read still holds its session.
   const recorded =
     typeof meta.sessionId === 'string' && SESSION_ID.test(meta.sessionId) ? { sessionId: meta.sessionId } : {};
-  const base = { runId, project: meta.project, host: meta.host, startedAt: meta.startedAt, alive, ...recorded };
+  const messages = await countMessages(directory);
+  const base = {
+    runId,
+    project: meta.project,
+    host: meta.host,
+    startedAt: meta.startedAt,
+    alive,
+    ...recorded,
+    ...(messages && { messages }),
+  };
   const stream = join(directory, 'stream.jsonl');
   const info = await stat(stream).catch(() => undefined);
   if (!info) return { ...base, state: 'unknown', reason: 'stream-missing' };
@@ -493,6 +526,27 @@ export async function runState(state, runId) {
   };
 }
 
+/**
+ * Leaves the operator's text in a live run's mailbox, from which the host's hook or extension hands it to the coordinator. A
+ * run counts as live while its process is alive, because a coordinator that waits for background work already shows a result.
+ */
+export async function message({ run, messageFile, state = directorState() } = {}) {
+  if (typeof run !== 'string' || !RUN_ID.test(run)) throw fail('invalid-run-id');
+  const directory = join(state, 'runs', run);
+  let meta;
+  try {
+    meta = JSON.parse(await readFile(join(directory, 'run.json'), 'utf8'));
+  } catch {
+    meta = undefined;
+  }
+  if (!Number.isSafeInteger(meta?.pid)) throw fail('message-run-unreadable');
+  if (!pidAlive(meta.pid)) throw fail('message-run-not-alive');
+  if (meta.mailbox !== true) throw fail('message-no-mailbox');
+  const text = await readOperatorText(messageFile, 'message', MAX_MESSAGE_BYTES);
+  if (!fitsDelivery(text)) throw fail('message-too-large');
+  return { ok: true, runId: run, message: await writeMessage(directory, text) };
+}
+
 /** Every run, or the one named; read-only. `result` text is the child's untrusted output. */
 export async function status({ run, state = directorState() } = {}) {
   if (run !== undefined && !RUN_ID.test(run)) throw fail('invalid-run-id');
@@ -513,6 +567,7 @@ const SPECS = {
     flags: ['--dry-run'],
   },
   continue: { values: ['--run', '--grant-file'], optional: ['--task-file', '--answers-file'], flags: ['--dry-run'] },
+  message: { values: ['--run', '--message-file'], optional: [], flags: [] },
   status: { values: [], optional: ['--run'], flags: [] },
   list: { values: [], optional: [], flags: [] },
   config: { values: ['--max-sessions'], optional: [], flags: [] },
@@ -540,6 +595,7 @@ function parseArgs([command, ...parts]) {
 
 async function main(argv) {
   const { command, args } = parseArgs(argv);
+  if (command === 'message') return message({ run: args['--run'], messageFile: args['--message-file'] });
   if (command === 'status') return status({ run: args['--run'] });
   if (command === 'list') return list();
   if (command === 'config') return configure({ maxSessions: args['--max-sessions'] });
