@@ -10,6 +10,7 @@ Integration: initiative-branch
 - Coordinator 2026-12-24: Mailbox design. The director attaches the delivery only to the run it starts: a settings file that holds nothing but hooks on Claude Code (`--settings`), and an extension on Pi (`-e`). No plugin hook and no environment variable is added, so other sessions and the agents a coordinator dispatches never load it. This changes the documented rule that the director never passes `--settings`; the reason for that rule stays, because the file carries no permission. Live probes on Linux with Claude Code 2.1.354 and Pi 1.10.0 showed delivery after a tool call and at the end of a turn, and on Claude Code also one or two seconds after sending while the coordinator waited for a background command, with a normal end of the session.
 - Coordinator 2026-12-24: Authority of a message. A message is the operator's own text inside the grant the run already has. It can answer, correct, narrow or redirect the work. A wider grant still needs `continue --grant-file`.
 - Coordinator 2026-12-24: J001 worker interrupted. The host stopped the first worker call after five minutes because the machine was low on memory, with work of another project running. No process of it remains, and its RED commit and its uncommitted changes are intact in the worktree. A second call continues attempt A001 in the same worktree. It takes the place of one of the three correction calls of the brief, so the total of worker calls stays at four and two correction cycles remain.
+- Coordinator 2026-12-24: J001 corrections of V001. The coordinator made the four small corrections itself, as the first of the two correction cycles that remain. The two worker calls of brief r2 are the two already made; a further worker call would use a correction cycle.
 
 ## Proposals
 
@@ -23,7 +24,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Review candidate ace0cdc9 (V001).
+- Next step: Review the corrections of V001 at 701ea5d5 (V002).
 
 ### Acceptance
 
