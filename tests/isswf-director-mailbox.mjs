@@ -76,7 +76,8 @@ const tool = (extra = {}) => ({ hook_event_name: 'PostToolUse', tool_name: 'Bash
 const shell = [{ id: 'task-1', type: 'shell' }];
 const quick = { intervalMs: 5 };
 const later = (action) => new Promise((done, reject) => setTimeout(() => action().then(done, reject), 40));
-const notification = (id) => `${JSON.stringify({ type: 'system', subtype: 'task_notification', task_id: id })}\n`;
+const taskEvent = (subtype, id) => `${JSON.stringify({ type: 'system', subtype, task_id: id })}\n`;
+const notification = (id) => taskEvent('task_notification', id);
 const runHook = (directory, input) =>
   new Promise((done, reject) => {
     const child = spawn(process.execPath, [hook, directory], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -174,7 +175,7 @@ try {
         assert.deepEqual(Object.keys(settings.hooks).sort(), ['PostToolUse', 'Stop']);
         const command = { type: 'command', command: process.execPath, args: [hook, own] };
         assert.deepEqual(settings.hooks.PostToolUse, [{ hooks: [command] }]);
-        assert.deepEqual(settings.hooks.Stop, [{ hooks: [{ ...command, timeout: 86400 }] }]);
+        assert.deepEqual(settings.hooks.Stop, [{ hooks: [{ ...command, timeout: 3900 }] }]);
       }
     }
   }
@@ -288,6 +289,19 @@ try {
     assert.ok(first.length <= 10000 && first.includes('aaaa') && first.includes('bbbb') && !first.includes('cccc'));
     assert.match((await respond(stop(), directory)).reason, /cccc/u);
 
+    // The host overrides a stop hook that continues too often without a tool call: the message stays waiting, not lost.
+    const again = stop({ stop_hook_active: true });
+    for (let index = 0; index < 7; index += 1) {
+      await send(runId, `Stop ${index}.`);
+      assert.equal((await respond(index === 0 ? stop() : again, directory)).decision, 'block');
+    }
+    await send(runId, 'One too many.');
+    assert.equal(await respond(again, directory), undefined);
+    assert.equal((await counts(runId)).waiting, 1);
+    assert.match((await respond(tool(), directory)).hookSpecificOutput.additionalContext, /One too many\./u);
+    await send(runId, 'After a tool call.');
+    assert.equal((await respond(again, directory)).decision, 'block');
+
     // Two hooks at once deliver it once.
     await send(runId, 'Only once.');
     const both = await Promise.all([runHook(directory, tool()), runHook(directory, stop())]);
@@ -335,8 +349,23 @@ try {
     assert.equal(released, undefined);
     assert.equal(await respond(waiting, directory, quick), undefined);
 
-    // Cases where it does not wait: a message sent afterwards stays waiting.
+    // A task resumed under the same id is waited for again.
+    await appendFile(stream, taskEvent('task_started', 'task-2'));
+    const [resumed] = await Promise.all([
+      respond(waiting, directory, quick),
+      later(() => send(runId, 'After the restart.')),
+    ]);
+    assert.match(resumed.reason, /After the restart\./u);
+
+    // A command that never ends does not hold the stop for ever.
     const fresh = await start();
+    await writeFile(join(fresh.directory, 'stream.jsonl'), '');
+    assert.equal(
+      await respond(stop({ background_tasks: shell }), fresh.directory, { intervalMs: 5, holdMs: 20 }),
+      undefined,
+    );
+
+    // Cases where it does not wait: a message sent afterwards stays waiting.
     for (const input of [
       stop(),
       stop({ background_tasks: [] }),

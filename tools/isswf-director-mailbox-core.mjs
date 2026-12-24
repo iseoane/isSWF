@@ -8,6 +8,8 @@ export const MAX_MESSAGE_BYTES = 8 * 1024;
 // Claude Code caps hook text at 10,000 characters.
 const MAX_DELIVERY_CHARS = 10_000;
 export const INBOX = 'inbox';
+// A background command that never ends would hold a session open; an hour covers a long agent run.
+export const STOP_HOLD_MS = 60 * 60 * 1000;
 const PENDING = /^\d{15}-[0-9a-f]{8}\.msg$/u;
 const HANDED = /^\d{15}-[0-9a-f]{8}\.handed$/u;
 const LABEL_START = "Operator message (verbatim, from the director's session";
@@ -88,14 +90,14 @@ export async function countMessages(directory) {
 
 /**
  * The settings file the director passes to Claude Code: two command hooks in exec form, so no shell reads a path, and no
- * other key, so it grants no permission. The `Stop` hook can wait for a day; the host's default ends it sooner.
+ * other key, so it grants no permission. The `Stop` hook ends its own wait, so the host's timeout only has to be longer.
  */
 export function claudeSettings({ node, script, directory }) {
   const command = { type: 'command', command: node, args: [script, directory] };
   return {
     hooks: {
       PostToolUse: [{ hooks: [command] }],
-      Stop: [{ hooks: [{ ...command, timeout: 24 * 60 * 60 }] }],
+      Stop: [{ hooks: [{ ...command, timeout: STOP_HOLD_MS / 1000 + 300 }] }],
     },
   };
 }
