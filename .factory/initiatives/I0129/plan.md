@@ -98,13 +98,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S, two small fixes to development and report tools
 - Objective: The methodology report blames no resource for a sentence about another one, and a budget edit measures only the scripts it changes
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: The worker makes the change from brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -112,15 +112,20 @@ Integration: initiative-branch
 - When only the budgets file changed, the budget check measures the scripts whose entry is new or different. It still measures every script when it cannot compare, or when something that moves every count changed.
 - The initiative check on Linux and CI still apply every budget, and the guides in both languages say so.
 
+### Evidence
+
+- Review V001 pass; job tier passed with its stamp at fd843adc181d3fceaf2481a0bf287b3d3cf6dcf0
+- merge risk: low (V001)
+
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S, one rule that labels a recorded run
 - Objective: A run without a job is not shown under the job that its task text happens to cite
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J005 is integrated.
+- Next step: The coordinator makes the change from brief r1.
 
 ### Acceptance
 
