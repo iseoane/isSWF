@@ -18,13 +18,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, a new command, one delivery for each host and a changed launch contract
 - Objective: The operator can send a message to a coordinator that the director started, and it receives it without stopping the run
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Review the corrections of V001 at 5d2412ef (V002).
+- Next step: None.
 
 ### Acceptance
 
@@ -33,6 +33,11 @@ Integration: initiative-branch
 - `status` shows how many messages wait and how many were handed to the host, also for a run that ended with messages waiting.
 - Sessions that the director did not start are unchanged. The settings file of a run holds only hooks.
 - The guides in both languages and the director skill describe it, with its limits.
+
+### Evidence
+
+- V001 and V002 pass; job tier passed with a stamp at 5d2412ef (41 rows); live probe on Claude and Pi on Linux
+- merge risk: medium (V002)
 
 ## J002
 
