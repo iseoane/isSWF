@@ -13,6 +13,8 @@
     "tools/isswf-record-new-core.mjs",
     "tools/isswf-projects.mjs",
     "tools/isswf-director.mjs",
+    "tools/isswf-director-mailbox-claude-hook.mjs",
+    "tools/isswf-director-mailbox-pi-extension.mjs",
     "tools/isswf-host-command.mjs",
     "tools/isswf-handoff.mjs",
     "tools/isswf-handoff-core.mjs",

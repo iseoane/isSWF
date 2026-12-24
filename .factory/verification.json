@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "ed6238b3fb50b842d2c89ca85bf2efe4e31c8bd39b392c5d46f60e3ac6896012"
+      "sha256": "a01a6b07be77429eba3f49a5bc48e0e81fec7a85a24ae92c332b3ac1280dc7ce"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -1384,6 +1384,25 @@
       "covers": [
         "tools/isswf-director.mjs",
         "tests/isswf-director.mjs",
+        "tools/"
+      ],
+      "timeoutSeconds": 300
+    },
+    {
+      "id": "isswf-director-mailbox",
+      "argv": [
+        "node",
+        "tests/isswf-director-mailbox.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-director.mjs",
+        "tests/isswf-director-mailbox.mjs",
         "tools/"
       ],
       "timeoutSeconds": 300

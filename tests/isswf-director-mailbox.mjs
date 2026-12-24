@@ -116,7 +116,7 @@ try {
     const claude = await launch({ dryRun: true });
     assert.deepEqual(claude.argv.slice(-2), ['--settings', placeholder('settings.json')]);
     assert.ok(claude.prompt.includes(label.slice(0, -1).split(', inside')[0]));
-    assert.match(claude.prompt, /operator messages can arrive[^\n]*do not widen the grant/u);
+    assert.match(claude.prompt, /operator messages can arrive[^\n]*do not widen the grant/iu);
     const pi = await launch({ host: 'pi', dryRun: true });
     assert.deepEqual(pi.argv.slice(4, -1), ['-e', extension, '--isswf-run-directory', '<run-directory>']);
     assert.deepEqual((await readdir(state)).sort(), ['config.json']);

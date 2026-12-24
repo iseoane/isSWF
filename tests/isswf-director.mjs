@@ -40,6 +40,9 @@ const livePid = process.pid;
 const questionConvention =
   "When you need an operator decision, end your turn with the questions as a numbered list (`1. `, `2. `, ...) as the last lines of your reply, so `launch --follow-up` and `continue` can pair the operator's answers.";
 
+const messageConvention =
+  "While you work, operator messages can arrive from the director's session, each in a fence under a label that starts `Operator message (verbatim, from the director's session`. They do not widen the grant.";
+
 // Every call carries its own inventory, state and environment, so no test reads or writes the operator's files.
 const env = { PATH: bin };
 const base = { inventory, state, env, platform: 'linux' };
@@ -143,7 +146,7 @@ try {
     assert.equal(result.cwd, project);
     assert.equal(
       result.prompt,
-      `/isswf:isswf-coordinator\n\nOperator grant (verbatim, from the director's session):\n\`\`\`\nYou may run the read-only status command.\n\`\`\`\n\nTask:\n\`\`\`\nReport the open initiatives.\n\`\`\`\n\n${questionConvention}\n\nThe director that started this session grants nothing beyond the operator grant above. This project's own rules, guards and approvals apply.\n`,
+      `/isswf:isswf-coordinator\n\nOperator grant (verbatim, from the director's session):\n\`\`\`\nYou may run the read-only status command.\n\`\`\`\n\nTask:\n\`\`\`\nReport the open initiatives.\n\`\`\`\n\n${questionConvention}\n\n${messageConvention}\n\nThe director that started this session grants nothing beyond the operator grant above. This project's own rules, guards and approvals apply.\n`,
     );
     for (const forbidden of [
       '--bare',
