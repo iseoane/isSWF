@@ -23,13 +23,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one read-only command over a record format that another tool already reads
 - Objective: One command shows what a recorded agent run spent on calls that gave nothing
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: A worker makes the change from brief r1.
+- Next step: None.
 
 ### Acceptance
 
@@ -40,15 +40,20 @@ Integration: initiative-branch
 - It works for a project of another kind, with a test there.
 - The guides in both languages describe it.
 
+### Evidence
+
+- V002 pass at db0c9cbd, job tier stamp at cb33421c
+- merge risk: low (V002)
+
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one procedure and its template
 - Objective: A retrospective uses the measured waste, and its changes to a skill keep the skill short
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J001 is integrated.
+- Next step: Coordinator change on branch i0129-j002-a001.
 
 ### Acceptance
 
