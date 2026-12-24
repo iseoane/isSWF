@@ -2698,177 +2698,14 @@ else process.stdin.on('end', () => process.exit(7));
       const identity = bindings['isswf.git-evidence/1'];
       assert.deepEqual([identity.baseSha, identity.candidateSha], [checkpoint, candidate]);
       assert.equal(identity.repository, project);
-      assert.ok(bindings['isswf.git-evidence.content/1'].paths.includes('reviewed.txt'));
+      const { repository, baseSha, candidateSha, outputBytes, ...rest } = bindings['isswf.git-evidence.content/1'];
+      assert.deepEqual([repository, baseSha, candidateSha, outputBytes], [project, checkpoint, candidate, 65536]);
+      assert.deepEqual(
+        Object.keys(rest).sort(),
+        ['gitExecutable', 'timeoutMs', 'version'],
+        'no list of readable paths',
+      );
     };
-
-    // The consumer files the envelope lists join the content allowlist, so a bound reviewer reads them at the candidate; they fill only the room the changed paths leave under the 64-path limit.
-    {
-      const { reviewBindings } = await import(pathToFileURL(join(source, 'tools/git-evidence-bindings.mjs')));
-      const made = await handoff('claude');
-      const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
-      const withConsumers = async (files) => {
-        const path = join(root, `handoff-consumers-${files.length}.json`);
-        await writeFile(
-          path,
-          `${JSON.stringify({ ...envelope, consumers: { path: join(root, 'x.consumers.json'), bytes: 1, sha256: '0'.repeat(64), source: 'git-grep', files, truncated: [] } })}\n`,
-        );
-        const lines = made.promptLines.map((line) => (line.startsWith('handoff: ') ? `handoff: ${path}` : line));
-        return (await reviewBindings({ project, task: taskFor(lines) }))['isswf.git-evidence.content/1'].paths;
-      };
-      const paths = await withConsumers(['src/user.mjs', 'tests/user.test.mjs', 'reviewed.txt']);
-      assert.deepEqual(
-        paths.slice(-2),
-        ['src/user.mjs', 'tests/user.test.mjs'],
-        'the consumer files are allowlisted once, after the changed paths',
-      );
-      assert.equal(paths.filter((path) => path === 'reviewed.txt').length, 1);
-      const many = await withConsumers(Array.from({ length: 80 }, (_, i) => `src/c${i}.mjs`));
-      assert.equal(many.length, 64, 'the consumers fill the room under the limit and never push the review to unbound');
-      // A listed entry that is not a repository-relative forward-slash path is skipped, so it cannot make the binding refuse the whole review.
-      const malformed = await withConsumers([
-        '/etc/passwd',
-        'src\\win.mjs',
-        '../outside.mjs',
-        'C:/drive.mjs',
-        'src/glob*.mjs',
-        '',
-        'src/good.mjs',
-      ]).catch((error) => `refused: ${error.message}`);
-      assert.deepEqual(
-        malformed,
-        [...(await withConsumers([])), 'src/good.mjs'],
-        'only the well-formed consumer path joins the allowlist',
-      );
-      assert.ok(
-        !paths.includes('src/other.mjs') && !(await withConsumers([])).includes('src/user.mjs'),
-        'only the listed files are admitted',
-      );
-    }
-
-    // The brief's `Referenced input paths` and then its `Impact map` paths join the content allowlist after the changed paths, `REVIEW.md` and the brief and before the consumers, so a bound reviewer reads the files the brief names; only existing files count, and they fill only the room under the limit.
-    {
-      const { reviewBindings } = await import(pathToFileURL(join(source, 'tools/git-evidence-bindings.mjs')));
-      const briefAt = (revision) => `.factory/initiatives/I0001/jobs/J001/brief-r${revision}.md`;
-      const withField = (field) =>
-        `# brief\n\n## Inputs and bases\n\n${field}\n- Grounding or prior evidence: \`src/other.mjs\` read at the base.\n`;
-      const manyInputs = Array.from({ length: 70 }, (_, i) => `inputs/f${i}.md`);
-      const mapped = ['src/map-a.mjs', 'src/map-b.mjs'];
-      for (const name of [
-        'docs/in-a.md',
-        'src/in-b.mjs',
-        'docs/dir/inside.md',
-        'src/other.mjs',
-        ...mapped,
-        ...manyInputs,
-      ])
-        await put(join(project, name), `${name}\n`);
-      await put(
-        join(project, briefAt(6)),
-        withField(
-          '- Referenced input paths: `docs/in-a.md:12-30`, `src/in-b.mjs`, `docs/dir`, `docs/missing.md`, `src\\win.mjs`, `docs/in-a.md`.',
-        ),
-      );
-      await put(
-        join(project, briefAt(7)),
-        withField('- Referenced input paths:\n  - `docs/in-a.md:12-30`\n  - `src/in-b.mjs:3`\n  - `docs/dir`'),
-      );
-      await put(
-        join(project, briefAt(8)),
-        withField(`- Referenced input paths: ${manyInputs.map((name) => `\`${name}\``).join(', ')}.`),
-      );
-      // The map comes first in the brief, so the list order is the fields' order and not the text's.
-      await put(
-        join(project, briefAt(10)),
-        withField(
-          '- Impact map: read at the target base, `src/map-a.mjs:12`.\n  - Code: `reviewBindings` in `src/map-b.mjs:3-9`.\n  - Also: `docs/dir`, `docs/missing.md`, `src\\win.mjs`, `docs/in-a.md`, `src/map-a.mjs`.\n- Referenced input paths: `docs/in-a.md`',
-        ),
-      );
-      await put(
-        join(project, briefAt(11)),
-        withField(
-          `- Referenced input paths: \`docs/in-a.md\`\n- Impact map:\n  - ${manyInputs.map((name) => `\`${name}\``).join(', ')}`,
-        ),
-      );
-      const commit = (message) => {
-        git('add', '-A');
-        git(
-          '-c',
-          'user.name=Fixture',
-          '-c',
-          'user.email=fixture@example.invalid',
-          '-c',
-          'commit.gpgsign=false',
-          'commit',
-          '-qm',
-          message,
-        );
-        return git('rev-parse', 'HEAD');
-      };
-      const inputsBase = commit('briefs with referenced inputs');
-      await put(join(project, 'reviewed.txt'), 'second candidate change\n');
-      const inputsCandidate = commit('inputs candidate');
-      const contentPaths = async (briefPath, consumers = []) => {
-        const made = await reviewHandoff({
-          project,
-          initiative: 'I0001',
-          job: 'J001',
-          brief: BRIEF,
-          checkpoint: inputsBase,
-          base: inputsBase,
-          candidate: inputsCandidate,
-          out: join(root, `handoff-inputs-${briefPath.slice(-5, -3)}`),
-          host: 'claude',
-        });
-        const envelope = JSON.parse(await readFile(made.handoff.path, 'utf8'));
-        const path = join(root, `handoff-inputs-${briefPath.slice(-5, -3)}.json`);
-        await writeFile(
-          path,
-          `${JSON.stringify({ ...envelope, consumers: { path: join(root, 'x.consumers.json'), bytes: 1, sha256: '0'.repeat(64), source: 'git-grep', files: consumers, truncated: [] } })}\n`,
-        );
-        const lines = made.promptLines.map((line) => (line.startsWith('handoff: ') ? `handoff: ${path}` : line));
-        const task = `Review the candidate.\nbrief: ${briefPath}\ncheckpoint ${inputsBase}\nbase ${inputsBase}\n${lines.join('\n')}\n`;
-        return (await reviewBindings({ project, task }))['isswf.git-evidence.content/1'].paths;
-      };
-      const head = (revision) => ['reviewed.txt', 'REVIEW.md', briefAt(revision)];
-      assert.deepEqual(
-        await contentPaths(briefAt(6), ['src/user.mjs', 'docs/in-a.md']),
-        [...head(6), 'docs/in-a.md', 'src/in-b.mjs', 'src/user.mjs'],
-        'the two existing input files join once, after the brief and before the consumers; the line suffix is dropped and the directory, missing, malformed and other-field paths are skipped',
-      );
-      assert.deepEqual(
-        await contentPaths(briefAt(7)),
-        [...head(7), 'docs/in-a.md', 'src/in-b.mjs'],
-        'nested bullets under the label are read too',
-      );
-      const crowded = await contentPaths(briefAt(8), ['src/user.mjs']);
-      assert.deepEqual(
-        crowded,
-        [...head(8), ...manyInputs.slice(0, 61)],
-        'the inputs fill the room under the limit, never refuse the review, and leave the consumers out',
-      );
-      assert.deepEqual(
-        await contentPaths(BRIEF, ['src/user.mjs']),
-        ['reviewed.txt', 'REVIEW.md', BRIEF, 'src/user.mjs'],
-        'a brief without the field gives the allowlist without inputs',
-      );
-      assert.deepEqual(
-        await contentPaths(briefAt(9), ['src/user.mjs']),
-        ['reviewed.txt', 'REVIEW.md', briefAt(9), 'src/user.mjs'],
-        'a brief that cannot be read at the checkpoint adds nothing and does not refuse the launch',
-      );
-      assert.deepEqual(
-        await contentPaths(briefAt(10), ['src/user.mjs', 'src/map-b.mjs']),
-        [...head(10), 'docs/in-a.md', ...mapped, 'src/user.mjs'],
-        'the existing impact map files join once, after the referenced inputs and before the consumers; the line suffix is dropped and the directory, missing, malformed, symbol and other-field values are skipped',
-      );
-      assert.deepEqual(
-        await contentPaths(briefAt(11), ['src/user.mjs']),
-        [...head(11), 'docs/in-a.md', ...manyInputs.slice(0, 60)],
-        'a long impact map fills the room under the limit and does not refuse the review',
-      );
-      // Later cases diff from the shared checkpoint, so this block's files and commits leave with it.
-      git('reset', '--hard', candidate);
-    }
 
     // Both hosts' launches refuse a job review beyond the rounds of the brief's budget line before acpx starts; the record being prepared is not counted.
     {
@@ -3600,7 +3437,7 @@ else process.stdin.on('end', () => process.exit(7));
       'Windows environment names compare case-insensitively, so inherited bindings do not reach a non-reviewer',
     );
 
-    // A binding the validators reject stops the launch with binding-refused before acpx starts or a record exists.
+    // A changed file whose name holds glob characters does not refuse the launch or turn it unbound.
     await put(join(project, 'odd[1].txt'), 'glob\n');
     git('add', '-A');
     git(
@@ -3630,19 +3467,9 @@ else process.stdin.on('end', () => process.exit(7));
         })
       ).promptLines,
     );
-    await assert.rejects(
-      run('reviewer-odd-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: oddTask }),
-      (error) => {
-        assert.equal(error.code, 'binding-refused', error.message);
-        return true;
-      },
-    );
-    assert.equal(await exists(recordDirFor('reviewer-odd-path')), false, 'a refused binding writes no record');
-    assert.equal(
-      await exists(envFor('reviewer-odd-path', 'ok').STANDIN_RECORD),
-      false,
-      'a refused binding starts no process',
-    );
+    const oddPath = await run('reviewer-odd-path', 'ok', { agent: 'claude', role: 'isswf-reviewer', task: oddTask });
+    assert.equal(oddPath.status, 'finished');
+    assert.ok(oddPath.argv.includes('--mcp-config'), 'the review stays bound');
 
     // A handoff path that cannot be granted as a Read rule refuses the launch before any record directory or file exists, on the bound launch shape.
     const commaTask = taskFor(
@@ -3777,7 +3604,7 @@ else process.stdin.on('end', () => process.exit(7));
     );
     assert.equal(unboundPiRecorded.env.PI_ACP_PI_COMMAND, undefined, 'an unbound review needs no evidence wrapper');
 
-    // A review that names more content paths than the binding allows is dispatched unbound the same way, on Claude.
+    // Only the size of the patch makes a review unbound: one with many changed files keeps its bound evidence.
     for (let index = 0; index < 66; index += 1)
       await put(join(project, 'wide', `file-${String(index).padStart(2, '0')}.txt`), `change ${index}\n`);
     git('add', '-A');
@@ -3804,23 +3631,39 @@ else process.stdin.on('end', () => process.exit(7));
       out: join(root, 'handoff-wide'),
       host: 'claude',
     });
-    const wideTask = `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${largeCandidate}\n${wideHandoff.promptLines.join('\n')}\n`;
-    const unboundClaude = await run('reviewer-over-paths-unbound-claude', 'ok', {
+    const wideBound = await run('reviewer-many-files-bound-claude', 'ok', {
       agent: 'claude',
       role: 'isswf-reviewer',
-      task: wideTask,
+      task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${largeCandidate}\n${wideHandoff.promptLines.join('\n')}\n`,
+    });
+    assert.equal(wideBound.status, 'finished');
+    assert.ok(wideBound.argv.includes('--mcp-config'), 'a review with 66 changed files is launched bound');
+    assert.match(wideBound.note ?? '', /within the bound-evidence limits/u);
+
+    // The same over-limit patch, on Claude.
+    const overHandoff = await reviewHandoff({
+      project,
+      initiative: 'I0001',
+      job: 'J001',
+      brief: BRIEF,
+      checkpoint,
+      base: oddCandidate,
+      candidate: largeCandidate,
+      out: join(root, 'handoff-large-claude'),
+      host: 'claude',
+    });
+    const unboundClaude = await run('reviewer-over-limit-unbound-claude', 'ok', {
+      agent: 'claude',
+      role: 'isswf-reviewer',
+      task: `Review the candidate.\nbrief: ${BRIEF}\ncheckpoint ${checkpoint}\nbase ${oddCandidate}\n${overHandoff.promptLines.join('\n')}\n`,
     });
     assert.equal(unboundClaude.status, 'finished');
-    assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-paths review is recorded as unbound');
+    assert.equal(unboundClaude.evidence, 'unbound-handoff', 'an over-limit review is recorded as unbound');
     assert.ok(
-      (await savedPrompt('reviewer-over-paths-unbound-claude')).endsWith(`\n\n${toolNotice(['Read'])}`),
+      (await savedPrompt('reviewer-over-limit-unbound-claude')).endsWith(`\n\n${toolNotice(['Read'])}`),
       'an unbound Claude reviewer is told its profile tools only, with no evidence tool',
     );
-    assert.match(
-      unboundClaude.note ?? '',
-      /content-paths-out-of-range/u,
-      'the unbound launch names the path-limit refusal',
-    );
+    assert.match(unboundClaude.note ?? '', /diff-output-limit/u, 'the unbound launch names the limit refusal');
     assert.match(
       unboundClaude.note ?? '',
       /`\.agents\/\*\*` allowlist rule/u,
@@ -3837,7 +3680,7 @@ else process.stdin.on('end', () => process.exit(7));
       'an unbound Claude review attaches no evidence server',
     );
     const unboundClaudeRecorded = JSON.parse(
-      await readFile(envFor('reviewer-over-paths-unbound-claude', 'ok').STANDIN_RECORD, 'utf8'),
+      await readFile(envFor('reviewer-over-limit-unbound-claude', 'ok').STANDIN_RECORD, 'utf8'),
     );
     assert.equal(
       unboundClaudeRecorded.env.ENABLE_TOOL_SEARCH,
@@ -3846,26 +3689,26 @@ else process.stdin.on('end', () => process.exit(7));
     );
     // The unbound reviewer reads its evidence from the handoff files under deny-all, so the launch carries a handoff
     // permission policy that approves the Read of exactly those files — here the envelope and its diff — and nothing else.
-    const widePolicyAt = unboundClaude.argv.indexOf('--permission-policy');
-    assert.ok(widePolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
+    const overPolicyAt = unboundClaude.argv.indexOf('--permission-policy');
+    assert.ok(overPolicyAt > 0, 'an unbound Claude review carries a handoff permission policy next to deny-all');
     assert.ok(unboundClaude.argv.includes('--deny-all'), 'the handoff policy narrows deny-all, it does not replace it');
     assert.deepEqual(
-      JSON.parse(await readFile(unboundClaude.argv[widePolicyAt + 1], 'utf8')),
-      { autoApprove: [wideHandoff.handoff.path, wideHandoff.envelope.diff.path].map((path) => `Read ${path}`) },
+      JSON.parse(await readFile(unboundClaude.argv[overPolicyAt + 1], 'utf8')),
+      { autoApprove: [overHandoff.handoff.path, overHandoff.envelope.diff.path].map((path) => `Read ${path}`) },
       'the policy approves the Read of exactly the handoff files the envelope names',
     );
     // A ranged Read is titled `Read <path> (start - end)`, which no exact policy rule covers, so the launch also allows ranged reads through the Read allowlist; one exact rule per verified file keeps the grant inside those files.
-    const wideAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
-    assert.ok(wideAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
+    const overAllowedAt = unboundClaude.argv.indexOf('--allowed-tools');
+    assert.ok(overAllowedAt > 0, 'an unbound Claude review grants the handoff files in the Read allowlist');
     assert.deepEqual(
-      unboundClaude.argv[wideAllowedAt + 1].split(','),
-      [wideHandoff.handoff.path, wideHandoff.envelope.diff.path]
+      unboundClaude.argv[overAllowedAt + 1].split(','),
+      [overHandoff.handoff.path, overHandoff.envelope.diff.path]
         .map((path) => `Read(${nativeReadRule(path)})`)
         .concat(factoryDirectoryRules),
       'the allowlist grants exactly the verified handoff files, one rule per file',
     );
     assert.equal(
-      unboundClaude.argv[wideAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
+      unboundClaude.argv[overAllowedAt + 1].split(',').filter((entry) => entry.includes('*')).length,
       2,
       'the allowlist emits no glob rule except the factory .agents and .factory/templates directories',
     );

@@ -298,14 +298,14 @@ const EVIDENCE_ROUTES = {
 
 /**
  * The reviewer's evidence decision, made before acpx starts: a pair within the binding limits stays bound, and a pair over
- * the bound diff or content-path limit dispatches unbound — the reviewer reads the handoff diff file, which the dispatch
+ * the bound diff limit dispatches unbound — the reviewer reads the handoff diff file, which the dispatch
  * guard verified against its envelope up to the handoff's 4 MiB limit. Every other binding failure still refuses.
  */
 async function reviewerBindings(project, task) {
   try {
     return { bindings: await reviewBindings({ project, task }) };
   } catch (error) {
-    if (error.code !== 'diff-output-limit' && error.code !== 'content-paths-out-of-range') throw error;
+    if (error.code !== 'diff-output-limit') throw error;
     return { unboundReason: `${error.code}: ${error.message}` };
   }
 }

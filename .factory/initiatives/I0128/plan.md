@@ -41,13 +41,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one option of one command and the file list of the reviewer launch
 - Objective: A second review of a change without a job receives the previous report and the right round
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: None.
 
 ### Acceptance
 
@@ -56,15 +56,20 @@ Integration: initiative-branch
 - Without the option, the handoff is the same as today.
 - The guides in both languages describe it.
 
+### Evidence
+
+- Review V002 pass on the exact head; job tier passed with stamp at 89df78ae (58 rows)
+- merge risk: high (V002)
+
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, an access boundary shared by both hosts, with an independent security review
 - Objective: A bound reviewer can read any regular file tracked at the bound base or candidate
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J002 is integrated.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 

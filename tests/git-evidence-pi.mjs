@@ -38,6 +38,7 @@ try {
   await Promise.all([mkdir(workspace), mkdir(profile)]);
   initRepository(workspace, [], { git, localConfig: false });
   await writeFile(join(workspace, 'tracked.txt'), 'bound Pi identity\n');
+  await writeFile(join(workspace, 'untouched.txt'), 'never changed\n');
   await writeFile(join(workspace, 'binary.dat'), Buffer.from([0, 255, 10]));
   await writeFile(join(workspace, 'exact.txt'), Buffer.from([0xef, 0xbb, 0xbf, 0x62, 0x61, 0x73, 0x65, 0x0d, 0x0a]));
   const nearLimit = 'x'.repeat(63) + '\n';
@@ -89,11 +90,7 @@ try {
     outputBytes: 4096,
   };
   const diffBinding = { ...binding, outputBytes: 22000 };
-  const contentBinding = {
-    ...binding,
-    outputBytes: 65536,
-    paths: ['tracked.txt', 'binary.dat', 'exact.txt', 'near-limit.txt', 'escape-heavy.txt'],
-  };
+  const contentBinding = { ...binding, outputBytes: 65536 };
   process.env.PI_SUBAGENT_EXTENSION_BINDINGS = JSON.stringify({
     'isswf.git-evidence/1': binding,
     'isswf.git-evidence.diff/1': diffBinding,
@@ -269,15 +266,25 @@ try {
   assert.equal(binaryEvidence.contentTextEncoding, 'unavailable-non-utf8');
   assert.equal(binaryEvidence.content, 'AP8K');
   assert.equal(binaryResult.content.length, 1, 'invalid UTF-8 remains base64-only');
+  for (const slot of ['base', 'candidate']) {
+    const untouched = await contentTool.execute(
+      `content-untouched-${slot}`,
+      { slot, path: 'untouched.txt' },
+      new AbortController().signal,
+      () => {},
+      session.extensionRunner.createToolContext(`content-untouched-${slot}`, undefined),
+    );
+    assert.equal(untouched.content[1].text, 'never changed\n', `an unchanged tracked file is served at ${slot}`);
+  }
   const refusedPath = await contentTool.execute(
     'content-not-allowed',
-    { slot: 'candidate', path: 'unlisted.txt' },
+    { slot: 'candidate', path: '../outside.txt' },
     new AbortController().signal,
     () => {},
     session.extensionRunner.createToolContext('content-not-allowed', undefined),
   );
   assert.equal(refusedPath.isError, true);
-  assert.equal(JSON.parse(refusedPath.content[0].text).reason, 'content-path-not-allowed');
+  assert.equal(JSON.parse(refusedPath.content[0].text).reason, 'invalid-content-path');
   await assert.rejects(
     () =>
       contentTool.execute(
@@ -287,7 +294,7 @@ try {
         () => {},
         session.extensionRunner.createToolContext('content-extra-args', undefined),
       ),
-    /allowlisted path/u,
+    /accepts only a path/u,
   );
   const capturedResult = await diffTool.execute(
     'diff-captured-binding',

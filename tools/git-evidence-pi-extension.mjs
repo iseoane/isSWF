@@ -32,7 +32,7 @@ export default function (pi) {
     name: 'isswf_git_content',
     label: 'Bound committed file content',
     description:
-      'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied.',
+      'Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied.',
     parameters: {
       type: 'object',
       properties: {

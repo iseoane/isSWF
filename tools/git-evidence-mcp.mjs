@@ -48,7 +48,7 @@ const tools = [
   {
     name: 'content',
     description:
-      'Return exact bytes for one allowlisted regular file from the coordinator-bound base or candidate commit. Select only a bound path and slot, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied. Valid UTF-8 bytes return as text beside their byte count and SHA-256, non-UTF-8 bytes as base64. A result beyond the display bound is refused whole.',
+      'Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied. Valid UTF-8 bytes return as text beside their byte count and SHA-256, non-UTF-8 bytes as base64. A result beyond the display bound is refused whole.',
     inputSchema: {
       type: 'object',
       properties: {
