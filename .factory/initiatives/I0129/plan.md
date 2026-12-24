@@ -76,13 +76,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, one test script split in two
 - Objective: The Bun release test no longer fails its time limit when the machine is loaded
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator finishes the change and its attempt record from brief r2.
+- Next step: None.
 
 ### Acceptance
 
@@ -90,6 +90,11 @@ Integration: initiative-branch
 - Each script stays well under 80 % of its time limit when it runs alone, with the measured times recorded.
 - Both scripts have their entry in the verification file, the budgets file and CI, on the platforms where the one runs today.
 - No time limit or budget rule is relaxed.
+
+### Evidence
+
+- Reviews V001 and V002 pass; job tier passed with its stamp at 25556898b27ecf60c30ba00ad3d3e46b58c77297
+- merge risk: medium (V002)
 
 ## J005
 
