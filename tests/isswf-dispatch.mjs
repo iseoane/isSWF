@@ -34,9 +34,9 @@ import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] || '.');
 const pinsPath = join(source, 'tools/isswf-acpx-pins.mjs');
 const fallbackPins = {
-  acpx: { name: 'acpx', version: '0.27.1', bin: 'acpx' },
+  acpx: { name: 'acpx', version: '0.27.4', bin: 'acpx' },
   adapters: {
-    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.119.1', bin: 'claude-agent-acp' },
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.119.2', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
     codex: { name: '@agentclientprotocol/codex-acp', version: '2.16.1', bin: 'codex-acp' },
   },
@@ -1055,7 +1055,7 @@ try {
     assert.equal(result.status, 'finished');
     assert.equal(result.stopReason, 'end_turn');
     assert.equal(result.finalText, 'Hello world');
-    assert.equal(result.acpxVersion, '0.27.1');
+    assert.equal(result.acpxVersion, '0.27.4');
     const expectedAdapter =
       process.platform === 'win32'
         ? { name: agent === 'claude' ? 'claude-agent-acp' : 'pi-acp', version: adapterPin(agent).version }
@@ -1071,7 +1071,7 @@ try {
     const saved = JSON.parse(await readFile(join(records, 'result.json'), 'utf8'));
     assert.deepEqual(
       [saved.status, saved.stopReason, saved.finalText, saved.acpxVersion],
-      ['finished', 'end_turn', 'Hello world', '0.27.1'],
+      ['finished', 'end_turn', 'Hello world', '0.27.4'],
     );
     assert.deepEqual(saved.adapter, expectedAdapter);
     assert.equal('usage' in saved, true);

@@ -26,9 +26,9 @@ const installDenyAt = async (command, cwd) =>
     })
   ).deny;
 const fallbackPins = {
-  acpx: { name: 'acpx', version: '0.27.1', bin: 'acpx' },
+  acpx: { name: 'acpx', version: '0.27.4', bin: 'acpx' },
   adapters: {
-    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.119.1', bin: 'claude-agent-acp' },
+    claude: { name: '@agentclientprotocol/claude-agent-acp', version: '0.119.2', bin: 'claude-agent-acp' },
     pi: { name: 'pi-acp', version: '0.0.36', bin: 'pi-acp' },
   },
 };
