@@ -13,12 +13,13 @@ Integration: initiative-branch
 - Coordinator 2026-12-24: J004 goes first, because every later check run of this initiative includes that test. `tests/bun-release.mjs` has no row in the verification file: its entry there is a named exemption in `tests/verification-ci-coverage.mjs`, and the new script gets the same one.
 - 2026-12-24: J005 added to I0129. The I0128 retrospective proposed two fixes: the methodology report counts a resource as missing because of a sentence about another one (P1), and a one-line budget edit makes the job tier measure every test (P2). The coordinator asked whether to add both as one job right after J004. The operator answered "Si".
 - 2026-12-24: The retrospective of I0129 is approved in advance. The operator wrote "Para 129 aprobada también la repro", which the coordinator read as "retro" and said so. It runs at the close without another question.
+- 2026-12-24: J006 added to I0129. A dispatch without a job is recorded under the first initiative and job whose path its task text mentions. The coordinator asked whether to fix it in this initiative or leave it for later. The operator answered "Si", which the coordinator read as this initiative and said so. J006 runs after J005 and before J001, because J001 groups recorded runs by job.
 - Coordinator 2026-12-24: J004 changes hands. The host stopped the worker of attempt A001 (dispatch `eb10a1dd-ed9c-4df0-886a-394fbcca5a3c`) because the machine was low on memory. No process of it remains, and its uncommitted work is intact. The brief allows one worker call, so the coordinator finishes the job inline under brief r2, which also uses less memory than another agent. The independent review does not change.
 
 ## Proposals
 
 - The command guard refused two worker calls as package acquisition in I0128 (J002 A001 and J003 A001), and the cause was not known. Resolved: the I0128 retrospective (F5) found that both calls ran `npx --no-install prettier`, so the refusals were correct.
-- A dispatch without a job record writes an initiative and job in its `run.json` that it takes from the text of the task: the researcher of the I0128 retrospective was recorded as I0067 J002. The panes could show that run under the wrong job. The operator decides whether to fix it.
+- A dispatch without a job record writes an initiative and job in its `run.json` that it takes from the text of the task: the researcher of the I0128 retrospective was recorded as I0067 J002. The panes could show that run under the wrong job. Accepted 2026-12-24 by the operator; I0129 J006.
 
 ## J001
 
@@ -28,7 +29,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J005 is integrated.
+- Next step: Write the brief after J006 is integrated.
 
 ### Acceptance
 
@@ -105,3 +106,20 @@ Integration: initiative-branch
 - The methodology report counts a resource as missing only when a sentence of the attempt says so of that resource. For I0128 it reports no missing resource.
 - When only the budgets file changed, the budget check measures the scripts whose entry is new or different. It still measures every script when it cannot compare, or when something that moves every count changed.
 - The initiative check on Linux and CI still apply every budget, and the guides in both languages say so.
+
+## J006
+
+- Status: pending
+- Size: S, one rule that labels a recorded run
+- Objective: A run without a job is not shown under the job that its task text happens to cite
+- Depends on: J005
+- Brief: [brief-r1.md](jobs/J006/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief after J005 is integrated.
+
+### Acceptance
+
+- A dispatch whose task assigns a job's brief is recorded under that initiative and job, as today, with `/` and `\` paths.
+- A dispatch whose task only cites records of other jobs is recorded with no initiative and no job, and the views show it without them.
+- It works for a project of another kind, with a test there, on Linux and Windows.
+- The guides in both languages describe the rule.
