@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+const source = resolve(process.argv[2] || '.');
+const cli = join(source, 'tools/isswf-run-waste.mjs');
+// Every free text of the fixture records holds this word, so none of them can reach the output unnoticed.
+const MARK = 'ZZLEAK';
+
+let nextId = 0;
+const update = (sessionUpdate, toolCallId, fields) => ({
+  jsonrpc: '2.0',
+  method: 'session/update',
+  params: { sessionId: `${MARK}-session`, update: { sessionUpdate, toolCallId, ...fields } },
+});
+const content = (text) => [{ type: 'content', content: { type: 'text', text } }];
+
+/** The lines of one Claude tool call: the announcement, its input and, when `failure` is given, two updates that carry it. */
+function claudeCall(tool, input, failure, { kind = 'other' } = {}) {
+  const id = `toolu_${(nextId += 1)}`;
+  const _meta = { claudeCode: { toolName: tool } };
+  const lines = [
+    update('tool_call', id, {
+      _meta,
+      name: tool,
+      title: `${MARK} title`,
+      kind,
+      status: 'pending',
+      rawInput: {},
+    }),
+    update('tool_call_update', id, { _meta, rawInput: input, title: `${MARK} ${JSON.stringify(input)}` }),
+  ];
+  if (failure === undefined)
+    return [...lines, update('tool_call_update', id, { _meta, status: 'completed', rawOutput: `${MARK} output` })];
+  const failed = update('tool_call_update', id, {
+    _meta,
+    status: 'failed',
+    rawOutput: failure,
+    content: content(failure),
+  });
+  return [...lines, failed, failed];
+}
+
+/** The lines of one Pi shell call: the command arrives only as a later title, and the output as terminal data. */
+function piShell(command, { exit, refusal } = {}) {
+  const id = `call_${(nextId += 1)}`;
+  const lines = [
+    update('tool_call', id, { title: 'bash', kind: 'execute', status: 'pending' }),
+    update('tool_call_update', id, { title: command, kind: 'execute', status: 'pending' }),
+    update('tool_call_update', id, {
+      status: 'in_progress',
+      _meta: { terminal_output: { data: `ENOENT ${MARK} output\n` } },
+    }),
+  ];
+  if (refusal !== undefined)
+    lines.push(
+      update('tool_call_update', id, {
+        status: 'failed',
+        content: content(refusal),
+        rawOutput: { content: [{ type: 'text', text: refusal }] },
+      }),
+    );
+  else if (exit)
+    lines.push(
+      update('tool_call_update', id, {
+        status: 'failed',
+        _meta: {
+          terminal_output: { data: `\n\nCommand exited with code ${exit}` },
+          terminal_exit: { exit_code: exit },
+        },
+      }),
+    );
+  else lines.push(update('tool_call_update', id, { status: 'completed' }));
+  return lines;
+}
+
+function piRead(input, failure) {
+  const id = `call_${(nextId += 1)}`;
+  return [
+    update('tool_call', id, { title: 'read', kind: 'read', status: 'pending' }),
+    update('tool_call_update', id, { status: 'pending', rawInput: input, locations: [{ path: input.path }] }),
+    failure === undefined
+      ? update('tool_call_update', id, { status: 'completed', content: content(`${MARK} file text`) })
+      : update('tool_call_update', id, {
+          status: 'failed',
+          content: content(failure),
+          rawOutput: { content: [{ type: 'text', text: failure }] },
+        }),
+  ];
+}
+
+const root = await mkdtemp(join(tmpdir(), 'isswf-run-waste-'));
+async function record(name, { run, result, lines }, parent = root) {
+  const dir = join(parent, name);
+  await mkdir(dir, { recursive: true });
+  const runRecord = { version: 1, project: `/${MARK}/project`, taskFile: `/${MARK}/task.md`, pid: 1, ...run };
+  await writeFile(join(dir, 'run.json'), JSON.stringify(runRecord));
+  if (result !== undefined) {
+    const stored = { finalText: `${MARK} final`, argv: [`${MARK}`], ...result };
+    await writeFile(join(dir, 'result.json'), JSON.stringify(stored));
+  }
+  if (lines !== undefined)
+    await writeFile(join(dir, 'stream.ndjson'), lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+  return dir;
+}
+
+function report(...dirs) {
+  const run = spawnSync(process.execPath, [cli, ...dirs.flatMap((dir) => ['--dir', dir])], {
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.ok(!`${run.stdout}${run.stderr}`.includes(MARK), `a text of a record was printed: ${run.stdout}${run.stderr}`);
+  return { status: run.status, output: run.stdout ? JSON.parse(run.stdout) : null, stderr: run.stderr };
+}
+
+const usage = (total) => ({ input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total, costUsd: 0.5 });
+const tokens = (total) => ({ input: 1, output: 2, cacheRead: 3, cacheWrite: 4, total });
+const file = `/${MARK}/notes.txt`;
+
+try {
+  const claude = await record('claude.dispatch', {
+    run: { agent: 'claude', role: 'isswf-worker', initiative: 'I0001', job: 'J001', model: 'sonnet' },
+    result: { status: 'finished', usage: usage(100) },
+    lines: [
+      ...claudeCall('Read', { file_path: file }, undefined, { kind: 'read' }),
+      ...claudeCall('Read', { file_path: file }, undefined, { kind: 'read' }),
+      ...claudeCall('Read', { file_path: file, offset: 10 }, undefined, { kind: 'read' }),
+      ...claudeCall('Bash', { command: `${MARK} build`, description: 'first' }, `Exit code 1\nENOENT ${MARK}`, {
+        kind: 'execute',
+      }),
+      ...claudeCall('Bash', { command: `${MARK} build`, description: 'again' }, undefined, { kind: 'execute' }),
+      ...claudeCall(
+        'Bash',
+        { command: `${MARK} publish` },
+        `PreToolUse:Bash hook error: isSWF command guard (package-acquisition): ${MARK}`,
+        { kind: 'execute' },
+      ),
+      ...claudeCall('Read', { file_path: `${file}.1` }, 'User refused permission to run tool', { kind: 'read' }),
+      ...claudeCall(
+        'mcp__evidence__content',
+        { path: `${MARK}` },
+        `{"version":1,"status":"error","reason":"content-path-not-allowed","repository":"/${MARK}"}`,
+      ),
+      ...claudeCall(
+        'Read',
+        { file_path: `${file}.2` },
+        `File content (9 tokens) exceeds maximum allowed tokens (1). ${MARK}`,
+      ),
+      ...claudeCall('Read', { file_path: `${file}.3` }, `File does not exist. Note: ${MARK}`),
+      ...claudeCall(
+        `bash_placeholder<${MARK}>`,
+        {},
+        `<tool_use_error>Error: No such tool available: ${MARK}</tool_use_error>`,
+      ),
+      ...claudeCall(`${MARK} tool`, { a: 1 }, `<tool_use_error>InputValidationError: ${MARK}</tool_use_error>`),
+      ...claudeCall('Edit', { old: MARK }, 'The turn was cancelled before this tool call returned a result.'),
+      ...claudeCall('Write', { file_path: file }, `something else ${MARK}`),
+    ],
+  });
+  const pi = await record('pi.dispatch', {
+    run: { agent: 'pi', role: 'isswf-reviewer', initiative: 'I0001', model: 'vendor/model-5.1' },
+    result: { status: 'finished', usage: usage(50) },
+    lines: [
+      ...piShell(`${MARK} test`, { exit: 2 }),
+      ...piShell(`${MARK} test`),
+      ...piShell(`${MARK} install`, { refusal: `isSWF command guard (package-acquisition): ${MARK}` }),
+      ...piRead({ path: file }),
+      ...piRead({ path: file }),
+      ...piRead({ path: file, offset: 5 }),
+      ...piRead({ path: `${file}.1` }, `ENOENT: no such file or directory, access '/${MARK}'`),
+    ],
+  });
+
+  const both = report(claude, pi);
+  assert.equal(both.status, 0, both.stderr);
+  assert.deepEqual(both.output.runs, [
+    {
+      record: 'claude.dispatch',
+      agent: 'claude',
+      role: 'isswf-worker',
+      initiative: 'I0001',
+      job: 'J001',
+      model: 'sonnet',
+      status: 'finished',
+      toolCalls: 14,
+      failedCalls: 10,
+      failures: [
+        { tool: 'Bash', cause: 'guard refusal', count: 1 },
+        { tool: 'Bash', cause: 'command failure', count: 1 },
+        { tool: 'Edit', cause: 'cancelled', count: 1 },
+        { tool: 'Read', cause: 'permission denied', count: 1 },
+        { tool: 'Read', cause: 'over a limit', count: 1 },
+        { tool: 'Read', cause: 'not found', count: 1 },
+        { tool: 'Write', cause: 'other', count: 1 },
+        { tool: 'mcp__evidence__content', cause: 'path not allowed', count: 1 },
+        { tool: 'other', cause: 'no such tool', count: 1 },
+        { tool: 'other', cause: 'invalid input', count: 1 },
+      ],
+      repeated: { reads: 1, commands: 1, other: 0 },
+      tokens: tokens(100),
+    },
+    {
+      record: 'pi.dispatch',
+      agent: 'pi',
+      role: 'isswf-reviewer',
+      initiative: 'I0001',
+      model: 'vendor/model-5.1',
+      status: 'finished',
+      toolCalls: 7,
+      failedCalls: 3,
+      failures: [
+        { tool: 'bash', cause: 'guard refusal', count: 1 },
+        { tool: 'bash', cause: 'command failure', count: 1 },
+        { tool: 'read', cause: 'not found', count: 1 },
+      ],
+      repeated: { reads: 1, commands: 1, other: 0 },
+      tokens: tokens(50),
+    },
+  ]);
+  assert.deepEqual(both.output.totals, {
+    runs: 2,
+    unread: 0,
+    failedCalls: 13,
+    repeatedCalls: 4,
+    causes: {
+      'guard refusal': 2,
+      'permission denied': 1,
+      'path not allowed': 1,
+      'over a limit': 1,
+      'not found': 2,
+      'no such tool': 1,
+      'invalid input': 1,
+      'command failure': 2,
+      cancelled: 1,
+      other: 1,
+    },
+  });
+} finally {
+  await rm(root, { recursive: true, force: true });
+}
