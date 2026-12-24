@@ -21,9 +21,9 @@ Integration: initiative-branch
 - Size: M, a new command, one delivery for each host and a changed launch contract
 - Objective: The operator can send a message to a coordinator that the director started, and it receives it without stopping the run
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: Dispatch the worker for A001.
+- Next step: Review candidate ace0cdc9 (V001).
 
 ### Acceptance
 
