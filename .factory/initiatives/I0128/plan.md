@@ -64,13 +64,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, an access boundary shared by both hosts, with an independent security review
 - Objective: A bound reviewer can read any regular file tracked at the bound base or candidate
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate.
+- Next step: None.
 
 ### Acceptance
 
@@ -78,6 +78,11 @@ Integration: initiative-branch
 - A review of many files keeps its bound evidence when only the number of paths made it unbound before.
 - An independent security review of the change passes.
 - The host guides and the guides in both languages describe it.
+
+### Evidence
+
+- Independent and security review V001 pass on the exact head; job tier passed with stamp at 7e36c635 (58 rows)
+- merge risk: high (V001)
 
 ## J004
 
