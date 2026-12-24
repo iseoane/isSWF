@@ -84,6 +84,9 @@ try {
   await mkdir(join(root, 'dir'));
   const nestedBytes = Buffer.from('nested\r\n');
   await writeFile(join(root, 'dir', 'f.txt'), nestedBytes);
+  await mkdir(join(root, 'app', '[id]'), { recursive: true });
+  await writeFile(join(root, 'app', '[id]', 'page.tsx'), 'route\n');
+  await writeFile(join(root, 'app', 'i'), 'a glob would name this file\n');
   await writeFile(join(root, 'large.bin'), Buffer.alloc(2048).fill(0x61));
   const hugeBytes = Buffer.from(Array.from({ length: 160 * 1024 }, (_, index) => index % 251));
   await writeFile(join(root, 'huge.bin'), hugeBytes);
@@ -225,6 +228,10 @@ try {
     ['candidate', 'link-entry/known file.txt'],
     ['candidate', 'submodule-entry/known file.txt'],
     ['candidate', '--output=escape'],
+    ['base', 'known*.txt'],
+    ['base', 'known?file.txt'],
+    ['base', '[k]nown file.txt'],
+    ['base', 'app/[i]'],
     ['candidate', `${thirdSha}:later.txt`],
   ]) {
     const missing = invoke(binding, ['content', slot, path]);
@@ -267,6 +274,10 @@ try {
     nestedBytes,
     'a nested committed path returns exact bytes',
   );
+  // Route files of some web frameworks carry brackets; the lookup is literal, so they name themselves and never match as a glob.
+  const route = invoke(binding, ['content', 'base', 'app/[id]/page.tsx']);
+  assert.equal(route.status, 0, `a bracketed name is served: ${route.output.reason}`);
+  assert.equal(Buffer.from(route.output.content, 'base64').toString('utf8'), 'route\n');
   const directory = invoke(binding, ['content', 'base', 'dir']);
   assert.notEqual(directory.status, 0);
   assert.equal(directory.output.reason, 'content-entry-type-refused', 'a tree entry is not a regular blob');
@@ -347,9 +358,6 @@ try {
     'dir/../known file.txt',
     ':(top)known file.txt',
     ':/known file.txt',
-    'known*.txt',
-    'known?file.txt',
-    '[k]nown file.txt',
   ]) {
     const refused = invoke(binding, ['content', 'base', path]);
     assert.notEqual(refused.status, 0, `${path} must be refused`);

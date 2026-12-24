@@ -216,7 +216,7 @@ export function validateDiffBinding(value) {
   }
 }
 
-// Syntax only: a repository-relative forward-slash path without pathspec magic or globs. The bound commit's tree decides what exists.
+// Syntax only: a repository-relative forward-slash path without pathspec magic. The lookup is literal, so `[`, `*` and `?` name themselves; the bound commit's tree decides what exists.
 const contentPath = (value) => {
   if (
     typeof value !== 'string' ||
@@ -228,10 +228,7 @@ const contentPath = (value) => {
     /^[A-Za-z]:/u.test(value) ||
     value.startsWith('\\') ||
     value.startsWith(':(') ||
-    value.startsWith(':/') ||
-    value.startsWith('!') ||
-    value.startsWith('^') ||
-    /[*?\[\]]/u.test(value)
+    value.startsWith(':/')
   )
     return false;
   const parts = value.split('/');

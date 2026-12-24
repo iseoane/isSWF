@@ -3437,7 +3437,7 @@ else process.stdin.on('end', () => process.exit(7));
       'Windows environment names compare case-insensitively, so inherited bindings do not reach a non-reviewer',
     );
 
-    // A changed file whose name the content tool refuses no longer refuses the launch: the diff still shows it.
+    // A changed file whose name holds glob characters does not refuse the launch or turn it unbound.
     await put(join(project, 'odd[1].txt'), 'glob\n');
     git('add', '-A');
     git(
