@@ -445,6 +445,9 @@ async function attemptInProgressProblems(kind, full) {
     `git add ${jobDir}/{brief-r1.md,A001.md} && git commit -m record`,
     'git add $(git ls-files -o --exclude-standard) && git commit -m record',
     'git ls-files -o --exclude-standard | xargs git add && git commit -m record',
+    'git add src $(git ls-files -o --exclude-standard) && git commit -m record',
+    'git add src {.isswf,docs} && git commit -m record',
+    'git ls-files -o --exclude-standard | xargs -I % git add % && git commit -m record',
   ];
   for (const command of full ? refused : refused.slice(0, 1)) {
     const deny = await decide(command, { cwd: project.dir });
@@ -463,7 +466,7 @@ async function attemptInProgressProblems(kind, full) {
   stamped('the attempt in progress', true, tier());
   stamped('the attempt in progress in the initiative tier', false, tier('initiative'));
   if (!full) return problems;
-  for (const other of ['notes.txt', `${jobDir}/A002.md`, `${jobDir}/V001.md`]) {
+  for (const other of ['notes.txt', `${jobDir}/A002.md`, `${jobDir}/V001.md`, `${jobDir}/notes.md`]) {
     await write(project.dir, { [other]: 'x\n' });
     stamped(`the attempt and an untracked ${other}`, false, tier());
     await rm(join(project.dir, other));

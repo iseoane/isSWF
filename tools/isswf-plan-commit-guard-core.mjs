@@ -428,7 +428,9 @@ function addTakes(segment, { cwd, root, path }) {
   // `-u` stages tracked files only.
   if (options.some((arg) => arg === '-u' || arg === '--update')) return false;
   if (options.some((arg) => !ADD_NEUTRAL.has(arg))) return true;
-  // `-A` alone takes everything, and any other add without a path gets its paths from where the text does not show them: `$(…)`, a leading brace, `xargs`.
+  // Paths the text does not show: a substitution or a word-initial brace ends the segment, and `xargs` adds its own.
+  if (['(', '{'].includes(segment.after) || segment.words.some((word) => /(?:^|[\\/])xargs$/u.test(word))) return true;
+  // `-A` alone takes everything. Any other add without a path counts as covering too.
   if (!specs.length) return true;
   const dir = targetDir(cwd, segment);
   if (dir === undefined) return true;
