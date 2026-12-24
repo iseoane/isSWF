@@ -47,13 +47,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one procedure and its template
 - Objective: A retrospective uses the measured waste, and its changes to a skill keep the skill short
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J001 is integrated.
+- Next step: Coordinator change on branch i0129-j002-a001.
 
 ### Acceptance
 
