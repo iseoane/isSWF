@@ -836,8 +836,8 @@
             "es": "¿El revisor lee el diff con herramientas de evidencia vinculadas?"
           },
           "yes": {
-            "en": "When the patch is within the limits (192,000 bytes and 64 content paths), the dispatch binds the review to its exact base and candidate commits. The reviewer reads identity, diff and file content through three tools that refuse anything else, and cannot write.",
-            "es": "Si el parche está dentro de los límites (192 000 bytes y 64 rutas de contenido), el lanzamiento vincula la revisión a sus commits exactos de base y candidato. El revisor lee identidad, diff y contenido de archivos con tres herramientas que rechazan cualquier otra cosa, y no puede escribir."
+            "en": "When the patch is within the limit (192,000 bytes), the dispatch binds the review to its exact base and candidate commits. The reviewer reads identity, diff and file content through three tools that refuse anything else, and cannot write.",
+            "es": "Si el parche está dentro del límite (192 000 bytes), el lanzamiento vincula la revisión a sus commits exactos de base y candidato. El revisor lee identidad, diff y contenido de archivos con tres herramientas que rechazan cualquier otra cosa, y no puede escribir."
           },
           "no": {
             "en": "A larger change is dispatched unbound: the reviewer reads the handoff files instead.",

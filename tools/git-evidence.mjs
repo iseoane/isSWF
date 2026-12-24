@@ -216,8 +216,8 @@ export function validateDiffBinding(value) {
   }
 }
 
-/** Whether a value is a path the content allowlist accepts: a repository-relative forward-slash path without pathspec magic. */
-export const contentPath = (value) => {
+// Syntax only: a repository-relative forward-slash path without pathspec magic or globs. The bound commit's tree decides what exists.
+const contentPath = (value) => {
   if (
     typeof value !== 'string' ||
     !value ||
@@ -239,44 +239,10 @@ export const contentPath = (value) => {
 };
 
 export function validateContentBinding(value) {
-  if (
-    !ownKeys(value, [
-      'version',
-      'repository',
-      'baseSha',
-      'candidateSha',
-      'gitExecutable',
-      'timeoutMs',
-      'outputBytes',
-      'paths',
-    ]) ||
-    value.version !== 1
-  )
-    throw Error('invalid-content-binding-shape');
-  const binding = validateGitBinding(
-    {
-      version: value.version,
-      repository: value.repository,
-      baseSha: value.baseSha,
-      candidateSha: value.candidateSha,
-      gitExecutable: value.gitExecutable,
-      timeoutMs: value.timeoutMs,
-      outputBytes: value.outputBytes,
-    },
-    65536,
-  );
-  if (
-    !Array.isArray(value.paths) ||
-    value.paths.length < 1 ||
-    value.paths.length > 64 ||
-    !value.paths.every(contentPath) ||
-    new Set(value.paths).size !== value.paths.length ||
-    value.paths.reduce((size, path) => size + Buffer.byteLength(path, 'utf8'), 0) > 8192
-  )
-    throw Error('invalid-content-path-allowlist');
+  const binding = validateGitBinding(value, 65536);
   if (wireBytes(failure('x'.repeat(160), binding, 'content')) > binding.outputBytes)
     throw Error('binding-context-exceeds-output-bound');
-  return Object.freeze({ ...binding, paths: Object.freeze([...value.paths]) });
+  return binding;
 }
 
 // Whole blobs up to this size can be read for a byte range; larger files are refused rather than streamed.
@@ -289,7 +255,6 @@ export async function content(input, slot, path, range) {
     binding = validateContentBinding(input);
     if (!['base', 'candidate'].includes(slot)) throw Error('invalid-content-slot');
     if (!contentPath(path)) throw Error('invalid-content-path');
-    if (!binding.paths.includes(path)) throw Error('content-path-not-allowed');
     if (
       range !== undefined &&
       !(
@@ -384,16 +349,7 @@ export async function content(input, slot, path, range) {
     const result = failure(reason, binding, 'content');
     if (
       !binding &&
-      ownKeys(input, [
-        'version',
-        'repository',
-        'baseSha',
-        'candidateSha',
-        'gitExecutable',
-        'timeoutMs',
-        'outputBytes',
-        'paths',
-      ])
+      ownKeys(input, ['version', 'repository', 'baseSha', 'candidateSha', 'gitExecutable', 'timeoutMs', 'outputBytes'])
     )
       result.bindingSha256 = digest(input);
     return boundedResult(result, binding?.outputBytes ?? 512);
