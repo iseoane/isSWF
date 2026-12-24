@@ -63,13 +63,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, an access boundary shared by both hosts, with an independent security review
 - Objective: A bound reviewer can read any regular file tracked at the bound base or candidate
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J002 is integrated.
+- Next step: Dispatch the worker for A001.
 
 ### Acceptance
 
