@@ -8,6 +8,13 @@ export function normalizePath(path) {
   return /^[A-Za-z]:\//u.test(slashed) ? slashed.toLowerCase() : slashed;
 }
 
+/** The tool-call event a parsed `stream.ndjson` line holds, or `undefined` for any other line. One call spans several of them, joined by `toolCallId`. */
+export function toolCallUpdate(message) {
+  const update = message?.params?.update;
+  if (update?.sessionUpdate !== 'tool_call' && update?.sessionUpdate !== 'tool_call_update') return undefined;
+  return typeof update.toolCallId === 'string' ? update : undefined;
+}
+
 /**
  * The normalized paths a Claude or Pi `stream.ndjson` shows an agent read to completion. Only `session/update` tool-call events count: a `read` call whose
  * update carries a location and reaches `completed`. The prompt, the agent's own text and calls of any other kind are never read, so the agent cannot
@@ -18,12 +25,11 @@ export function readPaths(streamText) {
   for (const line of String(streamText).split('\n')) {
     let update;
     try {
-      update = JSON.parse(line)?.params?.update;
+      update = toolCallUpdate(JSON.parse(line));
     } catch {
       continue;
     }
-    if (update?.sessionUpdate !== 'tool_call' && update?.sessionUpdate !== 'tool_call_update') continue;
-    if (typeof update.toolCallId !== 'string') continue;
+    if (update === undefined) continue;
     const call = calls.get(update.toolCallId) ?? { paths: new Set(), read: false, completed: false };
     calls.set(update.toolCallId, call);
     if (update.kind === 'read') call.read = true;

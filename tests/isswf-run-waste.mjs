@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const source = resolve(process.argv[2] || '.');
 const cli = join(source, 'tools/isswf-run-waste.mjs');
@@ -89,6 +90,19 @@ function piRead(input, failure) {
           rawOutput: { content: [{ type: 'text', text: failure }] },
         }),
   ];
+}
+
+const { recordName } = await import(pathToFileURL(join(source, 'tools/isswf-run-waste-core.mjs')).href);
+
+/** Every file under `dir` with its size and modification time. */
+async function snapshot(dir) {
+  const files = [];
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    const path = join(entry.parentPath, entry.name);
+    const { size, mtimeMs } = await stat(path);
+    files.push(`${path} ${size} ${mtimeMs}`);
+  }
+  return files.toSorted();
 }
 
 const root = await mkdtemp(join(tmpdir(), 'isswf-run-waste-'));
@@ -237,6 +251,81 @@ try {
       other: 1,
     },
   });
+
+  // Most waste first: failed calls, then repeated calls, then tokens. A parent directory names its record subdirectories.
+  const parent = join(root, 'parent');
+  const plainRun = { agent: 'claude', role: 'isswf-worker', model: 'sonnet' };
+  const read = () => claudeCall('Read', { file_path: file }, undefined, { kind: 'read' });
+  const finished = (total) => ({ status: 'finished', usage: usage(total) });
+  await record('few-tokens', { run: plainRun, result: finished(1), lines: read() }, parent);
+  await record('many-tokens', { run: plainRun, result: finished(900), lines: read() }, parent);
+  await record('repeats', { run: plainRun, result: finished(1), lines: [...read(), ...read()] }, parent);
+  await record('fails', { run: plainRun, result: finished(1), lines: claudeCall('Read', {}, 'x') }, parent);
+  await mkdir(join(parent, 'not-a-record'));
+  const sorted = report(parent);
+  assert.equal(sorted.status, 0, sorted.stderr);
+  assert.deepEqual(
+    sorted.output.runs.map((run) => run.record),
+    ['fails', 'repeats', 'many-tokens', 'few-tokens'],
+  );
+
+  // A run field that is not a short plain word is free text too.
+  const odd = await record('odd', {
+    run: { agent: `${MARK} agent`, role: `/${MARK}`, initiative: `${MARK} i`, job: 1, model: `${MARK} model` },
+    result: { status: `${MARK} status`, usage: { input: `${MARK}` } },
+    lines: read(),
+  });
+  const [oddRun] = report(odd).output.runs;
+  assert.deepEqual(
+    [oddRun.agent, oddRun.role, oddRun.initiative, oddRun.job, oddRun.model, oddRun.status, oddRun.tokens],
+    ['other', 'other', 'other', 'other', 'other', 'other', null],
+  );
+
+  // A run that cannot be read is named, the others are still reported and the exit code says so.
+  const good = await record('good', { run: plainRun, result: finished(1), lines: read() });
+  const noStream = await record('no-stream', { run: plainRun });
+  const badRun = await record('bad-run', { run: plainRun, lines: read() });
+  await writeFile(join(badRun, 'run.json'), `{ ${MARK}`);
+  const badResult = await record('bad-result', { run: plainRun, lines: read() });
+  await writeFile(join(badResult, 'result.json'), `{ ${MARK}`);
+  const partial = `${read()
+    .map((line) => JSON.stringify(line))
+    .join('\n')}\n{"method":"session/update","params":{"${MARK}`;
+  const badLine = await record('bad-line', { run: plainRun, result: finished(1) });
+  await writeFile(join(badLine, 'stream.ndjson'), `${MARK} not json\n`);
+  const cut = await record('cut', { run: plainRun, result: finished(1) });
+  await writeFile(join(cut, 'stream.ndjson'), partial);
+  const live = await record('live', { run: plainRun });
+  await writeFile(join(live, 'stream.ndjson'), partial);
+  const huge = await record('huge', { run: plainRun, result: finished(1), lines: [] });
+  await truncate(join(huge, 'stream.ndjson'), 256 * 1024 * 1024 + 1);
+  const absent = join(root, 'no-such-directory');
+  const dirs = [good, noStream, badRun, badResult, badLine, cut, live, huge, absent];
+  const before = await snapshot(root);
+  const mixed = report(...dirs);
+  assert.equal(mixed.status, 1);
+  assert.deepEqual(Object.fromEntries(mixed.output.runs.map((run) => [run.record, run.error ?? run.status])), {
+    good: 'finished',
+    live: 'unfinished',
+    'no-stream': 'record-missing',
+    'bad-run': 'record-damaged',
+    'bad-result': 'record-damaged',
+    'bad-line': 'record-damaged',
+    cut: 'record-damaged',
+    huge: 'record-too-large',
+    'no-such-directory': 'record-missing',
+  });
+  assert.deepEqual([mixed.output.totals.runs, mixed.output.totals.unread], [2, 7]);
+  assert.deepEqual(await snapshot(root), before, 'the command wrote in a record directory');
+
+  for (const args of [[], ['--dir', 'relative'], ['--dir'], ['--other', root]]) {
+    const run = spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', timeout: 30000 });
+    assert.deepEqual([run.status, run.stdout], [2, ''], args.join(' '));
+  }
+
+  // A record directory is named by its last segment, with either separator.
+  assert.equal(recordName('C:\\runs\\a.dispatch\\'), 'a.dispatch');
+  assert.equal(recordName('/runs/a.dispatch/'), 'a.dispatch');
 } finally {
   await rm(root, { recursive: true, force: true });
 }
