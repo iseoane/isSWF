@@ -98,13 +98,13 @@ Integration: initiative-branch
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S, two small fixes to development and report tools
 - Objective: The methodology report blames no resource for a sentence about another one, and a budget edit measures only the scripts it changes
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J004 is integrated.
+- Next step: The worker makes the change from brief r1.
 
 ### Acceptance
 
