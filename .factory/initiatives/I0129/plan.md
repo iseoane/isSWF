@@ -119,13 +119,13 @@ Integration: initiative-branch
 
 ## J006
 
-- Status: pending
+- Status: in-progress
 - Size: S, one rule that labels a recorded run
 - Objective: A run without a job is not shown under the job that its task text happens to cite
 - Depends on: J005
 - Brief: [brief-r1.md](jobs/J006/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after J005 is integrated.
+- Next step: The coordinator makes the change from brief r1.
 
 ### Acceptance
 
