@@ -25,7 +25,7 @@ node <factory-root>/tools/isswf-dispatch.mjs --project /absolute/checkout --agen
 
 ## What a run spent on calls that gave nothing
 
-`isswf-run-waste` reads the records of finished or running runs and counts the calls that gave nothing, without a model:
+`isswf-run-waste` reads the records of finished or running runs and counts the calls that gave nothing, without a model. A retrospective starts from its output for the runs of the reviewed work whose record directories still exist:
 
 ```sh
 node <factory-root>/tools/isswf-run-waste.mjs --dir /absolute/record-dir [--dir /absolute/other-dir]

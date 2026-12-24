@@ -10,9 +10,18 @@ Record failures, decisions, friction, and outcomes with the source that supports
 
 ## Who analyzes
 
-An initiative retrospective is analyzed by an `isswf-researcher`, not by the coordinator that did the work. The coordinator writes the retrospective record's identity, evidence and misses sections, commits it, runs `isswf-misses ledger` and `isswf-misses methodology` for the initiative, and dispatches the researcher with the committed record path and its full checkpoint SHA, as the Return section describes. The researcher's prompt supplies the outputs of both commands (or the reason one could not run) and the pinned procedure. The researcher returns the findings and the improvement proposals; the coordinator copies them into the record as returned and does not author or change them. The coordinator then records, per proposal, its decision `adopt` or `reject` with a reason, and names the analyst in the record's `Analyst` line.
+An initiative retrospective is analyzed by an `isswf-researcher`, not by the coordinator that did the work. The coordinator writes the retrospective record's identity, evidence and misses sections, commits it, runs `isswf-misses ledger` and `isswf-misses methodology` for the initiative and [measures its runs](#measure-the-runs), and dispatches the researcher with the committed record path and its full checkpoint SHA, as the Return section describes. The researcher's prompt supplies the outputs of the three commands (or the reason one could not run) and the pinned procedure. The researcher returns the findings and the improvement proposals; the coordinator copies them into the record as returned and does not author or change them. The coordinator then records, per proposal, its decision `adopt` or `reject` with a reason, and names the analyst in the record's `Analyst` line.
 
 A session-close retrospective may stay coordinator-run. The record's `Analyst` line then says `coordinator` and states the reason, such as no initiative evidence to hand to a researcher or the interval being too small to justify a dispatch.
+
+## Measure the runs
+
+Run `node <factory-root>/tools/isswf-run-waste.mjs --dir <record dir>`, with one `--dir` per record directory of the reviewed runs that still exists, as an absolute path with `~` expanded. Find the directory of each `Run:` line of the attempt and review records:
+
+- A line with `dir=` names it.
+- Any other line names only a session, as most reviews do. The directory of a review is the `recordDir` that `isswf-review-prepare prepare` printed: `<job>-<first 12 characters of the candidate>.<review ID>.dispatch`, beside the files of that handoff.
+
+The command counts each run's failed calls by cause, its repeated calls and its tokens, without a model. Record how many runs it measured, how many directories are gone and for how many runs you found no directory; the three add up to the `Run:` lines. When it measured none, say so. When the output does not fit in the researcher's task, supply the totals and the runs with the most waste, and say how many runs you left out. A count is a place to look, not a finding.
 
 ## Session close with active work
 
@@ -28,13 +37,13 @@ For each proposed improvement, state the observed problem, evidence, impact, aff
 
 The next retrospective reads the previous retrospective records of the same state directory and reruns the effect check of every accepted proposal whose check is open, recording each result in the template's `Open effect checks`. It proposes reopening the change when a miss of the same kind, using the `Misses` kinds, recurs after the change. A check that cannot be rerun stays open with the reason. When the operator decides on a proposal, the coordinator updates its `Operator decision` in that retrospective record.
 
-Before proposing a change to `AGENTS.md` or a skill, inspect the actual current source and identify the exact rule or gap. Prefer a structural correction, such as a type, check, or other deterministic mechanism, when it can prevent a mechanical failure. Do not repeat an instruction that an existing source already expresses. Reserve instructions for judgment that cannot be encoded reliably. Do not edit policy automatically. Any policy change needs a separately authorized change, risk review, verification, and the project's normal review process.
+Before proposing a change to `AGENTS.md` or a skill, inspect the actual current source and identify the exact rule or gap. Prefer a structural correction, such as a type, check, or other deterministic mechanism, when it can prevent a mechanical failure. Do not repeat an instruction that an existing source already expresses. A proposal that changes `AGENTS.md`, a skill, a profile, a guide or other instruction text names the text it replaces or removes; one that only adds text says why nothing can go. Reserve instructions for judgment that cannot be encoded reliably. Do not edit policy automatically. Any policy change needs a separately authorized change, risk review, verification, and the project's normal review process.
 
 Check known local proposals and issue records in the authorized project artifacts for duplicates. Do not query a tracker or create/update an actual issue unless the grant explicitly authorizes that action. A factory improvement issue may be drafted locally for later triage. Label it `DRAFT`; it is not an issue, authorization, or executable job.
 
 Record a sizing miss when a job needed more than one correction round or its reviewer left parts of the change uninspected. Compare the recorded XS/S/M/L size and reason with what happened, and propose a different size or split only when the evidence supports it.
 
-Run `isswf-misses methodology` over the reviewed initiatives and put its output, or the reason it could not run, in the retrospective record: it shows which trigger-table resources briefs select or decline, the repeated decline reasons and the observed versus self-reported consumption, and judging those reasons is the retrospective's work, not the command's.
+Put the output of `isswf-misses methodology`, or the reason it could not run, in the record. Judging the decline reasons it lists is the retrospective's work, not the command's.
 
 A proposal cites the ledger count (`isswf-misses ledger`) that justifies it, and a single occurrence alone does not justify a general rule. Do not convert one preference or isolated event into a general rule without evidence. Preserve rejected and deferred proposals with their reason when needed to prevent repeated work. The coordinator's `adopt` or `reject` decision on a researcher's proposal is not the operator's `Operator decision`: it says whether the proposal goes to the operator, and the operator's column stays separate. An empty finding is valid when the review found no supported improvement.
 
