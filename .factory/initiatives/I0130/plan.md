@@ -118,13 +118,13 @@ None.
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S, the messages of one read tool and one rule of the brief
 - Objective: A reviewer learns the size limit of the bound read tool before it loses a call, and a brief names the texts that quote what it changes
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Starts when J003 is integrated.
+- Next step: The coordinator implements it.
 
 ### Acceptance
 
