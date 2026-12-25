@@ -150,13 +150,7 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     'a word of Kotlin teaches nothing about Python',
   );
 
-  // A name keeps its place when other words follow it, when two files repeat it and when it is also a word.
-  assert.deepEqual(
-    namesOf('src/a.mjs', ['class Base extends First {'], {
-      'src/b.mjs': ['class Base implements Second {', 'class Shop extends Third {', 'class Cart implements Fourth {'],
-    }),
-    names('Base'),
-  );
+  // A name keeps its place when two files repeat it and when it is also a word.
   assert.deepEqual(
     namesOf('src/a.kt', ['private fun render(x: Int) {'], { 'src/b.kt': ['private fun render(x: Int) {'] }),
     names('render'),
@@ -203,6 +197,18 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
   reported('src/a.c', ['const char *name_of(int id) {'], c);
   reported('src/a.c', ['const int limit = 5;'], ['const char *copy(int id) {', 'int main(void) {']);
   reported('src/a.cpp', ['const std::string kName = "x";']);
+  // A type of two words: the word behind `unsigned`, `long` or `char` is a word of the language too, so `unsigned` is no name either.
+  const twoWords = ['unsigned int count(void) {', 'int main(void) {', ...c.slice(1)];
+  reported('src/a.c', ['const unsigned char table[256] = {'], twoWords);
+  reported('src/a.c', ['const unsigned int kWidth = 800;'], twoWords);
+  reported('src/a.cpp', ['const long long kMod = 1000000007;']);
+  reported('src/a.c', ['const char *const names[] = {'], ['char *copy(int id) {']);
+  // For the same reason a class that two different words follow is only reported.
+  reported(
+    'src/a.mjs',
+    ['class Base extends First {'],
+    ['class Base implements Second {', 'class Shop extends Third {'],
+  );
   assert.deepEqual(
     namesOf('src/a.cpp', ['const std::string kName = "x";'], {
       'src/b.cpp': ['const std::string kPath = "y";', 'std::string join(int id) {'],
