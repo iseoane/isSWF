@@ -372,6 +372,7 @@ function headOf(line) {
  */
 function vocabularyOf(lines) {
   const followers = new Map();
+  const leaders = new Map();
   const openers = new Set();
   const heads = new Map();
   for (const { path, text } of lines) {
@@ -380,6 +381,7 @@ function vocabularyOf(lines) {
     head.words.slice(1).forEach((next, index) => {
       const word = head.words[index];
       followers.set(word, (followers.get(word) ?? new Set()).add(next));
+      leaders.set(next, (leaders.get(next) ?? new Set()).add(word));
     });
     if (head.words.length > 1) openers.add(head.words[0]);
     if (!isBare(head)) continue;
@@ -393,12 +395,18 @@ function vocabularyOf(lines) {
     uses.set(first, { all: count.all + size, repeated: count.repeated + (size > 1 ? size : 0) });
   }
   const isWord = (word) => KNOWN_WORDS.has(word) || (followers.get(word)?.size ?? 0) > 1;
+  const namesBehind = (word) => [...(followers.get(word) ?? [])].filter((next) => !isWord(next));
   return {
     isWord,
-    // `Base` in `class Base extends A` and `class Base implements B` has two followers and is a name: it starts no line and no names follow it.
+    // Whether a learned word is surely not a name: it starts a line, or names follow it and it follows two words or has three names that follow
+    // nothing else. In Go, `type Status int` and `type Status string` also put two words after `Status`, but they are types and `Status` is a name.
     isNoName: (word) =>
       isWord(word) &&
-      (openers.has(word) || [...(followers.get(word) ?? [])].filter((next) => !isWord(next)).length > 1),
+      (openers.has(word) ||
+        (namesBehind(word).length > 1 &&
+          (leaders.get(word)?.size > 1 ||
+            namesBehind(word).filter((next) => leaders.get(next).size === 1).length > 2))),
+    isUnsure: (word) => isWord(word) && namesBehind(word).length > 1,
     startsImport: (word) => (uses.get(word)?.repeated ?? 0) * 2 > (uses.get(word)?.all ?? 0),
   };
 }
@@ -406,13 +414,19 @@ function vocabularyOf(lines) {
 // A line with neither a body nor a value nor a known word: a declaration without them and an import look the same.
 const isBare = ({ words, end }) => (!end || end === ';') && !words.some((word) => KNOWN_WORDS.has(word));
 
-/** The name a line declares, as `{ name, known }` (`known` when `DECLARATION` gives it), `{ doubt: true }` when more than one word can be it, or `{}`. */
-function declaredName(line, { isWord, isNoName, startsImport }) {
-  const known = DECLARATION.exec(line)?.[1];
+/**
+ * The name a line declares, as `{ name, known }` (`known` when `DECLARATION` gives it), `{ doubt: true }` when more than one word can be it, or `{}`.
+ * A known name that may be a word of the language is kept, with `doubt`.
+ */
+function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
+  const [declared = '', known] = DECLARATION.exec(line) ?? [];
   const head = headOf(line);
   // `val` in `const val LIMIT`: a word of the language with another word behind it is not the name.
   const at = head ? head.words.indexOf(known) : -1;
-  if (known && !(at >= 0 && at < head.words.length - 1 && isNoName(known))) return { name: known, known: true };
+  const followed = at >= 0 && at < head.words.length - 1;
+  const isKnownWord = KNOWN_WORDS.has(known) && /^\s+[A-Za-z_$]/u.test(line.slice(declared.length));
+  if (known && !isKnownWord && !(followed && isNoName(known)))
+    return { name: known, known: true, ...(followed && isUnsure(known) && { doubt: true }) };
   if (!head) return {};
   const { words, end, path } = head;
   const named = (word) => {
@@ -420,7 +434,9 @@ function declaredName(line, { isWord, isNoName, startsImport }) {
     return name.length > 2 ? { name } : {};
   };
   if (words.length === 1)
-    return !/[.:]/u.test(words[0]) && (end === '=' || /^\w+\s*\(\)\s*\{/u.test(line)) ? named(words[0]) : {};
+    return !/[.:]/u.test(words[0]) && (end === '=' || (!KNOWN_WORDS.has(words[0]) && /^\w+\s*\(\)\s*\{/u.test(line)))
+      ? named(words[0])
+      : {};
   if (path || (isBare(head) && (startsImport(words[0]) || /[.:]/u.test(words.at(-1))))) return {};
   // A name never stands before a word of `DECLARATION`, so `final` in `final class Cart` is not one.
   const lastKnown = words.findLastIndex((word, index) => index < words.length - 1 && KNOWN_WORDS.has(word));
@@ -434,9 +450,14 @@ function declaredName(line, { isWord, isNoName, startsImport }) {
     else groups.at(-1)?.push(word);
   });
   const last = rest.at(-1);
+  if (!groups.length && KNOWN_WORDS.has(last)) return {};
   const [group = rest] = groups;
   if (group.length === 1 && (groups.length === 1 || KNOWN_WORDS.has(rest[0]))) return named(group[0]);
-  if (groups.length < 2 && group.at(-1) === last && (end === '(' || (!groups.length && rest.length === 2 && end)))
+  if (
+    groups.length < 2 &&
+    group.at(-1) === last &&
+    (end === '(' || (!groups.length && rest.length === 2 && end && !isWord(last)))
+  )
     return named(last);
   return { doubt: true };
 }
