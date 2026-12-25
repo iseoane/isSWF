@@ -16,7 +16,7 @@ const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
 const { guardCommand } = await load('tools/isswf-command-core.mjs');
 const { judgedChanges } = await load('tools/isswf-gate-tamper-changes.mjs');
 const { gateTamperFlags } = await load('tools/isswf-gate-tamper-core.mjs');
-const { status } = await load('tools/isswf-director.mjs');
+const { launch, status } = await load('tools/isswf-director.mjs');
 const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-director-pane-core.mjs');
 const { nodeFs } = await load('tools/isswf-snapshot.mjs');
 const { findConsumers } = await load('tools/isswf-handoff.mjs');
@@ -514,6 +514,60 @@ async function attemptInProgressProblems(kind, full) {
   return problems;
 }
 
+// The questions of a run wait for nobody once `launch --follow-up` starts a run of the project with their answers.
+async function answeredRunProblems(project) {
+  const at = join(root, `${project.name}-answers`);
+  const hosts = { claude: { version: '1.0.0', recordedAt: '2026-12-07T00:00:00Z' } };
+  await write(at, {
+    'projects.json': JSON.stringify({
+      schemaVersion: 1,
+      projects: [{ path: project.dir, stateDir: '.isswf', hosts }],
+    }),
+    'answers.md': '1. claude\n',
+    'grant.md': 'You may read the project.\n',
+  });
+  const asks = 'One decision:\n1. Which host?';
+  const message = { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null };
+  const streams = {
+    claude: [{ type: 'result', subtype: 'success', is_error: false, result: asks }],
+    pi: [
+      { type: 'session', cwd: project.dir, id: 'pi-session' },
+      { type: 'message_end', message: { ...message, content: [{ type: 'text', text: asks }] } },
+      { type: 'agent_settled', aborted: false },
+    ],
+  };
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  const problems = [];
+  for (const [host, events] of Object.entries(streams)) {
+    const state = join(at, host);
+    const asked = '20261207T150000Z-00000001';
+    await write(join(state, 'runs', asked), {
+      'run.json': JSON.stringify({ version: 1, runId: asked, host, project: project.dir, pid, startedAt: 'x' }),
+      'stream.jsonl': `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
+      'task.md': 'Report the open initiatives.\n',
+    });
+    const waits = async () => (await readDirectorRuns(nodeFs, { state })).runs.some((run) => run.waiting);
+    if (!(await waits())) problems.push(`${project.name}: the ${host} run with questions does not wait`);
+    const { runId } = await launch({
+      project: project.dir,
+      host,
+      taskFile: join(at, 'answers.md'),
+      grantFile: join(at, 'grant.md'),
+      followUp: asked,
+      inventory: join(at, 'projects.json'),
+      state,
+      env: { PATH: at },
+      platform: 'linux',
+      spawner: async () => ({ pid }),
+    });
+    if (await waits()) problems.push(`${project.name}: the ${host} run waits after its questions have an answer`);
+    const [shown] = (await status({ state, run: runId })).runs;
+    if (shown.resumedFrom !== asked)
+      problems.push(`${project.name}: status links the ${host} follow-up to ${shown.resumedFrom}`);
+  }
+  return problems;
+}
+
 // A coordinator of the project that ended a turn and whose process still lives is running in `status` and in the panes.
 async function waitingRunProblems(project) {
   const state = join(root, `${project.name}-director`);
@@ -563,6 +617,7 @@ async function waitingRunProblems(project) {
     });
   const waiting = (await readDirectorRuns(nodeFs, { state })).runs.filter((run) => run.waiting).map((run) => run.runId);
   if (waiting.join() !== next) problems.push(`${project.name}: the runs that wait are ${waiting.join() || 'none'}`);
+  problems.push(...(await answeredRunProblems(project)));
   return problems;
 }
 
