@@ -232,6 +232,9 @@ try {
         additionalProperties: false,
       });
       for (const tool of result.tools) assert.equal(typeof tool.description, 'string');
+      // Risk: a reviewer loses a call because the limit is known only from the refusal.
+      assert.match(result.tools[2].description, /50000 characters/u);
+      assert.match(result.tools[2].description, /`length` of 24000 bytes/u);
     });
   });
 
@@ -614,7 +617,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     assert.equal((await idle.close()).code, 0);
   });
 
-  // Last: it adds a commit, so HEAD moves away from the identity fixture.
+  // The last two add commits, so HEAD moves away from the identity fixture.
   await check(
     'a large diff is delivered as numbered chunks whose model-visible metadata and UTF-8 views fit the host inline bound',
     async () => {
@@ -723,6 +726,45 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       });
     },
   );
+
+  await check('a file over a limit is refused with the way to read it, and that way works for any bytes', async () => {
+    const files = {
+      // A part of 24000 bytes ends inside one of its characters, so it returns as base64.
+      'over-display.txt': Buffer.from(`xxx${'aéb\n'.repeat(13000)}`),
+      'over-output.txt': Buffer.from('line of text\n'.repeat(5400)),
+      // Each byte takes six characters in JSON, the most that one can take.
+      'control.dat': Buffer.alloc(60000),
+      'raw.dat': Buffer.alloc(60000, 0x80),
+    };
+    for (const [path, bytes] of Object.entries(files)) await writeFile(join(workspace, path), bytes);
+    gitRun(['add', ...Object.keys(files)]);
+    commit('over the limits');
+    const over = gitRun(['rev-parse', 'HEAD']);
+    const contentBinding = { ...bindings['isswf.git-evidence.content/1'], candidateSha: over };
+    await withClient({ ...bindings, 'isswf.git-evidence.content/1': contentBinding }, async (client) => {
+      for (const [path, bytes] of Object.entries(files)) {
+        const refused = await client.call('content', { slot: 'candidate', path });
+        const text = textOf(refused).join('\n');
+        assert.equal(refused.isError, true, path);
+        assert.match(text, /in parts with `offset` and `length`/u, `${path}: ${text}`);
+        const length = Number(/`length` of (\d+) bytes/u.exec(text)?.[1]);
+        const parts = [];
+        for (let offset = 0; offset < bytes.length; offset += length) {
+          const part = await client.call('content', { slot: 'candidate', path, offset, length });
+          assert.equal(part.isError, undefined, `${path} at ${offset}: ${textOf(part)[0].slice(0, 200)}`);
+          assert.ok(textOf(part).join('').length <= inlineResultChars);
+          const meta = JSON.parse(part.content[0].text);
+          parts.push(meta.content ? Buffer.from(meta.content, 'base64') : Buffer.from(part.content[1].text, 'utf8'));
+        }
+        assert.equal(sha256(Buffer.concat(parts)), sha256(bytes), `${path}: the parts give the whole file`);
+      }
+      const [display] = textOf(await client.call('content', { slot: 'candidate', path: 'over-display.txt' }));
+      assert.match(display, /^Result exceeds the display bound.* \d+ characters and \d+ bytes.* 50000 and 98304\./u);
+      assert.ok(display.endsWith('fits).'), 'the message is not cut');
+      const [reason] = textOf(await client.call('content', { slot: 'candidate', path: 'over-output.txt' }));
+      assert.equal(JSON.parse(reason).reason, 'content-output-limit', 'the reason stays the first text');
+    });
+  });
 } finally {
   await rm(root, { recursive: true, force: true });
 }

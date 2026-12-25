@@ -699,6 +699,63 @@ async function submoduleProblems(project) {
     : [`${project.name}: the diff hides the new commit of a submodule`];
 }
 
+// A reviewer of a project with a long file that follows the refusal of the bound reading tool, on the real server.
+async function longFileProblems(project) {
+  const dir = join(root, `${project.name}-long-file`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main'], { localConfig: false });
+  const path = 'informes/año 1.csv';
+  const text = 'precio;cantidad;número\n'.repeat(4000);
+  await write(dir, { ...project.files, [path]: text });
+  git(dir, 'add', '-A');
+  git(dir, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'long file');
+  const head = git(dir, 'rev-parse', 'HEAD');
+  const [gitExecutable] = execFileSync(process.platform === 'win32' ? 'where.exe' : 'which', ['git'], {
+    encoding: 'utf8',
+  }).split(/\r?\n/u);
+  const binding = {
+    version: 1,
+    repository: dir,
+    baseSha: head,
+    candidateSha: head,
+    gitExecutable: await realpath(gitExecutable),
+    timeoutMs: 5000,
+    outputBytes: 65536,
+  };
+  const read = (ranges) => {
+    const frames = ranges.map((range, id) => ({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: 'content', arguments: { slot: 'candidate', path, ...range } },
+    }));
+    const { stdout } = spawnSync(process.execPath, [join(source, 'tools/git-evidence-mcp.mjs')], {
+      input: frames.map((frame) => `${JSON.stringify(frame)}\n`).join(''),
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+      env: {
+        PATH: dirname(process.execPath),
+        ISSWF_GIT_EVIDENCE_BINDINGS: JSON.stringify({ 'isswf.git-evidence.content/1': binding }),
+      },
+    });
+    return stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).result);
+  };
+  const refusal = read([{}])[0]
+    .content.map((block) => block.text)
+    .join('\n');
+  const length = Number(/`offset` and `length` \(a `length` of (\d+) bytes/u.exec(refusal)?.[1]);
+  if (!length) return [`${project.name}: a long file is refused without the way to read it: ${refusal.slice(0, 200)}`];
+  const size = Buffer.byteLength(text);
+  const ranges = Array.from({ length: Math.ceil(size / length) }, (_, index) => ({ offset: index * length, length }));
+  const parts = read(ranges).map(({ content: [meta, view] }) =>
+    view ? Buffer.from(view.text) : Buffer.from(JSON.parse(meta.text).content ?? '', 'base64'),
+  );
+  return Buffer.concat(parts).toString() === text ? [] : [`${project.name}: the parts do not give the long file`];
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -712,6 +769,7 @@ try {
   problems.push(...(await consumerProblems(python)));
   for (const project of [python, java]) problems.push(...(await binaryFileProblems(project)));
   problems.push(...(await submoduleProblems(java)));
+  problems.push(...(await longFileProblems(python)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
     problems.push(...(await attemptInProgressProblems(kind, kind === PYTHON)));
