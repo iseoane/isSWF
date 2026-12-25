@@ -1,0 +1,68 @@
+# I0130: Record check, consumer names and binary files in the review
+
+Type: bug
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-25: Origin and start of I0130. The operator asked for a triage of the open issues ("haz triage que tenemos issues") and then asked how each one would be solved. The coordinator told a solution for #113, #116 and #117. The operator asked for a generic way for #116 ("116 pero eso me obliga a integrar lenguajes.. ¿no hay otra forma mas generica? las demas ok"), asked to do all of them together ("quiero que los ataques todos de una") and, with the new solution of #116 and the order in view, answered "ok, pues adelante con todo coordinador". This starts the three jobs and approves the change of the dispatch guard in J003.
+- Coordinator 2026-12-25: One job for each issue, in the order #113, #116, #117. J002 and J003 change the same two files, so J003 starts from the integrated J002.
+- Coordinator 2026-12-25: Generic names for #116. No list of keywords for each language. A word that is in a large part of the files with the same extension is a word of the language. Measured on 84 Kotlin, 122 JavaScript, 400 Python, 400 Ruby and 400 C header files: the words that this drops are the keywords of each language, and the sampled declarations kept their names. The present expression stays first, because the measure also drops a name that many files of a project declare.
+
+## Proposals
+
+None.
+
+## J001
+
+- Status: in-progress
+- Size: S, one default of one command and one line of another
+- Objective: The record check judges a record that is not in Git yet with the rules for new records, and says what it compared with
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator implements it.
+
+### Acceptance
+
+- Without `--base`, a record that is not in `HEAD` is checked with the rules for new records, and one that is there keeps the rules for existing records.
+- The output names the base that it used. When there is none, it names the rules that it did not check.
+- `isswf-record-new create` names the rules that its empty record has not passed yet.
+- The guides in both languages describe it.
+
+## J002
+
+- Status: pending
+- Size: M, a new rule that must hold in many languages, with a bounded read of the candidate
+- Objective: The consumer list of a review searches the names that a change declares, in any language, and never a word of the language
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Starts when J001 is integrated.
+
+### Acceptance
+
+- The six declarations of issue #116 give `LIMIT`, `timeout`, `Parser`, `Item`, `render` and `Mode`, and no keyword.
+- Declarations of Kotlin, Java, Go, Rust, Python, Ruby and C give their names with no list of keywords for a language.
+- The names that are right today do not change.
+- When a changed code file gives no name, the reviewer is told which file.
+- The guides in both languages describe it, with its limits.
+
+## J003
+
+- Status: pending
+- Size: M, the diff that the dispatch guard compares, on both hosts
+- Objective: The diff of a review holds no binary contents, and the reviewer receives the list of the changed binary files
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Starts when J002 is integrated.
+
+### Acceptance
+
+- A change with several images gives a patch without their contents, and only text counts for the limits.
+- The handoff lists each changed binary file with its path, status, size and blob.
+- A changed image after the review is still found by the digest.
+- The guard refuses a handoff that was prepared with the old arguments, and says to prepare it again.
+- The guides in both languages describe it.
