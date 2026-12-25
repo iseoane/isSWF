@@ -18,7 +18,7 @@ Integration: initiative-branch
 - 2026-12-25: J007 added to I0129. While the operator tried the director pane, their capture showed two older defects: a run whose questions were answered in a later run still says that it waits for the operator, and a failed run gives `result-success` as its reason. The coordinator asked whether to add both as one small job before the close. The operator answered "ok" with a new capture, which the coordinator read as yes and said so.
 - 2026-12-25: triage of issues #113, #116, #117 and #118. The operator approved the solutions of the first three, including the change of the dispatch guard for #117, and asked to do all of them in one go. #118 is the second defect of J007 and asks for more, so J007 takes it under brief r2. The other three go in I0130, which starts when I0129 closes.
 - 2026-12-25: The operator accepts the director pane (J003). The coordinator asked whether to accept it with what the operator had already seen, because the live case of a turn that ends while its process lives is shown only by automated tests. The operator answered "Si arregla" and then "Y ok", which the coordinator read as yes and said so.
-- Operator 2026-12-24: retrospective accepted.
+- Operator 2026-12-24: retrospective accepted. Record: `.factory/retrospectives/2026-12-25-i0129.md`.
 
 ## Proposals
 
