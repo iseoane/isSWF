@@ -1,6 +1,21 @@
 {
   "statements": [
     {
+      "phrase": "enforced only when run with `--base`",
+      "reason": "the record check compares with HEAD when the caller names no base",
+      "since": "I0130/J001"
+    },
+    {
+      "phrase": "absent at `--base`",
+      "reason": "the base of the record check is HEAD when the caller names none",
+      "since": "I0130/J001"
+    },
+    {
+      "phrase": "ausentes en `--base`",
+      "reason": "the base of the record check is HEAD when the caller names none",
+      "since": "I0130/J001"
+    },
+    {
       "phrase": "Pi has no side pane.",
       "reason": "Compatible fullscreen Pi sessions reserve a right column beside the transcript.",
       "since": "I0114/J002"
@@ -1363,6 +1378,24 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: a run whose process lives is `running`",
       "since": "I0129/J003"
+    },
+    {
+      "phrase": "a diff with no code symbol or no consumers writes none",
+      "scope": "docs/**",
+      "reason": "a changed code file without a known name is reported in `unnamed`, and that writes the consumers file",
+      "since": "I0130/J002"
+    },
+    {
+      "phrase": "un diff sin símbolo de código o sin consumidores no escribe ninguno",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a changed code file without a known name is reported in `unnamed`",
+      "since": "I0130/J002"
+    },
+    {
+      "phrase": "consumers of what changes, the existing",
+      "scope": ".agents/**",
+      "reason": "the impact map also names the instructions and guides that quote what changes",
+      "since": "I0130/J005"
     }
   ]
 }

@@ -4,8 +4,14 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A reviewer with bound evidence learns before the first call how much of a file one call returns, and a refusal for size says how to read the file in parts and which `length` always fits. Before, it said "Use a smaller bound or chunk", or gave only a reason code.
+- The impact map of a brief also names the instructions and guides that quote a field, value or message the job changes.
+- The diff of a review shows the new commit of a submodule also when your `.gitmodules` has `ignore` for it. Before, neither the diff nor the handoff said that it had changed.
+- Images and other binary files no longer fill the diff of a review. The diff names them without their contents, and the handoff lists each one with its status, size and blob, so a change with several images keeps its evidence tools and is not refused as `diff-too-large`. A handoff you prepared with an earlier version is refused: prepare it again.
+- The consumer list of a review finds the names that a change declares in any language. Before, `const val LIMIT` in Kotlin made it search `val`, and `internal class Parser` was not searched at all. It learns the words of each language from your own files. When it cannot tell a name, the list says which changed file it could not read (`unnamed`), and the reviewer checks it by hand.
+- `isswf-record-check` without `--base` compares with `HEAD`, so a record you have not committed is held to the rules for new records at once. Before, it answered `ok` and the commit was refused later. The answer names the commit it used, or the rules it did not check when there is none, and `isswf-record-new create` names the rules that the empty record has not passed yet.
 - A coordinator's turn in which Claude Code's auto mode could not check some actions is no longer a failed run with the reason `result-success`. It is `finished` with `warning: actions-not-run`, keeps its report, can be continued, and `errorMessage` names the tools that did not run. Any other failed run now shows its recorded error text and result too.
-- A director panel no longer says that a run waits for you when a later run already continues it.
+- A director panel no longer says that a run waits for you when a later run already continues it or answers its questions with `launch --follow-up`. `status` and `list` name the earlier run as `resumedFrom`.
 - A director run that waits for background work shows as `running`, not as `finished`, in `status`, `list` and both director panels, and `--follow-up` refuses it while its process lives. A panel that cannot check the process says when the turn ended and that the process was not checked.
 - A retrospective starts from the measured waste of its runs, and a proposal that changes `AGENTS.md`, a skill, a guide or other instruction text says which text it replaces or removes.
 - `node tools/isswf-run-waste.mjs --dir <record directory>` shows what a recorded agent run spent on calls that gave nothing: failed calls by tool and cause, repeated reads and commands, and tokens. It prints no command, path or result text.

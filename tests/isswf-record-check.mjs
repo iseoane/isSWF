@@ -1628,10 +1628,44 @@ try {
   );
   const clean = cliProcess('--project', root, '--file', join(state, 'jobs/J002/A001.md'));
   assert.equal(clean.status, 0, clean.stderr);
+  // This project has no commit to compare with, so the report says which rules it left out.
   assert.deepEqual(JSON.parse(clean.stdout), {
     ok: true,
-    files: [{ file: join(state, 'jobs/J002/A001.md'), ok: true, violations: [] }],
+    base: null,
+    files: [
+      {
+        file: join(state, 'jobs/J002/A001.md'),
+        ok: true,
+        violations: [],
+        notChecked: [
+          'trailing-whitespace',
+          'home-path',
+          'check-without-commit',
+          'diff-check-unbound',
+          'check-unstamped',
+          'role-field-unfilled',
+          'placeholder-unfilled',
+          'changed-paths-label',
+          'changed-path-missing',
+          'changed-path-extra',
+          'visual-surfaces-invalid',
+          'visual-captures-missing',
+          'tdd-pairs-missing',
+          'timestamp-missing',
+          'timestamp-unparsable',
+          'timestamp-future',
+          'record-id-mismatch',
+          'memory-line-missing',
+          'method-assessment-missing',
+          'method-application-missing',
+          'reference-application-missing',
+          'invalid-job-size',
+        ],
+      },
+    ],
   });
+  const planOnly = JSON.parse((await cli('--project', root, '--file', join(state, 'plan.md'))).stdout);
+  assert.deepEqual(planOnly.files[0].notChecked, ['invalid-job-size', 'home-path']);
   // The other separator style names the same file. Windows-only by design: a backslash is an ordinary filename character on POSIX, so the swap is skipped there.
   const swapped =
     process.platform === 'win32'
@@ -1687,9 +1721,22 @@ try {
       [newReview, ['finding-resolution-invalid']],
     ],
   );
+  // Without --base the check compares with HEAD: the record that is not committed is new, and the committed one keeps its wording.
+  const unnamed = await cli('--project', root, '--file', oldReview, '--file', newReview);
+  assert.equal(unnamed.status, 1, 'an invalid new record is refused without --base');
+  const unnamedReport = JSON.parse(unnamed.stdout);
+  assert.deepEqual(
+    unnamedReport.files.map((file) => [file.new, file.notChecked, file.violations.map(({ code }) => code)]),
+    [
+      [false, undefined, []],
+      [true, undefined, ['finding-resolution-invalid']],
+    ],
+  );
+  assert.equal(unnamedReport.base, git('rev-parse', 'HEAD').stdout.trim(), 'the report names the commit it used');
+  assert.equal(JSON.parse(judged.stdout).base, unnamedReport.base, 'a named base is reported as its commit');
   await writeFile(newReview, reviewWith('F1 fixed: kept'));
   assert.equal((await checked(oldReview, newReview)).status, 0);
-  assert.equal((await cli('--project', root, '--file', newReview)).status, 0, 'without --base nothing is new');
+  assert.equal((await cli('--project', root, '--file', newReview)).status, 0);
   // Through the CLI the brief is the file the record cites; the existing fixture repository supplies the base.
   const memoryBrief = join(state, 'jobs/J002/brief-r2.md');
   const memoryAttempt = join(state, 'jobs/J002/A002.md');
@@ -1891,11 +1938,11 @@ try {
     };
     const judged = (text) => planCodes(text, true);
     assert.deepEqual(await judged(baseText), [], 'the base plan passes unchanged');
-    // I0074's plan records `S-M`, a size the set does not accept; without --base there is no base to compare against, so no plan size is refused.
+    // I0074's plan records `S-M`, a size the set does not accept; without --base the plan at HEAD excuses it, and only it.
     assert.deepEqual(
       await planCodes(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'XL')), false),
-      [],
-      'without --base the plan sizes are not checked',
+      [['invalid-job-size', 'J002']],
+      'without --base the plan sizes are compared with HEAD',
     );
     assert.deepEqual(
       await judged(plan(sizedJob('J001', 'in-progress', 'S-M'), sizedJob('J002', 'pending', 'XL'))),

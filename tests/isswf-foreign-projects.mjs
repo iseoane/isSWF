@@ -16,9 +16,11 @@ const { shellCallDecision } = await load('tools/isswf-shell-guard.mjs');
 const { guardCommand } = await load('tools/isswf-command-core.mjs');
 const { judgedChanges } = await load('tools/isswf-gate-tamper-changes.mjs');
 const { gateTamperFlags } = await load('tools/isswf-gate-tamper-core.mjs');
-const { status } = await load('tools/isswf-director.mjs');
+const { launch, status } = await load('tools/isswf-director.mjs');
 const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-director-pane-core.mjs');
 const { nodeFs } = await load('tools/isswf-snapshot.mjs');
+const { changedBinaryFiles, findConsumers } = await load('tools/isswf-handoff.mjs');
+const { diffArguments } = await load('tools/git-evidence.mjs');
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
 // The guards and tools run `git` with this process's environment: the operator's configuration stays out.
@@ -345,6 +347,15 @@ async function toolProblems(project) {
     '--file',
     join(records, 'jobs', 'J001', 'brief-r1.md'),
   ]);
+  // A review that is not committed yet is held to the rules for new records without `--base`, also in a project below the top of its repository.
+  for (const at of [project.dir, join(project.dir, 'nested')]) {
+    const review = join(at, '.isswf', 'initiatives', 'I0001', 'jobs', 'J009', 'V001.md');
+    await mkdir(dirname(review), { recursive: true });
+    await writeFile(review, '# Review report\n\n- Finding resolutions: F1 intentional: kept\n');
+    if (!run('isswf-record-check.mjs', ['--project', at, '--file', review], 1).includes('finding-resolution-invalid'))
+      problems.push(`${project.name}: isswf-record-check.mjs: a new review in ${at} is not held to the new rules`);
+    await rm(at === project.dir ? dirname(review) : at, { recursive: true });
+  }
 
   // A record of a run in this project: the report holds its counts and none of its paths.
   const runs = join(root, `${project.name}-runs`);
@@ -504,6 +515,60 @@ async function attemptInProgressProblems(kind, full) {
   return problems;
 }
 
+// The questions of a run wait for nobody once `launch --follow-up` starts a run of the project with their answers.
+async function answeredRunProblems(project) {
+  const at = join(root, `${project.name}-answers`);
+  const hosts = { claude: { version: '1.0.0', recordedAt: '2026-12-07T00:00:00Z' } };
+  await write(at, {
+    'projects.json': JSON.stringify({
+      schemaVersion: 1,
+      projects: [{ path: project.dir, stateDir: '.isswf', hosts }],
+    }),
+    'answers.md': '1. claude\n',
+    'grant.md': 'You may read the project.\n',
+  });
+  const asks = 'One decision:\n1. Which host?';
+  const message = { role: 'assistant', provider: 'p', model: 'm', stopReason: 'stop', errorMessage: null };
+  const streams = {
+    claude: [{ type: 'result', subtype: 'success', is_error: false, result: asks }],
+    pi: [
+      { type: 'session', cwd: project.dir, id: 'pi-session' },
+      { type: 'message_end', message: { ...message, content: [{ type: 'text', text: asks }] } },
+      { type: 'agent_settled', aborted: false },
+    ],
+  };
+  const { pid } = spawnSync(process.execPath, ['-e', '']);
+  const problems = [];
+  for (const [host, events] of Object.entries(streams)) {
+    const state = join(at, host);
+    const asked = '20261207T150000Z-00000001';
+    await write(join(state, 'runs', asked), {
+      'run.json': JSON.stringify({ version: 1, runId: asked, host, project: project.dir, pid, startedAt: 'x' }),
+      'stream.jsonl': `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
+      'task.md': 'Report the open initiatives.\n',
+    });
+    const waits = async () => (await readDirectorRuns(nodeFs, { state })).runs.some((run) => run.waiting);
+    if (!(await waits())) problems.push(`${project.name}: the ${host} run with questions does not wait`);
+    const { runId } = await launch({
+      project: project.dir,
+      host,
+      taskFile: join(at, 'answers.md'),
+      grantFile: join(at, 'grant.md'),
+      followUp: asked,
+      inventory: join(at, 'projects.json'),
+      state,
+      env: { PATH: at },
+      platform: 'linux',
+      spawner: async () => ({ pid }),
+    });
+    if (await waits()) problems.push(`${project.name}: the ${host} run waits after its questions have an answer`);
+    const [shown] = (await status({ state, run: runId })).runs;
+    if (shown.resumedFrom !== asked)
+      problems.push(`${project.name}: status links the ${host} follow-up to ${shown.resumedFrom}`);
+  }
+  return problems;
+}
+
 // A coordinator of the project that ended a turn and whose process still lives is running in `status` and in the panes.
 async function waitingRunProblems(project) {
   const state = join(root, `${project.name}-director`);
@@ -553,7 +618,142 @@ async function waitingRunProblems(project) {
     });
   const waiting = (await readDirectorRuns(nodeFs, { state })).runs.filter((run) => run.waiting).map((run) => run.runId);
   if (waiting.join() !== next) problems.push(`${project.name}: the runs that wait are ${waiting.join() || 'none'}`);
+  problems.push(...(await answeredRunProblems(project)));
   return problems;
+}
+
+// The users of the names a change declares, in a language that no list of this repository describes, and the file that gives no name.
+async function consumerProblems(project) {
+  const dir = join(root, `${project.name}-consumers`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  await write(dir, {
+    ...project.files,
+    'app/Limits.vala': 'private weak size = 1\nprivate weak depth = 2\n',
+    'app/Use.vala': 'print(ceiling)\n',
+  });
+  const from = commit(dir, 'users');
+  await write(dir, { 'app/Shop.vala': 'public weak ceiling = 5\n', 'app/Odd.vala': 'widget Alpha Beta {\n' });
+  const candidate = commit(dir, 'change');
+  const found = await findConsumers({
+    root: dir,
+    git: (args) => git(dir, ...args),
+    candidate,
+    changed: ['app/Odd.vala', 'app/Shop.vala'],
+    diffText: git(dir, 'diff', from, candidate),
+  });
+  const seen = JSON.stringify([found?.symbols.map(({ symbol }) => symbol), found?.files, found?.unnamed]);
+  return seen === '[["ceiling"],["app/Use.vala"],["app/Odd.vala"]]'
+    ? []
+    : [`${project.name}: the consumers of the change are ${seen}`];
+}
+
+// A change of images in a project with its own attributes: the diff holds no contents of them, and the list names each one.
+async function binaryFileProblems(project) {
+  const dir = join(root, `${project.name}-images`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  const image = (size, fill) => Buffer.concat([Buffer.from([0]), Buffer.alloc(size - 1, fill)]);
+  await write(dir, { ...project.files, 'art/Old Logo.ico': image(40, 'CONTENTS') });
+  const base = commit(dir, 'image');
+  await rm(join(dir, 'art/Old Logo.ico'));
+  await write(dir, {
+    'art/número.ico': image(300_000, 'CONTENTS'),
+    '.gitattributes': '*.lock binary\n',
+    'deps.lock': 'a\n',
+  });
+  const candidate = commit(dir, 'change');
+  const patch = git(dir, ...diffArguments(base, candidate));
+  const found = await changedBinaryFiles({ root: dir, base, candidate });
+  const seen = JSON.stringify([
+    found?.count,
+    found?.files.map(({ path, status, size }) => [path, status, size]).toSorted(),
+  ]);
+  const wanted = '[3,[["art/Old Logo.ico","deleted",40],["art/número.ico","added",300000],["deps.lock","added",2]]]';
+  return [
+    ...(seen === wanted ? [] : [`${project.name}: the changed binary files are ${seen}`]),
+    ...(patch.length < 2000 && !patch.includes('CONTENTS') ? [] : [`${project.name}: the diff holds an image`]),
+  ];
+}
+
+// A project that tells Git to ignore the changes of a submodule: the diff of a review shows the new commit of it all the same.
+async function submoduleProblems(project) {
+  const dir = join(root, `${project.name}-submodule`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  await write(dir, { '.gitmodules': '[submodule "dep"]\n\tpath = dep\n\turl = ./dep\n\tignore = all\n' });
+  git(dir, 'add', '-A');
+  const [base, candidate] = ['1', '2'].map((digit) => {
+    git(dir, 'update-index', '--add', '--cacheinfo', `160000,${digit.repeat(40)},dep`);
+    git(dir, 'commit', '-qm', digit);
+    return git(dir, 'rev-parse', 'HEAD');
+  });
+  return git(dir, ...diffArguments(base, candidate)).includes(`+Subproject commit ${'2'.repeat(40)}`)
+    ? []
+    : [`${project.name}: the diff hides the new commit of a submodule`];
+}
+
+// A reviewer of a project with a long file that follows the refusal of the bound reading tool, on the real server.
+async function longFileProblems(project) {
+  const dir = join(root, `${project.name}-long-file`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main'], { localConfig: false });
+  const path = 'informes/año 1.csv';
+  const text = 'precio;cantidad;número\n'.repeat(4000);
+  await write(dir, { ...project.files, [path]: text });
+  git(dir, 'add', '-A');
+  git(dir, '-c', 'user.name=T', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'long file');
+  const head = git(dir, 'rev-parse', 'HEAD');
+  const [gitExecutable] = execFileSync(process.platform === 'win32' ? 'where.exe' : 'which', ['git'], {
+    encoding: 'utf8',
+  }).split(/\r?\n/u);
+  const binding = {
+    version: 1,
+    repository: dir,
+    baseSha: head,
+    candidateSha: head,
+    gitExecutable: await realpath(gitExecutable),
+    timeoutMs: 5000,
+    outputBytes: 65536,
+  };
+  const read = (ranges) => {
+    const frames = ranges.map((range, id) => ({
+      jsonrpc: '2.0',
+      id,
+      method: 'tools/call',
+      params: { name: 'content', arguments: { slot: 'candidate', path, ...range } },
+    }));
+    const { stdout } = spawnSync(process.execPath, [join(source, 'tools/git-evidence-mcp.mjs')], {
+      input: frames.map((frame) => `${JSON.stringify(frame)}\n`).join(''),
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+      env: {
+        PATH: dirname(process.execPath),
+        ISSWF_GIT_EVIDENCE_BINDINGS: JSON.stringify({ 'isswf.git-evidence.content/1': binding }),
+      },
+    });
+    return stdout
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line).result);
+  };
+  const refusal = read([{}])[0]
+    .content.map((block) => block.text)
+    .join('\n');
+  const length = Number(/`offset` and `length` \(a `length` of (\d+) bytes/u.exec(refusal)?.[1]);
+  if (!length) return [`${project.name}: a long file is refused without the way to read it: ${refusal.slice(0, 200)}`];
+  const size = Buffer.byteLength(text);
+  const ranges = Array.from({ length: Math.ceil(size / length) }, (_, index) => ({ offset: index * length, length }));
+  const parts = read(ranges).map(({ content: [meta, view] }) =>
+    view ? Buffer.from(view.text) : Buffer.from(JSON.parse(meta.text).content ?? '', 'base64'),
+  );
+  return Buffer.concat(parts).toString() === text ? [] : [`${project.name}: the parts do not give the long file`];
 }
 
 try {
@@ -566,6 +766,10 @@ try {
     problems.push(...missedFlags(project), ...(await refusalProblems(project)), ...(await toolProblems(project)));
   for (const project of [python, java]) problems.push(...(await waitingRunProblems(project)));
   problems.push(...(await silenceProblems(plain)));
+  problems.push(...(await consumerProblems(python)));
+  for (const project of [python, java]) problems.push(...(await binaryFileProblems(project)));
+  problems.push(...(await submoduleProblems(java)));
+  problems.push(...(await longFileProblems(python)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
     problems.push(...(await attemptInProgressProblems(kind, kind === PYTHON)));

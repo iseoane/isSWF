@@ -18,6 +18,8 @@ const isSha = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a
 /**
  * The argument list of the bound `isswf_git_diff` tool, with `nullDevice` as the attributes file (`NUL` on Windows, `/dev/null` elsewhere).
  * tools/git-evidence.mjs runs it and tools/isswf-handoff.mjs writes it into the envelope, so the guard can compare it.
+ * A changed binary file appears with its full blob names and without its contents, which no reviewer can read; `binaryFiles` lists them.
+ * A project can tell Git to leave the changes of a submodule out of its diffs; `--ignore-submodules=none` shows them to the reviewer.
  */
 export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
   '--no-pager',
@@ -28,7 +30,7 @@ export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
   '--no-color',
   '--no-ext-diff',
   '--no-textconv',
-  '--binary',
+  '--ignore-submodules=none',
   '--full-index',
   baseSha,
   candidateSha,
@@ -176,7 +178,7 @@ export async function verifyHandoff({ prompt, host, agent, references, io }) {
       (device) => JSON.stringify(diffCommandArguments(envelope.base, envelope.candidate, device)) === argv,
     )
   )
-    return 'the handoff diff argv is not the argument list of the bound diff (isswf_git_diff) for this base and candidate';
+    return 'the handoff diff argv is not the argument list of the bound diff (isswf_git_diff) for this base and candidate; prepare the handoff again with this version of isSWF';
   if (!Number.isInteger(diff.bytes) || diff.bytes < 0 || diff.bytes > MAX_DIFF_BYTES || !isSha(diff.sha256, 64))
     return 'the handoff diff needs an integer bytes up to 4 MiB and a 64-hex sha256';
   const patch = await readFile(io, diff.path, 'diff file', diff.bytes, `the ${diff.bytes} bytes the handoff records`);
@@ -322,10 +324,15 @@ export function sha256Hex(bytes) {
 }
 
 export const CONSUMERS_SCHEMA = 'isswf.consumers/1';
-// The bounds of the consumer list: symbols searched, files listed (callers and tests each), references kept and characters kept per source line.
-export const CONSUMER_LIMITS = { symbols: 40, filesPerKind: 8, references: 120, textChars: 200 };
-const DECLARATION =
-  /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|def|fn|func|type|interface|enum|struct|trait)\s+([A-Za-z_$][\w$]{2,})/u;
+// The bounds of the consumer list: symbols searched, files listed (callers and tests each), references kept, characters kept per source line and files without a name.
+export const CONSUMER_LIMITS = { symbols: 40, filesPerKind: 8, references: 120, textChars: 200, unnamed: 20 };
+const MODIFIERS = ['export', 'default', 'async'];
+const DECLARERS = 'function class const let var def fn func type interface enum struct trait'.split(' ');
+const KNOWN_WORDS = new Set([...MODIFIERS, ...DECLARERS]);
+const DECLARATION = new RegExp(
+  `^${MODIFIERS.map((word) => `(?:${word}\\s+)?`).join('')}(?:${DECLARERS.join('|').replace('function', 'function\\*?')})\\s+([A-Za-z_$][\\w$]{2,})`,
+  'u',
+);
 // Paths whose symbols and consumers a reviewer does not trace: documentation, isSWF state and lock or data files.
 const NOT_CODE_PATH = /(?:^|\/)(?:\.factory|\.isswf|docs)\/|\.(?:md|json|lock|txt|ya?ml)$/iu;
 
@@ -334,29 +341,204 @@ export { isTestPath };
 /** Whether a repository path is source code a consumer search may name: not documentation, isSWF state or a data file. */
 export const isCodePath = (path) => !NOT_CODE_PATH.test(path);
 
+/** The extension of a path without its dot, or undefined: the files with one extension teach each other their language. */
+export const extensionOf = (path) => /[^/]\.([A-Za-z0-9_+-]+)$/u.exec(path)?.[1];
+
+// A longer line, as in a minified file, is read up to here.
+const MAX_HEAD_CHARS = 500;
+const lastPart = (word) => word.split(/::|\./u).at(-1);
+
 /**
- * The names of the symbols a unified diff changes, in first-seen order, and whether the limit cut the list. A symbol is a top-level
- * declaration on an added or removed line, or the enclosing declaration a hunk header names, in a code file.
+ * The words of an unindented line up to its first `(`, `{`, `[`, `=`, `:` or `;`, and that character as `end`; `undefined` for a line that is
+ * no declaration head, such as prose or an expression. Type parameters, the argument of a visibility (`pub(crate)`) and a receiver
+ * (`func (r *Repo) Save`) are left out. A dotted or `::` path is one word.
  */
-export function changedSymbols(diffText) {
-  const symbols = new Set();
-  let code = false;
+function headOf(line) {
+  if (!/^[A-Za-z_$]/u.test(line)) return undefined;
+  let text = line.slice(0, MAX_HEAD_CHARS).replace(/^(\w+)\([^()]*\)(?=\s+[\w$])/u, '$1');
+  text = text.replace(/^((?:\w+\s+)*?(\w+)\s+)\([^()]*\)\s*(?=[\w$])/u, (all, before, word) =>
+    KNOWN_WORDS.has(word) ? before : all,
+  );
+  for (let shorter; (shorter = text.replace(/<[^<>]*>|\[\]/gu, ' ')) !== text;) text = shorter;
+  const head = /^(?:[^({[=:;]|::)*/u.exec(text)[0];
+  const end = text[head.length];
+  if (/[^\w\s$.:*&?,]/u.test(head) || (end === '=' && /^=[=>~]/u.test(text.slice(head.length)))) return undefined;
+  const words = head.match(/[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*/gu);
+  return words.length > (end ? 6 : 4) ? undefined : { words, end, path: /(?:::|\.)\s*$/u.test(head) };
+}
+
+/**
+ * What the unindented `lines` (`[{ path, text }]`) of the files with one extension say about their language. A word that two different words
+ * follow belongs to the language (`private val`, `private fun`), as do the words of `DECLARATION`; no language has a list of its own.
+ * A line that several files repeat and that has no body, value or known word is an import, and so is a line that starts with the same word.
+ */
+function vocabularyOf(lines) {
+  const followers = new Map();
+  const leaders = new Map();
+  const openers = new Set();
+  const inner = new Map();
+  const named = new Set();
+  const heads = new Map();
+  for (const { path, text } of lines) {
+    const head = headOf(text);
+    if (!head) continue;
+    head.words.slice(1).forEach((next, index) => {
+      const word = head.words[index];
+      followers.set(word, (followers.get(word) ?? new Set()).add(next));
+      leaders.set(next, (leaders.get(next) ?? new Set()).add(word));
+      if (index > 0) inner.set(word, (inner.get(word) ?? new Set()).add(next));
+    });
+    if (head.words.length > 1) {
+      openers.add(head.words[0]);
+      named.add(head.words.at(-1));
+    }
+    for (const word of head.words) if (word.includes('::')) named.add(word.split('::')[0]);
+    if (!isBare(head)) continue;
+    const key = head.words.join(' ');
+    heads.set(key, (heads.get(key) ?? new Set()).add(path));
+  }
+  const uses = new Map();
+  for (const [key, { size }] of heads) {
+    const first = key.split(' ')[0];
+    const count = uses.get(first) ?? { all: 0, repeated: 0 };
+    uses.set(first, { all: count.all + size, repeated: count.repeated + (size > 1 ? size : 0) });
+  }
+  const isWord = (word) => KNOWN_WORDS.has(word) || (followers.get(word)?.size ?? 0) > 1;
+  const namesBehind = (word) => [...(followers.get(word) ?? [])].filter((next) => !isWord(next));
+  return {
+    isWord,
+    // Whether the learned `word` that `DECLARATION` gives after `before` belongs to the language, like `val` in `const val LIMIT`. A type also has
+    // other words behind it (`type Status int`, `Cart cartFromJson(`), so `before` must introduce nothing else in these files, no line may end
+    // with the word or use it as a path, and names must follow it in another place too, or more than two names must follow only it.
+    isNoName: (word, before) =>
+      isWord(word) &&
+      !named.has(word) &&
+      followers.get(before)?.size === 1 &&
+      namesBehind(word).length > 1 &&
+      (leaders.get(word).size > 1 ||
+        (openers.has(word) && inner.get(word).size > 1) ||
+        namesBehind(word).filter((next) => leaders.get(next).size === 1).length > 2),
+    isUnsure: isWord,
+    startsImport: (word) => (uses.get(word)?.repeated ?? 0) * 2 > (uses.get(word)?.all ?? 0),
+  };
+}
+
+// A line with neither a body nor a value nor a known word: a declaration without them and an import look the same.
+const isBare = ({ words, end }) => (!end || end === ';') && !words.some((word) => KNOWN_WORDS.has(word));
+
+/**
+ * The name a line declares, as `{ name, known }` (`known` when `DECLARATION` gives it), `{ doubt: true }` when more than one word can be it, or `{}`.
+ * A known name that may be a word of the language is in doubt too: `Status` in `type Status int` and `char` in `const char *name(` look the same.
+ */
+function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
+  const [declared = '', known] = DECLARATION.exec(line) ?? [];
+  const head = headOf(line);
+  // `val` in `const val LIMIT`: a word of the language with another word behind it is not the name.
+  const at = head ? head.words.indexOf(known) : -1;
+  const followed = at >= 0 && at < head.words.length - 1;
+  const isKnownWord = KNOWN_WORDS.has(known) && /^\s+[A-Za-z_$]/u.test(line.slice(declared.length));
+  // `std` in `const std::string kName` is the start of a path.
+  const isPath = line.startsWith('::', declared.length);
+  if (known && !isKnownWord && !isPath && !(followed && isNoName(known, head.words[at - 1])))
+    return followed && isUnsure(known) ? { doubt: true } : { name: known, known: true };
+  if (!head) return {};
+  const { words, end, path } = head;
+  const named = (word) => {
+    const name = lastPart(word);
+    return name.length > 2 ? { name } : {};
+  };
+  if (words.length === 1)
+    return !/[.:]/u.test(words[0]) && (end === '=' || (!KNOWN_WORDS.has(words[0]) && /^\w+\s*\(\)\s*\{/u.test(line)))
+      ? named(words[0])
+      : {};
+  if (path || (isBare(head) && (startsImport(words[0]) || /[.:]/u.test(words.at(-1))))) return {};
+  // A name never stands before a word of `DECLARATION`, so `final` in `final class Cart` is not one.
+  const lastKnown = words.findLastIndex((word, index) => index < words.length - 1 && KNOWN_WORDS.has(word));
+  const rest = words.slice(Math.max(0, lastKnown));
+  if (rest.every(isWord)) return {};
+  // The candidates are the groups of words that follow a word of the language and are not one themselves.
+  const groups = [];
+  rest.forEach((word, index) => {
+    if (index === 0 || isWord(word)) return;
+    if (isWord(rest[index - 1])) groups.push([word]);
+    else groups.at(-1)?.push(word);
+  });
+  const last = rest.at(-1);
+  if (!groups.length && KNOWN_WORDS.has(last)) return {};
+  const [group = rest] = groups;
+  if (group.length === 1 && (groups.length === 1 || KNOWN_WORDS.has(rest[0]))) return named(group[0]);
+  if (
+    groups.length < 2 &&
+    group.at(-1) === last &&
+    (end === '(' || (!groups.length && rest.length === 2 && end && !isWord(last)))
+  )
+    return named(last);
+  return { doubt: true };
+}
+
+// The new path of a `diff --git` line. Git puts a path with non-ASCII characters in quotes, with an octal escape for each byte.
+function newPathOf(line) {
+  const quoted = / "b\/(.+)"$/u.exec(line)?.[1];
+  if (quoted === undefined) return / b\/(.+)$/u.exec(line)?.[1];
+  const percent = (octal) => `%${Number.parseInt(octal, 8).toString(16).padStart(2, '0')}`;
+  try {
+    return decodeURIComponent(
+      quoted
+        .replaceAll('%', '%25')
+        .replace(/\\(?:([0-7]{3})|(.))/gu, (_, octal, character) => (octal ? percent(octal) : character)),
+    );
+  } catch {
+    return quoted;
+  }
+}
+
+/**
+ * The names of the symbols a unified diff changes, whether the limit cut the list, and in `unnamed` (absent when empty) the changed code files
+ * whose names are missing or in doubt. A symbol is a top-level declaration on an added or removed line, or the enclosing declaration a hunk
+ * header names, in a code file. The names `DECLARATION` gives come first, in first-seen order, so the limit cuts the others.
+ * `lines` holds unindented lines of the candidate as `[{ path, text }]`; they and the diff's own lines teach the words of each language.
+ */
+export function changedSymbols(diffText, lines = []) {
+  const changes = [];
+  let file;
   for (const line of String(diffText).split('\n')) {
     if (line.startsWith('diff --git ')) {
-      const path = / b\/(.+)$/u.exec(line)?.[1];
-      code = path !== undefined && isCodePath(path);
-    } else if (!code) {
+      const path = newPathOf(line);
+      file = path !== undefined && isCodePath(path) ? { path, texts: [], changed: false } : undefined;
+      if (file) changes.push(file);
+    } else if (!file) {
       continue;
     } else if (line.startsWith('@@')) {
-      const name = DECLARATION.exec(/^@@[^@]*@@ ?(.*)$/u.exec(line)?.[1].trimStart() ?? '')?.[1];
-      if (name) symbols.add(name);
-    } else if ((line.startsWith('+') || line.startsWith('-')) && !line.startsWith('+++') && !line.startsWith('---')) {
-      const name = DECLARATION.exec(line.slice(1))?.[1];
-      if (name) symbols.add(name);
+      file.texts.push(/^@@[^@]*@@ ?(.*)$/u.exec(line)?.[1].trimStart() ?? '');
+    } else if (/^(?:\+(?!\+\+)|-(?!--))/u.test(line)) {
+      file.texts.push(line.slice(1));
+      file.changed ||= line.slice(1).trim() !== '';
     }
   }
-  const all = [...symbols];
-  return { symbols: all.slice(0, CONSUMER_LIMITS.symbols), truncated: all.length > CONSUMER_LIMITS.symbols };
+  const byExtension = new Map();
+  const teach = (path, text) => {
+    const extension = extensionOf(path);
+    if (!byExtension.has(extension)) byExtension.set(extension, []);
+    byExtension.get(extension).push({ path, text });
+  };
+  for (const { path, text } of lines) teach(path, text);
+  for (const { path, texts } of changes) for (const text of texts) teach(path, text);
+  const vocabularies = new Map([...byExtension].map(([extension, taught]) => [extension, vocabularyOf(taught)]));
+
+  const known = new Set();
+  const derived = new Set();
+  const unnamed = new Set();
+  for (const { path, texts, changed } of changes) {
+    const found = texts.map((text) => declaredName(text, vocabularies.get(extensionOf(path))));
+    for (const entry of found) if (entry.name) (entry.known ? known : derived).add(entry.name);
+    if (changed && (found.some(({ doubt }) => doubt) || !found.some(({ name }) => name))) unnamed.add(path);
+  }
+  const all = [...new Set([...known, ...derived])];
+  return {
+    symbols: all.slice(0, CONSUMER_LIMITS.symbols),
+    truncated: all.length > CONSUMER_LIMITS.symbols,
+    ...(unnamed.size > 0 && { unnamed: [...unnamed] }),
+  };
 }
 
 /** The `path:line` places the "Called by" line of `codegraph node` output lists, as `{ path, line }`; an output without that line lists none. */
@@ -370,9 +552,10 @@ export function codegraphCallers(output) {
 /**
  * The consumer list of the changed symbols: `found` is `[{ symbol, references: [{ path, line, text }] }]` from `source` (`codegraph` or `git-grep`),
  * already without the files the diff changes. Callers and tests are bounded separately, so many callers cannot hide a test; every cut is
- * named in `truncated` (`symbols`, `files`, `references`). `files` is the exact set of paths the reviewer may read at the candidate.
+ * named in `truncated` (`symbols`, `files`, `references`, `unnamed`). `files` is the exact set of paths the reviewer may read at the candidate.
+ * `unnamed`, absent when empty, holds the changed files whose names are missing or in doubt: nothing was searched for them.
  */
-export function consumersBlock({ source, candidate, found, symbolsTruncated = false }) {
+export function consumersBlock({ source, candidate, found, symbolsTruncated = false, unnamed = [] }) {
   const truncated = new Set(symbolsTruncated ? ['symbols'] : []);
   const kept = { caller: new Set(), test: new Set() };
   const symbols = [];
@@ -403,7 +586,37 @@ export function consumersBlock({ source, candidate, found, symbolsTruncated = fa
     if (listed.length) symbols.push({ symbol, references: listed });
   }
   const files = [...kept.caller, ...kept.test];
-  return { schema: CONSUMERS_SCHEMA, source, candidate, symbols, files, truncated: [...truncated] };
+  if (unnamed.length > CONSUMER_LIMITS.unnamed) truncated.add('unnamed');
+  return {
+    schema: CONSUMERS_SCHEMA,
+    source,
+    candidate,
+    symbols,
+    files,
+    ...(unnamed.length > 0 && { unnamed: unnamed.slice(0, CONSUMER_LIMITS.unnamed) }),
+    truncated: [...truncated],
+  };
+}
+
+const STATUS_WORDS = { A: 'added', D: 'deleted' };
+
+/** The binary files in the output of `git diff --raw --numstat -z`: path, status and blob, a deleted file with its blob at the base. */
+export function parseBinaryFiles(output) {
+  const fields = output.split('\0');
+  const entries = new Map();
+  const files = [];
+  for (let at = 0; at < fields.length; at += 1) {
+    const raw = /^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/u.exec(fields[at]);
+    if (raw) {
+      const [, before, after, letter] = raw;
+      at += 1;
+      entries.set(fields[at], { status: STATUS_WORDS[letter] ?? 'changed', blob: letter === 'D' ? before : after });
+    } else if (fields[at].startsWith('-\t-\t')) {
+      const path = fields[at].slice(4);
+      files.push({ path, ...entries.get(path) });
+    }
+  }
+  return files;
 }
 
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
@@ -425,6 +638,7 @@ export function buildEnvelope({
   resources,
   checks,
   consumers,
+  binaryFiles,
   riskFloors,
   visualSurfaces,
   previousReport,
@@ -475,7 +689,15 @@ export function buildEnvelope({
         sha256: consumers.sha256,
         source: consumers.source,
         files: [...consumers.files],
+        ...(consumers.unnamed && { unnamed: [...consumers.unnamed] }),
         truncated: [...consumers.truncated],
+      },
+    }),
+    // The changed binary files, whose contents the diff does not hold; absent when there is none.
+    ...(binaryFiles && {
+      binaryFiles: {
+        count: binaryFiles.count,
+        files: binaryFiles.files.map(({ path, status, size, blob }) => ({ path, status, size, blob })),
       },
     }),
     // A re-review of a code-only change: the copy of the previous review's report, with the round, range and dispatch it came from.

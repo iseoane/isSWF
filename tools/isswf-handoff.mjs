@@ -13,9 +13,11 @@ import {
   codegraphCallers,
   consumersBlock,
   HANDOFF_SCHEMA,
+  extensionOf,
   isCodePath,
   MAX_DIFF_BYTES,
   MAX_HANDOFF_BYTES,
+  parseBinaryFiles,
   remergeDiffArguments,
   supportsRemergeDiff,
 } from './isswf-handoff-core.mjs';
@@ -460,9 +462,39 @@ function candidateLines(git, candidate, path, cache) {
   return cache.get(path);
 }
 
+// The unindented lines at the candidate of the files with the extensions the diff changes, or none when the search fails or is over the Git limits.
+function languageLines(git, candidate, changed) {
+  const extensions = [...new Set(changed.filter(isCodePath).map(extensionOf).filter(Boolean))];
+  if (!extensions.length) return [];
+  let output;
+  try {
+    output = git([
+      '--no-literal-pathspecs',
+      '-c',
+      'core.quotePath=false',
+      'grep',
+      '-z',
+      '-I',
+      '-E',
+      '--no-color',
+      '-e',
+      '^[A-Za-z_$]',
+      candidate,
+      '--',
+      ...extensions.map((extension) => `*.${extension}`),
+    ]);
+  } catch {
+    return [];
+  }
+  return output.split('\n').flatMap((row) => {
+    const cut = row.indexOf('\0');
+    return cut < 0 ? [] : [{ path: row.slice(candidate.length + 1, cut), text: row.slice(cut + 1) }];
+  });
+}
+
 /**
- * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, or `undefined` when the diff
- * changes no code symbol or nothing consumes them. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
+ * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, and the changed files whose
+ * names are missing or in doubt; `undefined` when there is neither. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
  * index describes the working tree, so each place it names is checked at the candidate. Codegraph starts the way the director starts a host (`resolveHost`), looked up from the OS temp directory so a relative PATH entry cannot name a file of the checkout: on Windows its `.exe`, and a `.cmd` shim without a launcher script cannot start without a shell, so the Git search answers. Otherwise a bounded `git grep -w` of the candidate answers.
  * The block names its `source`; the limits and their named cuts are the core's.
  */
@@ -476,8 +508,8 @@ export async function findConsumers({
   platform = process.platform,
   env = process.env,
 }) {
-  const { symbols, truncated } = changedSymbols(diffText);
-  if (!symbols.length) return undefined;
+  const { symbols, truncated, unnamed } = changedSymbols(diffText, languageLines(git, candidate, changed));
+  if (!symbols.length && !unnamed) return undefined;
   const skip = new Set(changed);
   const lines = new Map();
   const indexed = Boolean(await lstat(join(root, '.codegraph')).catch(() => undefined));
@@ -525,9 +557,10 @@ export async function findConsumers({
     });
   let found;
   let source = 'git-grep';
-  const start = indexed
-    ? await resolveHost('codegraph', { platform, env, cwd: tmpdir() }).catch(() => undefined)
-    : undefined;
+  const start =
+    indexed && symbols.length
+      ? await resolveHost('codegraph', { platform, env, cwd: tmpdir() }).catch(() => undefined)
+      : undefined;
   if (start) {
     try {
       found = viaCodegraph(start);
@@ -537,8 +570,41 @@ export async function findConsumers({
     }
   }
   found ??= viaGrep();
-  const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated });
-  return block.files.length ? block : undefined;
+  const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated, unnamed });
+  return block.files.length || block.unnamed ? block : undefined;
+}
+
+const MAX_BINARY_FILES = 200;
+// Paths of one `git ls-tree` call, so the command line stays within the limit of Windows.
+const PATHS_PER_CALL = 50;
+
+/** The binary files that change between two commits, as the diff of the review sees them, or undefined when there is none. */
+export async function changedBinaryFiles({ root, base, candidate }) {
+  const binding = { repository: root, gitExecutable: await locateGit(), timeoutMs: GIT_TIMEOUT_MS };
+  const run = (args) =>
+    runGit(binding, args, Date.now() + GIT_TIMEOUT_MS, GIT_MAX_BUFFER, {
+      ...diffEnvironment(),
+      GIT_LITERAL_PATHSPECS: '1',
+    }).toString('utf8');
+  // The arguments of the diff itself, so a file is binary here exactly when its contents are missing there.
+  const argv = diffArguments(base, candidate);
+  argv.splice(argv.indexOf('diff') + 1, 0, '--raw', '--numstat', '-z', '--no-abbrev', '--no-renames');
+  const found = parseBinaryFiles(run(argv));
+  if (!found.length) return undefined;
+  const listed = found.slice(0, MAX_BINARY_FILES);
+  const sizes = new Map();
+  for (const [commit, files] of [
+    [base, listed.filter(({ status }) => status === 'deleted')],
+    [candidate, listed.filter(({ status }) => status !== 'deleted')],
+  ])
+    for (let at = 0; at < files.length; at += PATHS_PER_CALL) {
+      const paths = files.slice(at, at + PATHS_PER_CALL).map(({ path }) => path);
+      for (const line of run(['ls-tree', '-l', '-z', '--full-tree', commit, '--', ...paths]).split('\0')) {
+        const entry = /^\d+ blob [0-9a-f]+ +(\d+)\t(.*)$/su.exec(line);
+        if (entry) sizes.set(entry[2], Number(entry[1]));
+      }
+    }
+  return { count: found.length, files: listed.map((file) => ({ ...file, size: sizes.get(file.path) ?? null })) };
 }
 
 async function writeHandoff({
@@ -587,6 +653,7 @@ async function writeHandoff({
   }
   if (patch.length === 0) throw recordError('diff-empty');
   if (patch.length > MAX_DIFF_BYTES) throw recordError('diff-too-large');
+  const binaryFiles = await changedBinaryFiles({ root: target.root, base, candidate });
 
   // The candidate-bound checks block is written beside the handoff and named in its envelope, so a reviewer finds the evidence its prompt promises.
   // One read of the stamp store serves the job-tier row of the checks block and the `no-stamp` floor, so the two state the same answer.
@@ -683,6 +750,7 @@ async function writeHandoff({
     candidate,
     riskFloors: riskFloorBlock,
     visualSurfaces: visual,
+    binaryFiles,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     ...(delta && { deltaDiff: delta }),
@@ -710,6 +778,7 @@ async function writeHandoff({
         sha256: createHash('sha256').update(consumersBytes).digest('hex'),
         source: consumers.source,
         files: consumers.files,
+        unnamed: consumers.unnamed,
         truncated: consumers.truncated,
       },
     }),
@@ -740,6 +809,9 @@ async function writeHandoff({
       ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
       ...(checksPath ? [`review-checks: ${checksPath}`] : []),
       ...(consumersPath ? [`consumers: ${consumersPath}`] : []),
+      ...(binaryFiles
+        ? [`binary-files: ${binaryFiles.count} changed; the diff does not hold their contents (envelope.binaryFiles)`]
+        : []),
       ...(previousReport
         ? [
             `previous-report: ${previousReport.path} (round ${previousReport.round}, ${previousReport.base}..${previousReport.candidate})`,

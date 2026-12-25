@@ -45,6 +45,7 @@ try {
   await writeFile(join(workspace, 'near-limit.txt'), nearLimit.repeat(1024));
   // Valid UTF-8 at exactly the raw limit whose JSON text view roughly doubles in size.
   await writeFile(join(workspace, 'escape-heavy.txt'), '"'.repeat(65536));
+  await writeFile(join(workspace, 'over-limit.txt'), 'x'.repeat(65537));
   command(git, ['add', '-A'], workspace);
   command(
     git,
@@ -241,6 +242,16 @@ try {
     /bounded display envelope/u,
     'escape-heavy text beyond the display envelope fails closed with no partial content',
   );
+  assert.match(contentTool.description, /65536 bytes.*`length` of 24000 bytes/u);
+  const overLimit = await contentTool.execute(
+    'content-over-limit',
+    { slot: 'candidate', path: 'over-limit.txt' },
+    new AbortController().signal,
+    () => {},
+    session.extensionRunner.createToolContext('content-over-limit', undefined),
+  );
+  assert.equal(JSON.parse(overLimit.content[0].text).reason, 'content-output-limit');
+  assert.match(overLimit.content[1]?.text ?? '', /in parts with `offset` and `length` \(a `length` of 24000 bytes/u);
   process.env.PI_SUBAGENT_EXTENSION_BINDINGS = JSON.stringify({});
   const baseContent = await contentTool.execute(
     'content-base-after-env-change',

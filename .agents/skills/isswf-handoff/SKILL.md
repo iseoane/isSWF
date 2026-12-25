@@ -28,6 +28,7 @@ Required inputs, each from the brief or the writer's report: initiative, job, th
    - `--prior V001 V002` lists the earlier reviews when they differ from the job's existing V records.
    - `--host pi`, `--host codex` or `--host opencode` selects that host's reviewer entry and host guide; the default is `claude`.
    - It writes `<job>-<candidate12>.diff` and `<job>-<candidate12>.handoff.json` and prints the envelope, the digest of the handoff file and `promptLines`. For every merge in the range it also writes `<job>-<candidate12>.remerge-<merge12>.diff` holding `git show --remerge-diff <merge>`, and records it in the envelope's `remergeDiffs` with a `remerge-diff` prompt line; pass those files to the reviewer too. Git before 2.36 refuses with `remerge-diff-unsupported`.
+   - The diff holds no contents of binary files. The envelope lists the changed ones in `binaryFiles` and a `binary-files` prompt line gives their number; pass that line on with the others.
 3. Create the review record with `isswf-record-new create` (see the coordinator skill), then dispatch the reviewer.
 4. Put the brief path, `checkpoint <sha>`, `base <sha>`, `base-from: <record>` when printed, `candidate-worktree: <path>` when `--worktree` was passed and the three `promptLines` into the dispatch prompt, each on its own line and unchanged. Name the envelope's `resources[].absolutePath` files as the review methodology to read. The dispatch guard refuses a reviewer prompt that lacks them or whose files do not verify.
 

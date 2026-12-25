@@ -1,6 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url';
 import { git, plan, source, tool, toolProcess } from './support/handoff-fixture.mjs';
 
 const { sha256Hex, supportsRemergeDiff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
+const { changedBinaryFiles } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
+const { diffArguments } = await import(pathToFileURL(join(source, 'tools/git-evidence.mjs')));
 const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
 
 // The pure-JavaScript SHA-256 the dispatch guard uses on both hosts: the published test vectors, then node:crypto on every length around the block edges.
@@ -34,6 +36,273 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     createHash('sha256').update(bigger).digest('hex'),
     'a diff the size of the hook read limit',
   );
+}
+
+// The names a change declares, in any language: no list of words for a language, and a file is reported when its names are not sure.
+{
+  const { changedSymbols, consumersBlock, CONSUMER_LIMITS } = await import(
+    pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs'))
+  );
+  const added = (path, text) => [`diff --git a/${path} b/${path}`, '@@ -0,0 +1 @@', ...text.map((line) => `+${line}`)];
+  // `text` is the change; `others` holds the unindented lines of other files of the candidate.
+  const namesOf = (path, text, others = {}) =>
+    changedSymbols(
+      added(path, text).join('\n'),
+      Object.entries(others).flatMap(([other, lines]) => lines.map((line) => ({ path: other, text: line }))),
+    );
+  const names = (...symbols) => ({ symbols, truncated: false });
+
+  assert.deepEqual(
+    namesOf('src/Shop.kt', [
+      'const val LIMIT = 5',
+      'private val timeout = 5',
+      'internal class Parser',
+      'data class Item(val id: Int)',
+      'fun render() = Unit',
+      'enum class Mode { ON, OFF }',
+    ]),
+    names('LIMIT', 'timeout', 'Parser', 'Item', 'render', 'Mode'),
+    'the declarations of issue #116 give their names and no word of the language',
+  );
+  for (const [path, text, ...expected] of [
+    ['a.kt', ['fun String.shorten(max: Int) = take(max)', 'fun <T> List<T>.second(): T {'], 'shorten', 'second'],
+    [
+      'a.java',
+      ['public final class Cart {', 'public class Shop extends Base {', 'final class Price extends Money {'],
+      'Cart',
+      'Shop',
+      'Price',
+    ],
+    [
+      'a.go',
+      ['func (r *Repo) Save(x int) error {', 'func Render() {', 'type Item struct {', 'var timeout = 1'],
+      'Render',
+      'Item',
+      'timeout',
+      'Save',
+    ],
+    [
+      'a.rs',
+      ['pub fn run() {', 'pub(crate) enum Mode {', 'pub struct Item;', 'static LIMIT: u8 = 5;'],
+      'run',
+      'Mode',
+      'Item',
+      'LIMIT',
+    ],
+    [
+      'a.swift',
+      ['public struct Item {', 'public func draw(_ x: Int) {', 'final class Shop: Base {'],
+      'Item',
+      'draw',
+      'Shop',
+    ],
+    ['a.cs', ['public static class Bar {', 'public sealed class Baz {', 'public struct Point'], 'Bar', 'Baz', 'Point'],
+    [
+      'a.py',
+      ['LIMIT = 5', 'def total(prices):', 'class Cart:', 'async def load(path):'],
+      'total',
+      'Cart',
+      'load',
+      'LIMIT',
+    ],
+    ['a.rb', ['class Cart', 'def total(prices)', 'module Shop', 'module Store'], 'Cart', 'total', 'Shop', 'Store'],
+    [
+      'a.php',
+      [
+        'abstract class Zed {',
+        'final class Cart extends Base {',
+        'final class Shop extends Zed {',
+        'function render($x) {',
+      ],
+      'render',
+      'Zed',
+      'Cart',
+      'Shop',
+    ],
+    ['a.lua', ['function render(x)', 'local function draw(x)', 'local limit = 5'], 'render', 'draw', 'limit'],
+    [
+      'a.c',
+      [
+        'static int count(void)',
+        'static struct item *find(int id)',
+        'unsigned long total;',
+        'unsigned int limit = 5;',
+        'long size;',
+        'int main(void)',
+      ],
+      'count',
+      'find',
+      'total',
+      'limit',
+      'size',
+      'main',
+    ],
+    ['a.sh', ['render() {', 'LIMIT=5'], 'render', 'LIMIT'],
+  ]) {
+    const { symbols } = namesOf(path, text);
+    assert.deepEqual([...symbols].sort(), [...expected].sort(), `${path}: the declared names`);
+  }
+
+  // The rest of the project teaches a word that the change itself uses once.
+  const kotlin = { 'src/Other.kt': ['private val size = 1', 'private val depth = 2'] };
+  assert.deepEqual(namesOf('src/Shop.kt', ['const val LIMIT = 5'], kotlin), names('LIMIT'));
+  assert.deepEqual(
+    namesOf('src/shop.py', ['val: LIMIT = 5'], kotlin).unnamed,
+    ['src/shop.py'],
+    'a word of Kotlin teaches nothing about Python',
+  );
+
+  // A name keeps its place when two files repeat it and when it is also a word.
+  assert.deepEqual(
+    namesOf('src/a.kt', ['private fun render(x: Int) {'], { 'src/b.kt': ['private fun render(x: Int) {'] }),
+    names('render'),
+  );
+  assert.deepEqual(namesOf('src/a.mjs', ['const type = 1;']), names('type'));
+  // The type follows the name in Go, so a change of the type puts two words after a name. `Status` in `type Status int` then looks like `char` in
+  // `const char *name(`, and the words around them cannot tell them apart: no name is guessed, and the file is reported.
+  const reported = (path, text, others = []) =>
+    assert.deepEqual(
+      namesOf(path, text, { [`src/other.${path.split('.')[1]}`]: others }),
+      { ...names(), unnamed: [path] },
+      `${text[0]} with ${others[0]}: no name is guessed`,
+    );
+  const types = ['type Size int', 'type Label string', 'var total int = 1', 'var title string'];
+  for (const others of [[], types])
+    for (const text of [
+      ['type Status int', 'type Status string'],
+      ['var timeout int = 5', 'var timeout time.Duration = 5'],
+      ['const Limit int = 1', 'const Limit int64 = 1'],
+    ])
+      reported('src/a.go', text, others);
+  assert.deepEqual(namesOf('src/a.go', ['type Status int'], { 'src/b.go': types }), names('Status'));
+  assert.deepEqual(
+    namesOf('src/a.mjs', ['class Cart extends Base {', 'class Cart implements Shop {']),
+    { ...names(), unnamed: ['src/a.mjs'] },
+    'a name that looks like a word is not guessed, and the file is reported',
+  );
+  // The project also uses the changed type as a type, before other names: the type is the name, or the file is reported, and `int`, `final` and
+  // `Equatable` are never the name.
+  const status = ['type Status int', 'type Status string'];
+  const widget = ['class Widget final : public Base {'];
+  const cart = ['class Cart extends Equatable {'];
+  reported('src/a.go', status, ['const Unknown Status = 0']);
+  reported('src/a.go', status, ['var current Status = 1', 'type Size int']);
+  reported('src/a.dart', cart, ['Cart cartFromJson(String text) {', 'final Cart empty = Cart();', 'class Shop {']);
+  reported('src/a.cpp', widget, ['Widget makeWidget(int id) {']);
+  reported('src/a.cpp', widget, ['static Widget makeWidget(int id) {', 'void Widget::draw() {']);
+  reported('src/a.dart', cart, ['Cart cartFromJson(String text) {', 'class Shop extends Base {']);
+  // C puts `const` before more than one type, and C++ writes a type as a path.
+  const c = ['const int limit = 5;', 'char *copy(int id) {', 'static char *join(int id) {'];
+  reported('src/a.c', ['const char *name_of(int id) {'], c);
+  reported('src/a.c', ['const int limit = 5;'], ['const char *copy(int id) {', 'int main(void) {']);
+  reported('src/a.cpp', ['const std::string kName = "x";']);
+  // A type of two words: the word behind `unsigned`, `long` or `char` is a word of the language too, so `unsigned` is no name either.
+  const twoWords = ['unsigned int count(void) {', 'int main(void) {', ...c.slice(1)];
+  reported('src/a.c', ['const unsigned char table[256] = {'], twoWords);
+  reported('src/a.c', ['const unsigned int kWidth = 800;'], [...twoWords, 'unsigned char flags;']);
+  reported('src/a.cpp', ['const long long kMod = 1000000007;']);
+  reported('src/a.c', ['const char *const names[] = {'], ['char *copy(int id) {']);
+  // For the same reason a class that two different words follow is only reported.
+  reported(
+    'src/a.mjs',
+    ['class Base extends First {'],
+    ['class Base implements Second {', 'class Shop extends Third {'],
+  );
+  assert.deepEqual(
+    namesOf('src/a.cpp', ['const std::string kName = "x";'], {
+      'src/b.cpp': ['const std::string kPath = "y";', 'std::string join(int id) {'],
+    }),
+    names('kName'),
+  );
+  // `val` also starts a line in Kotlin, and `const` comes before nothing else.
+  assert.deepEqual(
+    namesOf('src/a.kt', ['const val LIMIT = 5'], { 'src/b.kt': ['val size = 1', 'const val DEPTH = 2'] }),
+    names('LIMIT'),
+  );
+  assert.deepEqual(
+    namesOf('src/a.kt', ['const val LIMIT = 5'], { 'src/b.kt': ['const val SIZE = 1', 'const val DEPTH = 2'] }),
+    names('LIMIT'),
+    'a word that always follows the same word is learned from the names behind it',
+  );
+
+  // A known word with another word behind it is never the name, also when nothing else teaches it.
+  for (const [path, line, ...expected] of [
+    ['src/a.ts', 'export const enum Direction {', 'Direction'],
+    ['src/a.cpp', 'enum class Mode {', 'Mode'],
+    ['src/a.ts', "import type { Foo } from './foo'"],
+    ['src/a.c', 'typedef struct {'],
+    ['src/a.mjs', 'function () {'],
+  ])
+    assert.deepEqual(
+      namesOf(path, [line]),
+      expected.length ? names(...expected) : { ...names(), unnamed: [path] },
+      `${line}: no word of the language`,
+    );
+
+  // Imports, calls and assignments to a member declare nothing.
+  const imports = { 'src/b.py': ['import os', 'import json'], 'src/c.py': ['import os', 'import json'] };
+  for (const [path, text, others] of [
+    ['src/a.py', ['import os'], imports],
+    ['src/a.java', ['package shop.cart;', 'import java.util.List;', 'import java.util.Map;']],
+    ['src/a.rs', ['use std::io;', 'use std::collections::{Map, Set};']],
+    ['src/a.mjs', ['assert.deepEqual(first, second);', 'shop.limit = 5;', 'run(1);', 'export default {']],
+  ])
+    assert.deepEqual(
+      namesOf(path, text, others),
+      { ...names(), unnamed: [path] },
+      `${path}: no name, and the file is reported`,
+    );
+
+  assert.deepEqual(
+    namesOf('src/a.java', ['public class Shop extends Base {']),
+    { ...names(), unnamed: ['src/a.java'] },
+    'a word that nothing taught leaves more than one candidate',
+  );
+  // In doubt no name is guessed, and the file is reported although another of its names is known.
+  assert.deepEqual(namesOf('src/a.xyz', ['widget Alpha Beta {', 'def total(x)']), {
+    ...names('total'),
+    unnamed: ['src/a.xyz'],
+  });
+  // Only indented lines change: the hunk header names the declaration around them, and without one the file is reported.
+  const indented = (header) => changedSymbols(`diff --git a/a.java b/a.java\n@@ -4 +4 @@${header}\n+  int total() {`);
+  assert.deepEqual(indented(' public class Cart {'), names('Cart'));
+  assert.deepEqual(indented(''), { ...names(), unnamed: ['a.java'] });
+  // Git writes a path with non-ASCII characters in quotes; that file counts like any other.
+  const quoted = 'diff --git "a/src/\\303\\261u.py" "b/src/\\303\\261u.py"';
+  assert.deepEqual(changedSymbols(`${quoted}\n+def total(x):`), names('total'));
+  assert.deepEqual(changedSymbols(`${quoted}\n+  x`), { ...names(), unnamed: ['src/ñu.py'] });
+  // A binary file, a renamed file and a file with no change of code are not reported.
+  assert.deepEqual(
+    changedSymbols(
+      [
+        'diff --git a/logo.png b/logo.png',
+        'GIT binary patch',
+        'literal 10',
+        'zcmV+z0qg!1',
+        'diff --git a/old.mjs b/new.mjs',
+        'similarity index 100%',
+        'diff --git a/docs/x.py b/docs/x.py',
+        '@@ -1 +1 @@',
+        '+  x',
+      ].join('\n'),
+    ),
+    names(),
+  );
+
+  // The names the known declarations give are first, so the limit cuts only the others.
+  const crowd = namesOf('src/a.kt', [
+    ...Array.from({ length: 5 }, (_, i) => `private val derived${i} = ${i}`),
+    ...Array.from({ length: CONSUMER_LIMITS.symbols }, (_, i) => `class Known${i}`),
+  ]);
+  assert.ok(crowd.symbols.every((symbol) => symbol.startsWith('Known')));
+  assert.equal(crowd.truncated, true);
+
+  const block = (unnamed) => consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [], unnamed });
+  assert.deepEqual([block(['a.py']).files, block(['a.py']).unnamed, block(['a.py']).truncated], [[], ['a.py'], []]);
+  const files = Array.from({ length: CONSUMER_LIMITS.unnamed + 1 }, (_, i) => `src/f${i}.py`);
+  assert.equal(CONSUMER_LIMITS.unnamed, 20);
+  assert.deepEqual(block(files).unnamed, files.slice(0, 20));
+  assert.deepEqual(block(files).truncated, ['unnamed'], 'the cut is named');
 }
 
 // The consumer list: which symbols a diff changes, the callers a Codegraph answer names, and the bounds with their named cuts.
@@ -261,11 +530,25 @@ try {
     '--no-color',
     '--no-ext-diff',
     '--no-textconv',
-    '--binary',
+    '--ignore-submodules=none',
     '--full-index',
     `--attr-source=${candidate}`,
   ])
     assert.ok(envelope.diff.argv.includes(flag), flag);
+  // The contents of a binary file are not in the diff; the envelope says which binary files changed.
+  assert.ok(!envelope.diff.argv.includes('--binary'));
+  assert.match(diffBytes.toString('latin1'), /^Binary files \/dev\/null and b\/src\/binary\.bin differ$/mu);
+  assert.deepEqual(envelope.binaryFiles, {
+    count: 1,
+    files: [
+      {
+        path: 'src/binary.bin',
+        status: 'added',
+        size: 512,
+        blob: git(root, 'rev-parse', `${candidate}:src/binary.bin`),
+      },
+    ],
+  });
   const guideCopy = envelope.reviewGuide.copy;
   assert.deepEqual(made.promptLines, [
     `handoff: ${made.handoff.path}`,
@@ -273,15 +556,17 @@ try {
     `candidate ${candidate}`,
     `review-guide: ${guideCopy} (REVIEW.md at base ${base})`,
     "review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval",
+    'binary-files: 1 changed; the diff does not hold their contents (envelope.binaryFiles)',
   ]);
   // A range with no merge gains no remerge diff.
   assert.deepEqual(envelope.remergeDiffs, []);
 
-  // The diff is the exact base..candidate change: applied to the base tree it reproduces the candidate tree, binary and non-UTF-8 files included.
+  // The diff is the exact base..candidate change: applied to the base tree it reproduces the candidate tree. A binary file comes from the
+  // full blob name the diff gives, which this repository holds.
   {
     const check = join(temp, 'apply');
     git(root, 'worktree', 'add', '-q', '--detach', check, base);
-    git(check, 'apply', '--index', '--binary', diffFile);
+    git(check, 'apply', '--index', diffFile);
     assert.equal(git(check, 'write-tree'), git(root, 'rev-parse', `${candidate}^{tree}`));
     git(root, 'worktree', 'remove', '--force', check);
   }
@@ -620,6 +905,58 @@ try {
     );
     assert.equal(viaTemp.ok, true, JSON.stringify(viaTemp));
     assert.ok(isAbsolute(viaTemp.handoff.path) && viaTemp.handoff.path.startsWith(scratch), viaTemp.handoff.path);
+
+    // Images do not count to the size of the diff, and the list names each one that was added, changed or deleted, at any path.
+    const image = (size) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), randomBytes(size - 5)]);
+    const blob = (commit, path) => git(root, 'rev-parse', `${commit}:${path}`);
+    const committed = (message) => {
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', message);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    await write('img/logo.png', image(100));
+    await write('img/old one.png', image(200));
+    await write('img/same.png', image(50));
+    await write('notes/list.txt', 'one\n');
+    const before = committed('images');
+    await write('img/logo.png', image(5 * 1024 * 1024));
+    await rm(join(root, 'img/old one.png'));
+    await write('img/señal nueva.png', image(300));
+    await write('.gitattributes', 'notes/*.txt -diff\n');
+    await write('notes/list.txt', 'one\ntwo\n');
+    await write('src/a.txt', 'one line of code\n');
+    const after = committed('change images');
+    const range = { '--base': before, '--candidate': after, '--checkpoint': after };
+    const images = await review([], range);
+    assert.equal(images.ok, true, JSON.stringify(images));
+    assert.ok(images.envelope.diff.bytes < 4096, `${images.envelope.diff.bytes} bytes`);
+    const { count, files } = images.envelope.binaryFiles;
+    assert.equal(count, 4);
+    assert.deepEqual(
+      files.toSorted((a, b) => (a.path < b.path ? -1 : 1)),
+      [
+        { path: 'img/logo.png', status: 'changed', size: 5 * 1024 * 1024, blob: blob(after, 'img/logo.png') },
+        { path: 'img/old one.png', status: 'deleted', size: 200, blob: blob(before, 'img/old one.png') },
+        { path: 'img/señal nueva.png', status: 'added', size: 300, blob: blob(after, 'img/señal nueva.png') },
+        // The attributes of the candidate make Git treat this text as binary, so its lines are not in the diff.
+        { path: 'notes/list.txt', status: 'changed', size: 8, blob: blob(after, 'notes/list.txt') },
+      ],
+    );
+    // Another image alone gives another diff digest.
+    await write('img/logo.png', image(5 * 1024 * 1024));
+    const other = committed('another image');
+    const patch = (commit) => sha256(execFileSync('git', ['-C', root, ...diffArguments(before, commit)]));
+    assert.equal(patch(after), images.envelope.diff.sha256);
+    assert.notEqual(patch(other), images.envelope.diff.sha256);
+    // The list stops at 200 files and still says how many there are. A change of text alone has no list.
+    for (let n = 0; n < 201; n += 1) await write(`img/many/${n}.png`, image(8));
+    const many = committed('many images');
+    const cut = await changedBinaryFiles({ root, base: other, candidate: many });
+    assert.deepEqual([cut.count, cut.files.length], [201, 200]);
+    assert.ok(cut.files.every(({ size }) => size === 8));
+    await write('src/a.txt', 'another line of code\n');
+    assert.equal(await changedBinaryFiles({ root, base: many, candidate: committed('text') }), undefined);
+
     await write('src/huge.txt', randomBytes(3 * 1024 * 1024).toString('hex'));
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'huge');
@@ -881,6 +1218,55 @@ try {
       ['src/use.mjs', 'src/ñandú.mjs', 'tests/lib.test.mjs'],
       'a non-ASCII path is a consumer like any other',
     );
+  }
+
+  // A changed file whose names are not known is in the consumers file and in the envelope, also when nothing else is listed.
+  {
+    await write('app/Limits.kt', 'private val size = 1\nprivate val depth = 2\n');
+    await write('app/Shop.kt', 'import shop.Cart\n');
+    await write('app/Use.kt', 'fun use() = LIMIT\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'kotlin');
+    const start = git(root, 'rev-parse', 'HEAD');
+    const reviewed = async (from, name) => {
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', name);
+      const head = git(root, 'rev-parse', 'HEAD');
+      const args = { '--base': from, '--candidate': head, '--checkpoint': head, '--out': join(temp, `out-${name}`) };
+      const result = await review([], args);
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const entry = result.envelope.consumers;
+      return { head, entry, block: JSON.parse(await readFile(entry.path, 'utf8')), lines: result.promptLines };
+    };
+    await write('app/Shop.kt', 'import shop.Price\n');
+    await write('app/logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]));
+    const unnamed = await reviewed(start, 'unnamed');
+    assert.deepEqual(
+      [unnamed.entry.files, unnamed.entry.unnamed, unnamed.block.unnamed, unnamed.block.symbols],
+      [[], ['app/Shop.kt'], ['app/Shop.kt'], []],
+      'the file without a name, and not the image',
+    );
+    assert.ok(unnamed.lines.includes(`consumers: ${unnamed.entry.path}`));
+    await write('app/Shop.kt', 'import shop.Price\nconst val LIMIT = 5\n');
+    const learned = await reviewed(unnamed.head, 'learned');
+    assert.deepEqual(
+      [learned.entry.files, learned.block.symbols.map(({ symbol }) => symbol), 'unnamed' in learned.entry],
+      [['app/Use.kt'], ['LIMIT'], false],
+      'the other files of the candidate teach the word before the name',
+    );
+    // Without that search, the change alone answers.
+    const { findConsumers } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
+    const alone = await findConsumers({
+      root,
+      git: (args) => {
+        if (args.includes('grep') && args.includes('-E')) throw new Error('git-output-limit');
+        return git(root, ...args);
+      },
+      candidate: learned.head,
+      changed: ['app/Use.kt'],
+      diffText: 'diff --git a/app/Use.kt b/app/Use.kt\n+private val size = 1\n+private val depth = 2\n',
+    });
+    assert.deepEqual(alone.files, ['app/Limits.kt']);
   }
 
   // A project without `.factory/visual-surfaces.json` gets no visual field or line (the exact prompt lines above show it).

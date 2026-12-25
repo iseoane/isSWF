@@ -12,6 +12,7 @@ import {
   checkRecord,
   passedJobTierShas,
   reportedChecks,
+  rulesNeedingBase,
   splitChangedPaths,
   stateDirOf,
 } from './isswf-record-check-core.mjs';
@@ -39,7 +40,7 @@ async function jobFilesFor(planPath) {
   return jobFiles;
 }
 
-// A record is new when the base commit has no file at its project-relative path (`./` resolves from the project, which may sit below the repository top level). `text` reads the base version of a file, or undefined when the base has none. A base that is not a commit refuses.
+// A record is new when the base commit has no file at its project-relative path (`./` resolves from the project, which may sit below the repository top level). `text` reads the base version of a file, or undefined when the base has none. Without `base` it is `HEAD`, and a project with no commit there has no base; a named base that is not a commit refuses.
 function baseAt(project, base) {
   const git = (...args) =>
     spawnSync('git', ['-C', project, ...args], {
@@ -47,11 +48,16 @@ function baseAt(project, base) {
       timeout: 15000,
       env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
     });
-  if (git('rev-parse', '--verify', '--quiet', `${base}^{commit}`).status !== 0)
+  const resolved = git('rev-parse', '--verify', '--quiet', `${base ?? 'HEAD'}^{commit}`);
+  if (resolved.status !== 0) {
+    if (base === undefined) return undefined;
     throw Error(`--base is not a commit: ${base}`);
-  const nameOf = (path) => `${base}:./${relative(project, path).split(sep).join('/')}`;
+  }
+  const commit = resolved.stdout.trim();
+  const nameOf = (path) => `${commit}:./${relative(project, path).split(sep).join('/')}`;
   const texts = new Map();
   return {
+    commit,
     isNew: (path) => git('cat-file', '-e', nameOf(path)).status !== 0,
     text: (path) => {
       if (!texts.has(nameOf(path))) {
@@ -206,8 +212,10 @@ async function checkFile(project, file, base) {
   const launches = RECORD_NAME.test(basename(path)) ? await launchesFor() : [];
   const jobRecords = /^V\d{3}\.md$/u.test(basename(path)) ? await siblingRecordsOf(path) : undefined;
   const chainsFrom = jobRecords && newRecord ? await chainsFor(project, text, jobRecords) : undefined;
+  const notChecked = base ? [] : rulesNeedingBase(path);
   return {
     file: path,
+    ...(base && { new: newRecord }),
     ...checkRecord({
       path,
       text,
@@ -223,6 +231,7 @@ async function checkFile(project, file, base) {
       chainsFrom,
       ...(launches.length && { launches, siblings: await siblingsOf(path) }),
     }),
+    ...(notChecked.length && { notChecked }),
     ...(notes.length && { notes }),
   };
 }
@@ -242,22 +251,26 @@ function parseArgs(parts) {
   return args;
 }
 
-/** Checks `files` inside `project` and reports one result per file, in the order given; `base` decides which records are new. */
+/**
+ * Checks `files` inside `project`: `base` is the commit that decides which records are new, `HEAD` unless the caller names one and null
+ * when there is none, and `files` has one result per file, in the order given.
+ */
 export async function checkRecords({ project, files, base }) {
-  const atBase = base === undefined ? undefined : baseAt(resolve(project), base);
+  const atBase = baseAt(resolve(project), base);
   const results = [];
   for (const file of files) results.push(await checkFile(resolve(project), file, atBase));
-  return results;
+  return { base: atBase?.commit ?? null, files: results };
 }
 
 /** The command's outcome: the text it prints on stdout and stderr and its exit code. */
 export async function cliResult(argv) {
   try {
     const { project, base, files } = parseArgs(argv);
-    const results = await checkRecords({ project, files, base });
+    const report = await checkRecords({ project, files, base });
+    const ok = report.files.every((file) => file.ok);
     return {
-      exitCode: results.some(({ ok }) => !ok) ? 1 : 0,
-      stdout: JSON.stringify({ ok: results.every(({ ok }) => ok), files: results }, null, 2),
+      exitCode: ok ? 0 : 1,
+      stdout: JSON.stringify({ ok, ...report }, null, 2),
       stderr: '',
     };
   } catch (error) {
