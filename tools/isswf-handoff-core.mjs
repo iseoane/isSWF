@@ -18,6 +18,7 @@ const isSha = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a
 /**
  * The argument list of the bound `isswf_git_diff` tool, with `nullDevice` as the attributes file (`NUL` on Windows, `/dev/null` elsewhere).
  * tools/git-evidence.mjs runs it and tools/isswf-handoff.mjs writes it into the envelope, so the guard can compare it.
+ * A changed binary file appears with its full blob names and without its contents, which no reviewer can read; `binaryFiles` lists them.
  */
 export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
   '--no-pager',
@@ -28,7 +29,6 @@ export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
   '--no-color',
   '--no-ext-diff',
   '--no-textconv',
-  '--binary',
   '--full-index',
   baseSha,
   candidateSha,
@@ -176,7 +176,7 @@ export async function verifyHandoff({ prompt, host, agent, references, io }) {
       (device) => JSON.stringify(diffCommandArguments(envelope.base, envelope.candidate, device)) === argv,
     )
   )
-    return 'the handoff diff argv is not the argument list of the bound diff (isswf_git_diff) for this base and candidate';
+    return 'the handoff diff argv is not the argument list of the bound diff (isswf_git_diff) for this base and candidate; prepare the handoff again with this version of isSWF';
   if (!Number.isInteger(diff.bytes) || diff.bytes < 0 || diff.bytes > MAX_DIFF_BYTES || !isSha(diff.sha256, 64))
     return 'the handoff diff needs an integer bytes up to 4 MiB and a 64-hex sha256';
   const patch = await readFile(io, diff.path, 'diff file', diff.bytes, `the ${diff.bytes} bytes the handoff records`);
@@ -596,6 +596,27 @@ export function consumersBlock({ source, candidate, found, symbolsTruncated = fa
   };
 }
 
+const STATUS_WORDS = { A: 'added', D: 'deleted' };
+
+/** The binary files in the output of `git diff --raw --numstat -z`: path, status and blob, a deleted file with its blob at the base. */
+export function parseBinaryFiles(output) {
+  const fields = output.split('\0');
+  const entries = new Map();
+  const files = [];
+  for (let at = 0; at < fields.length; at += 1) {
+    const raw = /^:\d+ \d+ ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/u.exec(fields[at]);
+    if (raw) {
+      const [, before, after, letter] = raw;
+      at += 1;
+      entries.set(fields[at], { status: STATUS_WORDS[letter] ?? 'changed', blob: letter === 'D' ? before : after });
+    } else if (fields[at].startsWith('-\t-\t')) {
+      const path = fields[at].slice(4);
+      files.push({ path, ...entries.get(path) });
+    }
+  }
+  return files;
+}
+
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
 export function buildEnvelope({
   mode,
@@ -615,6 +636,7 @@ export function buildEnvelope({
   resources,
   checks,
   consumers,
+  binaryFiles,
   riskFloors,
   visualSurfaces,
   previousReport,
@@ -667,6 +689,13 @@ export function buildEnvelope({
         files: [...consumers.files],
         ...(consumers.unnamed && { unnamed: [...consumers.unnamed] }),
         truncated: [...consumers.truncated],
+      },
+    }),
+    // The changed binary files, whose contents the diff does not hold; absent when there is none.
+    ...(binaryFiles && {
+      binaryFiles: {
+        count: binaryFiles.count,
+        files: binaryFiles.files.map(({ path, status, size, blob }) => ({ path, status, size, blob })),
       },
     }),
     // A re-review of a code-only change: the copy of the previous review's report, with the round, range and dispatch it came from.

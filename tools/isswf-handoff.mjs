@@ -17,6 +17,7 @@ import {
   isCodePath,
   MAX_DIFF_BYTES,
   MAX_HANDOFF_BYTES,
+  parseBinaryFiles,
   remergeDiffArguments,
   supportsRemergeDiff,
 } from './isswf-handoff-core.mjs';
@@ -573,6 +574,39 @@ export async function findConsumers({
   return block.files.length || block.unnamed ? block : undefined;
 }
 
+const MAX_BINARY_FILES = 200;
+// Paths of one `git ls-tree` call, so the command line stays within the limit of Windows.
+const PATHS_PER_CALL = 50;
+
+/** The binary files that change between two commits, as the diff of the review sees them, or undefined when there is none. */
+export async function changedBinaryFiles({ root, base, candidate }) {
+  const binding = { repository: root, gitExecutable: await locateGit(), timeoutMs: GIT_TIMEOUT_MS };
+  const run = (args) =>
+    runGit(binding, args, Date.now() + GIT_TIMEOUT_MS, GIT_MAX_BUFFER, {
+      ...diffEnvironment(),
+      GIT_LITERAL_PATHSPECS: '1',
+    }).toString('utf8');
+  // The arguments of the diff itself, so a file is binary here exactly when its contents are missing there.
+  const argv = diffArguments(base, candidate);
+  argv.splice(argv.indexOf('diff') + 1, 0, '--raw', '--numstat', '-z', '--no-abbrev', '--no-renames');
+  const found = parseBinaryFiles(run(argv));
+  if (!found.length) return undefined;
+  const listed = found.slice(0, MAX_BINARY_FILES);
+  const sizes = new Map();
+  for (const [commit, files] of [
+    [base, listed.filter(({ status }) => status === 'deleted')],
+    [candidate, listed.filter(({ status }) => status !== 'deleted')],
+  ])
+    for (let at = 0; at < files.length; at += PATHS_PER_CALL) {
+      const paths = files.slice(at, at + PATHS_PER_CALL).map(({ path }) => path);
+      for (const line of run(['ls-tree', '-l', '-z', '--full-tree', commit, '--', ...paths]).split('\0')) {
+        const entry = /^\d+ blob [0-9a-f]+ +(\d+)\t(.*)$/su.exec(line);
+        if (entry) sizes.set(entry[2], Number(entry[1]));
+      }
+    }
+  return { count: found.length, files: listed.map((file) => ({ ...file, size: sizes.get(file.path) ?? null })) };
+}
+
 async function writeHandoff({
   target,
   git,
@@ -619,6 +653,7 @@ async function writeHandoff({
   }
   if (patch.length === 0) throw recordError('diff-empty');
   if (patch.length > MAX_DIFF_BYTES) throw recordError('diff-too-large');
+  const binaryFiles = await changedBinaryFiles({ root: target.root, base, candidate });
 
   // The candidate-bound checks block is written beside the handoff and named in its envelope, so a reviewer finds the evidence its prompt promises.
   // One read of the stamp store serves the job-tier row of the checks block and the `no-stamp` floor, so the two state the same answer.
@@ -715,6 +750,7 @@ async function writeHandoff({
     candidate,
     riskFloors: riskFloorBlock,
     visualSurfaces: visual,
+    binaryFiles,
     diff: { path: diffPath, argv, bytes: patch.length, sha256: createHash('sha256').update(patch).digest('hex') },
     remergeDiffs: merges.map(({ merge, path, bytes, sha256 }) => ({ merge, path, bytes, sha256 })),
     ...(delta && { deltaDiff: delta }),
@@ -773,6 +809,9 @@ async function writeHandoff({
       ...(guideChanged ? ["review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval"] : []),
       ...(checksPath ? [`review-checks: ${checksPath}`] : []),
       ...(consumersPath ? [`consumers: ${consumersPath}`] : []),
+      ...(binaryFiles
+        ? [`binary-files: ${binaryFiles.count} changed; the diff does not hold their contents (envelope.binaryFiles)`]
+        : []),
       ...(previousReport
         ? [
             `previous-report: ${previousReport.path} (round ${previousReport.round}, ${previousReport.base}..${previousReport.candidate})`,
