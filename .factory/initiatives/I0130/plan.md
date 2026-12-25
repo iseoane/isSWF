@@ -50,13 +50,13 @@ None.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, a new rule that must hold in many languages, with a bounded read of the candidate
 - Objective: The consumer list of a review searches the names that a change declares, in any language, and never a word of the language
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed branch into the initiative branch.
+- Next step: None.
 
 ### Acceptance
 
@@ -65,6 +65,11 @@ None.
 - The names that are right today do not change, unless the name is in doubt: then the file is reported.
 - When a changed code file gives no name, or the name is in doubt, the reviewer is told which file.
 - The guides in both languages describe it, with its limits.
+
+### Evidence
+
+- Review V005 pass; job tier exit 0 at 9b4798cd14ecac70842919ba24cf774c699dfebb; handoff and foreign-project tests exit 0
+- merge risk: medium (V005)
 
 ## J003
 
