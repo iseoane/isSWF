@@ -680,6 +680,25 @@ async function binaryFileProblems(project) {
   ];
 }
 
+// A project that tells Git to ignore the changes of a submodule: the diff of a review shows the new commit of it all the same.
+async function submoduleProblems(project) {
+  const dir = join(root, `${project.name}-submodule`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  await write(dir, { '.gitmodules': '[submodule "dep"]\n\tpath = dep\n\turl = ./dep\n\tignore = all\n' });
+  git(dir, 'add', '-A');
+  const [base, candidate] = ['1', '2'].map((digit) => {
+    git(dir, 'update-index', '--add', '--cacheinfo', `160000,${digit.repeat(40)},dep`);
+    git(dir, 'commit', '-qm', digit);
+    return git(dir, 'rev-parse', 'HEAD');
+  });
+  return git(dir, ...diffArguments(base, candidate)).includes(`+Subproject commit ${'2'.repeat(40)}`)
+    ? []
+    : [`${project.name}: the diff hides the new commit of a submodule`];
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -692,6 +711,7 @@ try {
   problems.push(...(await silenceProblems(plain)));
   problems.push(...(await consumerProblems(python)));
   for (const project of [python, java]) problems.push(...(await binaryFileProblems(project)));
+  problems.push(...(await submoduleProblems(java)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
     problems.push(...(await attemptInProgressProblems(kind, kind === PYTHON)));

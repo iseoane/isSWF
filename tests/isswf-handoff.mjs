@@ -526,7 +526,14 @@ try {
   assert.equal(resolve(envelope.diff.path), resolve(diffFile));
   assert.equal(envelope.diff.bytes, diffBytes.length);
   assert.equal(envelope.diff.sha256, sha256(diffBytes));
-  for (const flag of ['--no-color', '--no-ext-diff', '--no-textconv', '--full-index', `--attr-source=${candidate}`])
+  for (const flag of [
+    '--no-color',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--ignore-submodules=none',
+    '--full-index',
+    `--attr-source=${candidate}`,
+  ])
     assert.ok(envelope.diff.argv.includes(flag), flag);
   // The contents of a binary file are not in the diff; the envelope says which binary files changed.
   assert.ok(!envelope.diff.argv.includes('--binary'));
