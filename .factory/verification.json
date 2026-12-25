@@ -2502,8 +2502,7 @@
         "tooling/quality/test-budgets.json",
         "tooling/quality/test-budgets.mjs",
         "tooling/quality/spawn-counter.mjs",
-        "tools/check-test-budgets.mjs",
-        "tests/check-test-budgets.mjs"
+        "tools/"
       ],
       "timeoutSeconds": 1800,
       "exclusive": true,

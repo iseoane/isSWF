@@ -107,13 +107,14 @@ function budgetFor(budgets, script, platform) {
   return typeof entry === 'number' ? entry : (entry[platform] ?? entry.linux ?? null);
 }
 
-// measurements: { [script]: { ms, spawns, timeoutMs, budgeted } }; budgets: { [script]: max spawns | { win32, linux } }.
+// measurements: { [script]: { ms, spawns, timeoutMs, budgeted, timed } }; budgets: { [script]: max spawns | { win32, linux } }.
+// `timed: false` leaves the timeout share out of the judgment and still reports it.
 // A script that is not budgeted (a tool or check whose spawn count depends on Git history or the environment) reports its spawns and timeout share only.
 export function evaluateScripts(measurements, budgets, { enforce = true, platform = process.platform } = {}) {
   const scripts = {};
   const violations = [];
   const warnings = [];
-  for (const [script, { ms, spawns, timeoutMs, budgeted }] of Object.entries(measurements)) {
+  for (const [script, { ms, spawns, timeoutMs, budgeted, timed = true }] of Object.entries(measurements)) {
     const budget = budgeted ? budgetFor(budgets, script, platform) : null;
     const share = ms / timeoutMs;
     scripts[script] = { ms, spawns, budget, timeoutShare: Math.round(share * 1000) / 1000 };
@@ -124,6 +125,7 @@ export function evaluateScripts(measurements, budgets, { enforce = true, platfor
         `${script}: ${spawns} spawns exceed its budget of ${budget} by more than ${TOLERANCE_RATIO * 100} % or ${TOLERANCE_MINIMUM} spawns, whichever is larger; remove the extra spawns, or raise "${script}" in ${BUDGET_FILE} when the increase is intended`,
       );
     }
+    if (!timed) continue;
     const percent = `${Math.round(share * 100)} % of its ${timeoutMs / 1000} s timeout`;
     if (share > FAIL_SHARE)
       violations.push(`${script}: took ${percent}, above ${FAIL_SHARE * 100} %; split or speed up the script`);
