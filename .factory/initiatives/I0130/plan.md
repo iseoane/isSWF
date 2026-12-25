@@ -89,7 +89,7 @@ None.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Delta review V002 of attempt A002.
+- Next step: Integrate the reviewed branch into the initiative branch.
 
 ### Acceptance
 
