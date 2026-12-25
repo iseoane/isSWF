@@ -79,7 +79,7 @@ None.
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements it.
+- Next step: Delta review V002 of the correction of F1 and F2.
 
 ### Acceptance
 
