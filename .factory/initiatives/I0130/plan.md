@@ -16,6 +16,8 @@ Integration: initiative-branch
 - 2026-12-25: J002 one extra review round: the operator chose option 1 for a name in doubt, with one more correction and this review (V004).
 - 2026-12-25: J004 added to I0130, by the same answer: a run started with `--follow-up` records the run whose questions it answers. It comes from the review V001 (F5) of I0129 J007. It runs after J003.
 - Coordinator 2026-12-25: Question to the operator: J002 needs one more correction and one more review round, does it get them? Evidence: V004 fails with F9. `const unsigned char table[256] = {` gives `unsigned` as the name and does not report the file, because the words behind `unsigned` are words of the language too. The coordinator confirmed it by running it. Option 1, recommended: every learned word with another word behind it is in doubt. It is one condition. In a trial copy it reports three of the four lines tried, and 0 of 1,677 sampled lines of JavaScript, Python and C headers changed their answer. A word that the project puts before only one other word still gives a wrong name; the guides already name that limit. If the next review finds only another rare form, it is written as a limit and the job is integrated. Option 2: accept F9 as a limit and integrate J002 as it is.
+- Coordinator 2026-12-25: J004 runs before J003, against the entry that puts it after. J002 waits for the operator, J003 needs J002, and J004 touches none of their code. J002 merges the new tip of the initiative branch before its next review.
+- Coordinator 2026-12-25: J004 uses the field `resumedFrom` that `continue` writes, because both panes read it already. `status` never marks a run as waiting, so there it shows the link: `status` and `list` give `resumedFrom` for a run that has it. The director skill says that they do, and today they do not.
 
 ## Proposals
 
@@ -81,13 +83,13 @@ None.
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: S, one link in the record of a run and its readers
 - Objective: A run that answers the questions of an earlier run records that link, so the earlier run stops asking for the operator
-- Depends on: J003
+- Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Starts when J003 is integrated.
+- Next step: The coordinator implements attempt A001.
 
 ### Acceptance
 
