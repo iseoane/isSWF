@@ -1201,6 +1201,31 @@ try {
       ],
       'two projects with the same folder name show their path, and the projects that cannot be read share one card',
     );
+    // A live run is an agent only, unless it needs the operator's attention: a question or an action that did not run.
+    const alive = {
+      host: 'claude',
+      project: '/work/shop',
+      state: 'running',
+      live: { summary: 'coordinator', action: '' },
+    };
+    const runTexts = (...runs) =>
+      directorView(
+        { projects: [], runs },
+        {
+          ...labels,
+          directorRuns: 'Runs',
+          running: 'running',
+          waitsForYou: 'asks',
+          reasons: { 'actions-not-run': 'not run' },
+        },
+      ).runs.map(text);
+    assert.deepEqual(runTexts({ ...alive, runId: 'plain' }), []);
+    assert.deepEqual(runTexts({ ...alive, runId: 'warned', warning: 'actions-not-run' }), [
+      ['Runs 1', '▸ shop · claude · running · not run', '    warned'],
+    ]);
+    assert.deepEqual(runTexts({ ...alive, runId: 'both', warning: 'actions-not-run', waiting: true, questions: 2 }), [
+      ['Runs 1', '◆ shop · claude · running · asks 2 · not run', '    both'],
+    ]);
     const closed = (id) => ({ id, title: `Closed ${id}`, open: false, retrospectivePending: true });
     const late = (ids) =>
       text(

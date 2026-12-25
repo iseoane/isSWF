@@ -2689,7 +2689,7 @@ try {
   await writeFile(runFile(runs.failed, 'run.json'), JSON.stringify({ ...waitingRecord, resumedFrom: runs.waiting }));
   await writeFile(
     runFile(runs.failed, 'stream.jsonl'),
-    `${claudeResult('Done.', { is_error: true, errors: ['They did not run: Bash. [auto_mode_unchecked]'] })}\n`,
+    `${claudeResult('Done.\n1. Merge?', { is_error: true, errors: ['They did not run: Bash. [auto_mode_unchecked]'] })}\n`,
   );
   await runSession.emit('agent_settled', { aborted: false });
   const continued = last(runSession).lines;
@@ -2699,7 +2699,7 @@ try {
   );
   assert.match(
     continued.find((line) => line.includes(runs.failed)),
-    / · finished \d{4}-\d{2}-\d{2}T\S+ \(some actions did not run\)$/u,
+    / · finished \d{4}-\d{2}-\d{2}T\S+ \(some actions did not run\) · waiting for operator \(1 question\)$/u,
   );
   await writeFile(runFile(runs.running, 'stream.jsonl'), `${claudeResult('Now finished.')}\n`);
   await runSession.emit('agent_settled', { aborted: false });

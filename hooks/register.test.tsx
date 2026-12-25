@@ -2126,13 +2126,12 @@ test(
     const later = JSON.parse(files[runFile(ids.failed, 'run.json')]);
     put(runFile(ids.failed, 'run.json'), JSON.stringify({ ...later, resumedFrom: ids.waiting }));
     const errors = ['They did not run: Bash. [auto_mode_unchecked]'];
-    put(runFile(ids.failed, 'stream.jsonl'), `${result('Done.', { is_error: true, errors })}\n`);
+    put(runFile(ids.failed, 'stream.jsonl'), `${result('Done.\n1. Merge?', { is_error: true, errors })}\n`);
     times[runFile(ids.failed, 'stream.jsonl')] = at(8);
     const continued = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
-    expect(await text(continued, /^◆ p · /)).toBe(undefined);
     expect(await text(continued, /10:02 UTC/)).toBe(`✓ p · claude · terminada ${minute(2)}`);
     expect(await text(continued, /10:08 UTC/)).toBe(
-      `✓ p · claude · terminada ${minute(8)} · algunas acciones no se ejecutaron`,
+      `◆ p · claude · te espera · preguntas 1 · ${minute(8)} · algunas acciones no se ejecutaron`,
     );
     await continued.unmount();
   },
