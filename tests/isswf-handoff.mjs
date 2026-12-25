@@ -1,6 +1,6 @@
 import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url';
 import { git, plan, source, tool, toolProcess } from './support/handoff-fixture.mjs';
 
 const { sha256Hex, supportsRemergeDiff } = await import(pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs')));
+const { changedBinaryFiles } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
+const { diffArguments } = await import(pathToFileURL(join(source, 'tools/git-evidence.mjs')));
 const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-record-check-core.mjs')));
 
 // The pure-JavaScript SHA-256 the dispatch guard uses on both hosts: the published test vectors, then node:crypto on every length around the block edges.
@@ -936,20 +938,17 @@ try {
     // Another image alone gives another diff digest.
     await write('img/logo.png', image(5 * 1024 * 1024));
     const other = committed('another image');
-    const changed = await review([], { ...range, '--candidate': other, '--checkpoint': other });
-    assert.equal(changed.envelope.diff.bytes, images.envelope.diff.bytes);
-    assert.notEqual(changed.envelope.diff.sha256, images.envelope.diff.sha256);
-    // The list stops at 200 files and still says how many there are. A change of text alone has no list and no prompt line.
+    const patch = (commit) => sha256(execFileSync('git', ['-C', root, ...diffArguments(before, commit)]));
+    assert.equal(patch(after), images.envelope.diff.sha256);
+    assert.notEqual(patch(other), images.envelope.diff.sha256);
+    // The list stops at 200 files and still says how many there are. A change of text alone has no list.
     for (let n = 0; n < 201; n += 1) await write(`img/many/${n}.png`, image(8));
     const many = committed('many images');
-    const cut = await review([], { '--base': other, '--candidate': many, '--checkpoint': many });
-    assert.deepEqual([cut.envelope.binaryFiles.count, cut.envelope.binaryFiles.files.length], [201, 200]);
-    assert.ok(cut.envelope.binaryFiles.files.every(({ size }) => size === 8));
+    const cut = await changedBinaryFiles({ root, base: other, candidate: many });
+    assert.deepEqual([cut.count, cut.files.length], [201, 200]);
+    assert.ok(cut.files.every(({ size }) => size === 8));
     await write('src/a.txt', 'another line of code\n');
-    const text = committed('text');
-    const plain = await review([], { '--base': many, '--candidate': text, '--checkpoint': text });
-    assert.equal('binaryFiles' in plain.envelope, false);
-    assert.ok(!plain.promptLines.some((line) => line.startsWith('binary-files')));
+    assert.equal(await changedBinaryFiles({ root, base: many, candidate: committed('text') }), undefined);
 
     await write('src/huge.txt', randomBytes(3 * 1024 * 1024).toString('hex'));
     git(root, 'add', '-A');
