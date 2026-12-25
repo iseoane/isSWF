@@ -2,7 +2,7 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
-## Unreleased
+## 1.14.2 (2026-12-25)
 
 - A reviewer with bound evidence learns before the first call how much of a file one call returns, and a refusal for size says how to read the file in parts and which `length` always fits. Before, it said "Use a smaller bound or chunk", or gave only a reason code.
 - The impact map of a brief also names the instructions and guides that quote a field, value or message the job changes.
@@ -23,6 +23,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - `node tools/isswf-projects.mjs forget --project <path>` removes a project that no longer exists from the project inventory. It refuses a project that still has its state directory, or whose folder it cannot inspect.
 - `node tools/isswf-misses.mjs methodology` reads each sentence of an attempt's resource list on its own, so a sentence that says one resource was not read no longer counts the others as missing. Reports over old records show fewer missing resources and more unclassified ones.
 - The record of a run started by `isswf dispatch` carries an initiative and a job only when its task names that job's brief. A run whose task only cites another record, such as an old review, no longer appears under that job.
+- The delegation packages move to `@agentclientprotocol/codex-acp` 2.18.0. Repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages) to update them.
 
 ## 1.14.1 (2026-12-24)
 
