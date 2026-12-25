@@ -379,7 +379,7 @@ async function readRun(fs, state, runId, cache) {
 
 /**
  * The newest `maxRuns` recorded runs, read with `fs`: `run.json` and `stream.jsonl` only, each read bounded. A run that a later
- * one continues waits for nobody: a continuation is newer than its run, so it is in the same list.
+ * one continues or answers waits for nobody: the later run is newer, so it is in the same list.
  */
 export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS, cache } = {}) {
   const directory = pathJoin(state, 'runs');
