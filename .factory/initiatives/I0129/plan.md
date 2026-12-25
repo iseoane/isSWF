@@ -17,12 +17,14 @@ Integration: initiative-branch
 - Coordinator 2026-12-24: J004 changes hands. The host stopped the worker of attempt A001 (dispatch `eb10a1dd-ed9c-4df0-886a-394fbcca5a3c`) because the machine was low on memory. No process of it remains, and its uncommitted work is intact. The brief allows one worker call, so the coordinator finishes the job inline under brief r2, which also uses less memory than another agent. The independent review does not change.
 - 2026-12-25: J007 added to I0129. While the operator tried the director pane, their capture showed two older defects: a run whose questions were answered in a later run still says that it waits for the operator, and a failed run gives `result-success` as its reason. The coordinator asked whether to add both as one small job before the close. The operator answered "ok" with a new capture, which the coordinator read as yes and said so.
 - 2026-12-25: triage of issues #113, #116, #117 and #118. The operator approved the solutions of the first three, including the change of the dispatch guard for #117, and asked to do all of them in one go. #118 is the second defect of J007 and asks for more, so J007 takes it under brief r2. The other three go in I0130, which starts when I0129 closes.
+- 2026-12-25: The operator accepts the director pane (J003). The coordinator asked whether to accept it with what the operator had already seen, because the live case of a turn that ends while its process lives is shown only by automated tests. The operator answered "Si arregla" and then "Y ok", which the coordinator read as yes and said so.
+- Operator 2026-12-24: retrospective accepted. Record: `.factory/retrospectives/2026-12-25-i0129.md`.
 
 ## Proposals
 
 - The command guard refused two worker calls as package acquisition in I0128 (J002 A001 and J003 A001), and the cause was not known. Resolved: the I0128 retrospective (F5) found that both calls ran `npx --no-install prettier`, so the refusals were correct.
 - A dispatch without a job record writes an initiative and job in its `run.json` that it takes from the text of the task: the researcher of the I0128 retrospective was recorded as I0067 J002. The panes could show that run under the wrong job. Accepted 2026-12-24 by the operator; I0129 J006.
-- A run started with `--follow-up` records no link to the run whose questions it answers, so the panes still show the earlier run as waiting for the operator (J007 V001-F5, present before that job). `continue` records the link and does not have this gap.
+- A run started with `--follow-up` records no link to the run whose questions it answers, so the panes still show the earlier run as waiting for the operator (J007 V001-F5, present before that job). `continue` records the link and does not have this gap. Accepted 2026-12-25 by the operator; I0130 J004.
 
 ## J001
 
@@ -71,13 +73,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: awaiting-human
+- Status: completed
 - Size: S, one state rule and the three places that show it
 - Objective: A coordinator that waits for background work shows as running, not as finished
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: The operator tries the director pane before the close. Question: "Does the pane show a coordinator that waits for background work as running, and as finished or failed after it ends?"
-- Next step: When the operator answers, close the initiative; the close verification runs meanwhile. The code is merged with pull request #115 (ed0a45bc).
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -86,6 +88,13 @@ Integration: initiative-branch
 - The questions that a run left for the operator stay visible, and the limit on sessions counts the same runs as today.
 - It works for a project of another kind, on Linux and Windows, with tests.
 - The guides in both languages agree with it.
+
+### Evidence
+
+- Reviews V001 and V002 pass; merge risk: medium (V002)
+- Pull request #119 merged as dbd13da9d1b20ef610ef75c214a874d491cbfdee, with CI green at d69f2addc916ea27a3a3d0b59b9bfa5f572bb197 (run 51767269833)
+- Close verification at dbd13da9d1b20ef610ef75c214a874d491cbfdee: 94 of 94 checks passed
+- The operator accepted the director pane on 2026-12-25
 
 ## J004
 
