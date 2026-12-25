@@ -234,7 +234,10 @@ async function runIds(state) {
     .sort();
 }
 
-/** Records and starts one run under the capacity lock; `sessionId` and `resumedFrom` mark a continuation. */
+/**
+ * Records and starts one run under the capacity lock. `resumedFrom` is the earlier run that this one continues or whose questions
+ * it answers; `sessionId` is the session it resumes, which only a continuation has.
+ */
 async function startRun({
   state,
   host,
@@ -354,7 +357,8 @@ export async function launch({
   }
   const prompt = buildPrompt({ host, grant, task });
   const { command, prefix } = await resolveHost(host, { platform, env, cwd: entry.path });
-  const plan = { host, cwd: entry.path, project: entry.path };
+  const link = followUp === undefined ? {} : { resumedFrom: followUp };
+  const plan = { host, cwd: entry.path, project: entry.path, ...link };
   if (dryRun) {
     const directory = '<run-directory>';
     const { args } = hostArgv(host, { maxTurns, maxBudgetUsd, promptFile: `${directory}/prompt.md`, directory });
@@ -371,6 +375,7 @@ export async function launch({
     prompt,
     maxTurns,
     maxBudgetUsd,
+    ...link,
     spawner,
     now,
   });
@@ -493,6 +498,7 @@ export async function runState(state, runId) {
     startedAt: meta.startedAt,
     alive,
     ...recorded,
+    ...(RUN_ID.test(meta.resumedFrom) && { resumedFrom: meta.resumedFrom }),
     ...(messages && { messages }),
   };
   const stream = join(directory, 'stream.jsonl');

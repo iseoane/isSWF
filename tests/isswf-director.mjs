@@ -453,7 +453,7 @@ try {
     }
     assert.deepEqual([claudeFollow.resumedFrom, piFollow.resumedFrom], [claudeId, piId]);
     assert.ok(!Object.hasOwn(listed[claudeId], 'resumedFrom'));
-    const shown = (await readPortfolio(nodeFs, { file: inventory, state: follow })).runs;
+    const shown = (await readDirectorRuns(nodeFs, { state: follow, maxRuns: 20 })).runs;
     assert.deepEqual(
       shown.filter((each) => [claudeId, piId].includes(each.runId)).map((each) => [each.runId, each.waiting]),
       [
