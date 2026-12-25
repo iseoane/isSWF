@@ -19,6 +19,7 @@ const isSha = (value, length) => typeof value === 'string' && new RegExp(`^[0-9a
  * The argument list of the bound `isswf_git_diff` tool, with `nullDevice` as the attributes file (`NUL` on Windows, `/dev/null` elsewhere).
  * tools/git-evidence.mjs runs it and tools/isswf-handoff.mjs writes it into the envelope, so the guard can compare it.
  * A changed binary file appears with its full blob names and without its contents, which no reviewer can read; `binaryFiles` lists them.
+ * A project can tell Git to leave the changes of a submodule out of its diffs; `--ignore-submodules=none` shows them to the reviewer.
  */
 export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
   '--no-pager',
@@ -29,6 +30,7 @@ export const diffCommandArguments = (baseSha, candidateSha, nullDevice) => [
   '--no-color',
   '--no-ext-diff',
   '--no-textconv',
+  '--ignore-submodules=none',
   '--full-index',
   baseSha,
   candidateSha,
