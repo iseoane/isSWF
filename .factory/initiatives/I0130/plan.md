@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-25: Origin and start of I0130. The operator asked for a triage of the open issues ("haz triage que tenemos issues") and then asked how each one would be solved. The coordinator told a solution for #113, #116 and #117. The operator asked for a generic way for #116 ("116 pero eso me obliga a integrar lenguajes.. ¿no hay otra forma mas generica? las demas ok"), asked to do all of them together ("quiero que los ataques todos de una") and, with the new solution of #116 and the order in view, answered "ok, pues adelante con todo coordinador". This starts the three jobs and approves the change of the dispatch guard in J003.
 - Coordinator 2026-12-25: One job for each issue, in the order #113, #116, #117. J002 and J003 change the same two files, so J003 starts from the integrated J002.
 - Coordinator 2026-12-25: Generic names for #116. No list of keywords for each language. A word that is in a large part of the files with the same extension is a word of the language. Measured on 84 Kotlin, 122 JavaScript, 400 Python, 400 Ruby and 400 C header files: the words that this drops are the keywords of each language, and the sampled declarations kept their names. The present expression stays first, because the measure also drops a name that many files of a project declare.
+- Coordinator 2026-12-25: J002 learns the words of a language in another way. The entry above measured how many files hold a word. That measure also drops a name that many files declare, and it learns nothing in a project with few files. New signal: a word that stands before another word in two or more different unindented lines is a word of the language. Measured on Kotlin (88 files), JavaScript (122), Python (200) and C headers (200): no name that is right today changed, and the Kotlin names that are wrong today became right. The words that the present expression already knows count as learned from the start. The condition of the operator holds: no list for each language.
 
 ## Proposals
 
@@ -38,20 +39,20 @@ None.
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M, a new rule that must hold in many languages, with a bounded read of the candidate
 - Objective: The consumer list of a review searches the names that a change declares, in any language, and never a word of the language
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Starts when J001 is integrated.
+- Next step: The coordinator implements it.
 
 ### Acceptance
 
 - The six declarations of issue #116 give `LIMIT`, `timeout`, `Parser`, `Item`, `render` and `Mode`, and no keyword.
 - Declarations of Kotlin, Java, Go, Rust, Python, Ruby and C give their names with no list of keywords for a language.
 - The names that are right today do not change.
-- When a changed code file gives no name, the reviewer is told which file.
+- When a changed code file gives no name, or the name is in doubt, the reviewer is told which file.
 - The guides in both languages describe it, with its limits.
 
 ## J003
