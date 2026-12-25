@@ -19,6 +19,7 @@ assert.equal(row.cost, 'job');
 assert.equal(row.exclusive, true, 'the timing-sensitive budget check runs alone');
 assert.ok(row.covers.includes('tests/'), `covers every test: ${row.covers}`);
 assert.ok(row.covers.includes(budgetFile), `covers the budgets file: ${row.covers}`);
+assert.ok(row.covers.includes('tools/'), `covers every tool, whose change can move the count of a test: ${row.covers}`);
 assert.ok(!row.covers.some((cover) => cover.startsWith('docs/')), `a docs-only change is not covered: ${row.covers}`);
 
 const temp = mkdtempSync(join(tmpdir(), 'isswf-check-test-budgets-'));
@@ -349,6 +350,38 @@ ${rest}`;
     );
     assert.deepEqual(alone.out.fromRows ?? [], [], label);
   }
+
+  // A budgeted script that neither changed nor got a new budget is judged by the count of its row, never by its time, and is not started.
+  newRows(
+    Object.fromEntries(['within', 'over', 'late', 'norow', 'stopped'].map((name) => [name, marking(name)])),
+    Object.fromEntries(['within', 'over', 'late', 'norow', 'stopped'].map((name) => [`tests/${name}.mjs`, 1])),
+  );
+  put('tests/free.mjs', marking('free'));
+  inRows('add', '-A');
+  inRows('commit', '-qm', 'no budget');
+  inRows('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  const settled = [
+    entry('within', 'start\n.\n'),
+    entry('over', `start\n${'.\n'.repeat(8)}`),
+    entry('late', 'start\n.\n', { durationMs: 1900 }),
+    entry('stopped', `start\n${'.\n'.repeat(8)}`, { status: 'timeout' }),
+    entry('free', `start\n${'.\n'.repeat(8)}`),
+  ];
+  const judged = withList(JSON.stringify({ project: rows, checks: settled }));
+  assert.equal(judged.status, 1, 'a row over its budget fails although nothing selected its script');
+  assert.equal(judged.out.failures.length, 1, JSON.stringify(judged.out.failures));
+  assert.ok(judged.out.failures[0].startsWith('tests/over.mjs: 8 spawns'), judged.out.failures[0]);
+  assert.ok(judged.out.failures[0].includes(budgetFile), judged.out.failures[0]);
+  assert.deepEqual(judged.out.warnings, [], 'the time of an unselected script is not judged');
+  assert.deepEqual(judged.out.measured, []);
+  assert.deepEqual(judged.out.fromRows, []);
+  assert.deepEqual(judged.out.countOnly, ['tests/late.mjs', 'tests/over.mjs', 'tests/within.mjs']);
+  assert.ok(!existsSync(join(rows, 'ran')), 'no script is started for a count');
+  const inBudget = withList(JSON.stringify({ project: rows, checks: settled.filter(({ id }) => id !== 'over') }));
+  assert.equal(inBudget.status, 0, JSON.stringify(inBudget.out.failures));
+  const unlisted = withList(undefined);
+  assert.equal(unlisted.status, 0);
+  assert.deepEqual(unlisted.out.scripts, {});
 
   // The real runner with the real budget check: each passed row runs its script once, and a failed or timed-out row is measured again.
   newRows(
