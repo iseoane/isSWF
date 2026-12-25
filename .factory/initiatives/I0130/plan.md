@@ -124,7 +124,7 @@ None.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Independent review V001.
+- Next step: Delta review V002 of the correction of F1 and F3.
 
 ### Acceptance
 
