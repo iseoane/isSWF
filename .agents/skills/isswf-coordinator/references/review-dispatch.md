@@ -4,7 +4,7 @@ Read this reference from the [coordinator skill](../SKILL.md) before dispatching
 
 ## Review selection and retrospective
 
-- Before dispatching review, apply [review convergence](../../../roles/references/review-convergence.md): supply the review round, prior review IDs and the target `REVIEW.md` or its absence, ask the operator when the round or correction budget is spent with a blocker, and record finding resolutions, then run `node <factory-root>/tools/isswf-record-check.mjs --project <abs> --base <PR base> --file <review record>`; the vocabulary is enforced only when run with `--base`.
+- Before dispatching review, apply [review convergence](../../../roles/references/review-convergence.md): supply the review round, prior review IDs and the target `REVIEW.md` or its absence, ask the operator when the round or correction budget is spent with a blocker, and record finding resolutions, then run `node <factory-root>/tools/isswf-record-check.mjs --project <abs> --base <PR base> --file <review record>`; the vocabulary is enforced only for a record that the base does not hold, so name the PR base when the review is already committed.
 
 - Then apply [proportionate selection](../../../roles/references/review.md#choose-sufficient-verification): mechanical, empirical, semantic, or combined.
 

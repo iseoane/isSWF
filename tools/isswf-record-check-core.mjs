@@ -1258,7 +1258,7 @@ export function checkRecord({
   if (name === 'plan.md')
     violations = [
       ...planViolations(text, jobFiles, basePlan, newRecord),
-      // Only a named base tells the lines a plan already held.
+      // Only a base tells the lines a plan already held.
       ...(newRecord === undefined ? [] : homePathViolations(text, basePlan)),
     ];
   else if (RECORD_NAME.test(name))
