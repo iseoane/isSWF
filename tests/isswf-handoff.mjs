@@ -162,38 +162,53 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     names('render'),
   );
   assert.deepEqual(namesOf('src/a.mjs', ['const type = 1;']), names('type'));
-  // The type follows the name in Go, so a change of the type puts two words after a name.
-  const types = { 'src/b.go': ['type Size int', 'type Label string', 'var total int = 1', 'var title string'] };
-  for (const others of [{}, types])
-    for (const [text, name] of [
-      [['type Status int', 'type Status string'], 'Status'],
-      [['var timeout int = 5', 'var timeout time.Duration = 5'], 'timeout'],
-      [['const Limit int = 1', 'const Limit int64 = 1'], 'Limit'],
+  // The type follows the name in Go, so a change of the type puts two words after a name. `Status` in `type Status int` then looks like `char` in
+  // `const char *name(`, and the words around them cannot tell them apart: no name is guessed, and the file is reported.
+  const reported = (path, text, others = []) =>
+    assert.deepEqual(
+      namesOf(path, text, { [`src/other.${path.split('.')[1]}`]: others }),
+      { ...names(), unnamed: [path] },
+      `${text[0]} with ${others[0]}: no name is guessed`,
+    );
+  const types = ['type Size int', 'type Label string', 'var total int = 1', 'var title string'];
+  for (const others of [[], types])
+    for (const text of [
+      ['type Status int', 'type Status string'],
+      ['var timeout int = 5', 'var timeout time.Duration = 5'],
+      ['const Limit int = 1', 'const Limit int64 = 1'],
     ])
-      assert.deepEqual(namesOf('src/a.go', text, others).symbols, [name], `${text[0]}: the name stays`);
+      reported('src/a.go', text, others);
+  assert.deepEqual(namesOf('src/a.go', ['type Status int'], { 'src/b.go': types }), names('Status'));
   assert.deepEqual(
     namesOf('src/a.mjs', ['class Cart extends Base {', 'class Cart implements Shop {']),
-    { ...names('Cart'), unnamed: ['src/a.mjs'] },
-    'a name that looks like a word is kept, and the file is reported',
+    { ...names(), unnamed: ['src/a.mjs'] },
+    'a name that looks like a word is not guessed, and the file is reported',
   );
-  // The project also uses the changed type as a type, before other names, and still the type is the name.
+  // The project also uses the changed type as a type, before other names: the type is the name, or the file is reported, and `int`, `final` and
+  // `Equatable` are never the name.
   const status = ['type Status int', 'type Status string'];
   const widget = ['class Widget final : public Base {'];
   const cart = ['class Cart extends Equatable {'];
-  for (const [path, text, name, others] of [
-    ['src/a.go', status, 'Status', ['const Unknown Status = 0']],
-    ['src/a.go', status, 'Status', ['var current Status = 1', 'type Size int']],
-    ['src/a.dart', cart, 'Cart', ['Cart cartFromJson(String text) {', 'class Shop extends Base {']],
-    ['src/a.dart', cart, 'Cart', ['Cart cartFromJson(String text) {', 'final Cart empty = Cart();', 'class Shop {']],
-    ['src/a.cpp', widget, 'Widget', ['Widget makeWidget(int id) {']],
-    ['src/a.cpp', widget, 'Widget', ['static Widget makeWidget(int id) {', 'void Widget::draw() {']],
-    ['src/a.cpp', widget, 'Widget', ['static Widget makeWidget(int id) {', 'class Shop {']],
-  ])
-    assert.deepEqual(
-      namesOf(path, text, { [`src/b.${path.split('.')[1]}`]: others }).symbols,
-      [name],
-      `${text[0]} with ${others[0]}: the name stays`,
-    );
+  reported('src/a.go', status, ['const Unknown Status = 0']);
+  reported('src/a.go', status, ['var current Status = 1', 'type Size int']);
+  reported('src/a.dart', cart, ['Cart cartFromJson(String text) {', 'final Cart empty = Cart();', 'class Shop {']);
+  reported('src/a.cpp', widget, ['Widget makeWidget(int id) {']);
+  reported('src/a.cpp', widget, ['static Widget makeWidget(int id) {', 'void Widget::draw() {']);
+  assert.deepEqual(
+    namesOf('src/a.dart', cart, { 'src/b.dart': ['Cart cartFromJson(String text) {', 'class Shop extends Base {'] }),
+    names('Cart'),
+  );
+  // C puts `const` before more than one type, and C++ writes a type as a path.
+  const c = ['const int limit = 5;', 'char *copy(int id) {', 'static char *join(int id) {'];
+  reported('src/a.c', ['const char *name_of(int id) {'], c);
+  reported('src/a.c', ['const int limit = 5;'], ['const char *copy(int id) {', 'int main(void) {']);
+  reported('src/a.cpp', ['const std::string kName = "x";']);
+  assert.deepEqual(
+    namesOf('src/a.cpp', ['const std::string kName = "x";'], {
+      'src/b.cpp': ['const std::string kPath = "y";', 'std::string join(int id) {'],
+    }),
+    names('kName'),
+  );
   // `val` also starts a line in Kotlin, and `const` comes before nothing else.
   assert.deepEqual(
     namesOf('src/a.kt', ['const val LIMIT = 5'], { 'src/b.kt': ['val size = 1', 'const val DEPTH = 2'] }),
