@@ -68,13 +68,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S, one state rule and the three places that show it
 - Objective: A coordinator that waits for background work shows as running, not as finished
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
-- Blocker: None.
-- Next step: Worker attempt A001, then the job tier and review V001.
+- Blocker: The operator tries the director pane before the close. Question: "Does the pane show a coordinator that waits for background work as running, and as finished or failed after it ends?"
+- Next step: When the operator answers, close the initiative; the close verification runs meanwhile. The code is merged with pull request #115 (ed0a45bc).
 
 ### Acceptance
 
