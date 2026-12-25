@@ -10,6 +10,7 @@ Integration: initiative-branch
 - Coordinator 2026-12-25: One job for each issue, in the order #113, #116, #117. J002 and J003 change the same two files, so J003 starts from the integrated J002.
 - Coordinator 2026-12-25: Generic names for #116. No list of keywords for each language. A word that is in a large part of the files with the same extension is a word of the language. Measured on 84 Kotlin, 122 JavaScript, 400 Python, 400 Ruby and 400 C header files: the words that this drops are the keywords of each language, and the sampled declarations kept their names. The present expression stays first, because the measure also drops a name that many files of a project declare.
 - Coordinator 2026-12-25: J002 learns the words of a language in another way. The entry above measured how many files hold a word. That measure also drops a name that many files declare, and it learns nothing in a project with few files. New signal: a word that stands before another word in two or more different unindented lines is a word of the language. Measured on Kotlin (88 files), JavaScript (122), Python (200) and C headers (200): no name that is right today changed, and the Kotlin names that are wrong today became right. The words that the present expression already knows count as learned from the start. The condition of the operator holds: no list for each language.
+- Coordinator 2026-12-25: J002 asks for two different words after a word, not for two different lines. `class Base extends A` and `class Base extends B` are two lines, and they would make `Base` a word of the language.
 
 ## Proposals
 
@@ -45,7 +46,7 @@ None.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements it.
+- Next step: Independent review V001 of the attempt A001.
 
 ### Acceptance
 
