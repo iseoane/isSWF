@@ -426,7 +426,7 @@ const isBare = ({ words, end }) => (!end || end === ';') && !words.some((word) =
 
 /**
  * The name a line declares, as `{ name, known }` (`known` when `DECLARATION` gives it), `{ doubt: true }` when more than one word can be it, or `{}`.
- * A known name that may be a word of the language is kept, with `doubt`.
+ * A known name that may be a word of the language is in doubt too: `Status` in `type Status int` and `char` in `const char *name(` look the same.
  */
 function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
   const [declared = '', known] = DECLARATION.exec(line) ?? [];
@@ -435,8 +435,10 @@ function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
   const at = head ? head.words.indexOf(known) : -1;
   const followed = at >= 0 && at < head.words.length - 1;
   const isKnownWord = KNOWN_WORDS.has(known) && /^\s+[A-Za-z_$]/u.test(line.slice(declared.length));
-  if (known && !isKnownWord && !(followed && isNoName(known, head.words[at - 1])))
-    return { name: known, known: true, ...(followed && isUnsure(known) && { doubt: true }) };
+  // `std` in `const std::string kName` is the start of a path.
+  const isPath = line.startsWith('::', declared.length);
+  if (known && !isKnownWord && !isPath && !(followed && isNoName(known, head.words[at - 1])))
+    return followed && isUnsure(known) ? { doubt: true } : { name: known, known: true };
   if (!head) return {};
   const { words, end, path } = head;
   const named = (word) => {
