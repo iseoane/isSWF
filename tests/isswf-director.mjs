@@ -429,6 +429,42 @@ try {
     assert.ok(task.startsWith(original.trim()));
     assert.match(task, /An extra note from the operator\./u);
     assert.ok((await readFile(join(follow, 'runs', run.runId, 'prompt.md'), 'utf8')).includes(task.trim()));
+    // The run records the one whose questions it answers, in a session of its own; a fresh launch records neither.
+    const piRun = await call({
+      ...at,
+      host: 'pi',
+      taskFile: piAnswers,
+      followUp: piId,
+      spawner: fakeSpawner(deadPid),
+      now: new Date('2026-12-02T10:00:01.000Z'),
+    });
+    const fresh = await call({ ...at, spawner: fakeSpawner(deadPid), now: new Date('2026-12-02T10:00:02.000Z') });
+    const listed = Object.fromEntries(
+      (await director.status({ state: follow })).runs.map((each) => [each.runId, each]),
+    );
+    for (const [started, earlier] of [
+      [run, claudeId],
+      [piRun, piId],
+      [fresh, undefined],
+    ]) {
+      const recorded = JSON.parse(await readFile(join(follow, 'runs', started.runId, 'run.json'), 'utf8'));
+      assert.deepEqual([recorded.resumedFrom, recorded.sessionId], [earlier, undefined]);
+      assert.deepEqual([started.resumedFrom, listed[started.runId].resumedFrom], [earlier, earlier]);
+    }
+    assert.deepEqual([claudeFollow.resumedFrom, piFollow.resumedFrom], [claudeId, piId]);
+    assert.ok(!Object.hasOwn(listed[claudeId], 'resumedFrom'));
+    const shown = (await readPortfolio(nodeFs, { file: inventory, state: follow })).runs;
+    assert.deepEqual(
+      shown.filter((each) => [claudeId, piId].includes(each.runId)).map((each) => [each.runId, each.waiting]),
+      [
+        [piId, undefined],
+        [claudeId, undefined],
+      ],
+    );
+    // A record whose link is not a run id does not reach the output.
+    const badLink = '20261129T101006Z-00000056';
+    await fixtureRunAt(follow, { id: badLink, host: 'claude', pid: deadPid, resumedFrom: '../x' });
+    assert.ok(!Object.hasOwn((await director.status({ state: follow, run: badLink })).runs[0], 'resumedFrom'));
     const missing = '20261129T101002Z-00000052';
     const running = '20261129T101003Z-00000053';
     const clipped = '20261129T101004Z-00000054';
@@ -572,6 +608,7 @@ try {
     ]);
     const piMeta = JSON.parse(await readFile(join(cont, 'runs', piRun.runId, 'run.json'), 'utf8'));
     assert.deepEqual([piMeta.resumedFrom, piMeta.sessionId, piMeta.host], [piId, 'pi-session-1', 'pi']);
+    assert.equal((await director.status({ state: cont, run: piRun.runId })).runs[0].resumedFrom, piId);
     assert.ok(
       (await readFile(join(cont, 'runs', piRun.runId, 'prompt.md'), 'utf8')).includes(`\n\n${questionConvention}\n\n`),
     );
