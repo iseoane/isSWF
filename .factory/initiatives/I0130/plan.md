@@ -73,13 +73,13 @@ None.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, the diff that the dispatch guard compares, on both hosts
 - Objective: The diff of a review holds no binary contents, and the reviewer receives the list of the changed binary files
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate; review V002 passes.
+- Next step: None.
 
 ### Acceptance
 
@@ -88,6 +88,11 @@ None.
 - A changed image after the review is still found by the digest.
 - The guard refuses a handoff that was prepared with the old arguments, and says to prepare it again.
 - The guides in both languages describe it.
+
+### Evidence
+
+- Reviews V001 and V002 pass; job tier exit 0 at 8662355c6844367436b68f05e06244bf0d9ec616; the operator started the initiative, which covers the host guide
+- merge risk: high (V002)
 
 ## J004
 
