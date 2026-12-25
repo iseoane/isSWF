@@ -416,7 +416,7 @@ function vocabularyOf(lines) {
       (leaders.get(word).size > 1 ||
         (openers.has(word) && inner.get(word).size > 1) ||
         namesBehind(word).filter((next) => leaders.get(next).size === 1).length > 2),
-    isUnsure: (word) => isWord(word) && namesBehind(word).length > 1,
+    isUnsure: isWord,
     startsImport: (word) => (uses.get(word)?.repeated ?? 0) * 2 > (uses.get(word)?.all ?? 0),
   };
 }

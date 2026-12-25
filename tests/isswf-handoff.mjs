@@ -188,10 +188,7 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
   reported('src/a.dart', cart, ['Cart cartFromJson(String text) {', 'final Cart empty = Cart();', 'class Shop {']);
   reported('src/a.cpp', widget, ['Widget makeWidget(int id) {']);
   reported('src/a.cpp', widget, ['static Widget makeWidget(int id) {', 'void Widget::draw() {']);
-  assert.deepEqual(
-    namesOf('src/a.dart', cart, { 'src/b.dart': ['Cart cartFromJson(String text) {', 'class Shop extends Base {'] }),
-    names('Cart'),
-  );
+  reported('src/a.dart', cart, ['Cart cartFromJson(String text) {', 'class Shop extends Base {']);
   // C puts `const` before more than one type, and C++ writes a type as a path.
   const c = ['const int limit = 5;', 'char *copy(int id) {', 'static char *join(int id) {'];
   reported('src/a.c', ['const char *name_of(int id) {'], c);
@@ -200,7 +197,7 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
   // A type of two words: the word behind `unsigned`, `long` or `char` is a word of the language too, so `unsigned` is no name either.
   const twoWords = ['unsigned int count(void) {', 'int main(void) {', ...c.slice(1)];
   reported('src/a.c', ['const unsigned char table[256] = {'], twoWords);
-  reported('src/a.c', ['const unsigned int kWidth = 800;'], twoWords);
+  reported('src/a.c', ['const unsigned int kWidth = 800;'], [...twoWords, 'unsigned char flags;']);
   reported('src/a.cpp', ['const long long kMod = 1000000007;']);
   reported('src/a.c', ['const char *const names[] = {'], ['char *copy(int id) {']);
   // For the same reason a class that two different words follow is only reported.
