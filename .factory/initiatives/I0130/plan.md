@@ -83,13 +83,13 @@ None.
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: S, one link in the record of a run and its readers
 - Objective: A run that answers the questions of an earlier run records that link, so the earlier run stops asking for the operator
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed branch into the initiative branch.
+- Next step: None.
 
 ### Acceptance
 
@@ -97,3 +97,8 @@ None.
 - The panes and `status` no longer show the earlier run as waiting for the operator.
 - It works for a project of another kind, on both hosts, with tests.
 - The guides in both languages agree with it.
+
+### Evidence
+
+- Reviews V001 and V002 pass; job tier exit 0 at fbd1ebfd27fa2ae2fce722abd9788c7cbc594846; director and foreign-project tests exit 0
+- merge risk: low (V002)
