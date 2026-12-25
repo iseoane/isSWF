@@ -124,7 +124,7 @@ None.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Delta review V003 of the test budget that the full check asked for (A003); J005 is merged into the initiative branch.
+- Next step: Open the pull request of the initiative and merge it on green CI; review V003 passes.
 
 ### Acceptance
 
