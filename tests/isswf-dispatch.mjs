@@ -689,6 +689,20 @@ try {
     if (process.platform !== 'win32' && options.agentCommand === undefined) args.agentCommand = standinCommand;
     return dispatch(args);
   };
+  // Runs a hanging stand-in until its timeout. A busy machine can need longer than the timeout to start the stand-in's descendant, whose PID the case reads,
+  // so a run stopped before that repeats with a longer timeout; every run must end as a confirmed timeout within its grace period.
+  const runHung = async (name, mode, cleanup) => {
+    for (const timeoutMs of [3000, 9000, 27000]) {
+      const recordDir = recordDirFor(`${name}-${timeoutMs}`);
+      const started = Date.now();
+      const result = await run(name, mode, { timeoutMs, recordDir });
+      assert.equal(result.status, 'timeout');
+      assert.equal(result.cleanup, cleanup);
+      assert.ok(Date.now() - started < timeoutMs + 12000, 'the timeout ends the run within its grace period');
+      if (await exists(envFor(name, mode).STANDIN_PID)) return recordDir;
+    }
+    throw new Error(`${name}: the stand-in started no descendant before the longest timeout`);
+  };
 
   // The dispatch hands its worker the exact `Run:` line for the attempt record; the record check then resolves the run's Claude transcript
   // through the session ID in result.json and names methodology the brief cites that the run never read. No model is called: the stand-in answers.
@@ -4566,14 +4580,10 @@ else process.stdin.on('end', () => process.exit(7));
   const timeoutCleanup = process.platform === 'win32' || process.platform === 'linux' ? 'confirmed' : 'unknown';
   {
     const name = 'hang';
-    const started = Date.now();
-    const result = await run(name, 'hang', { timeoutMs: 3000 });
-    assert.equal(result.status, 'timeout');
-    assert.equal(result.cleanup, timeoutCleanup);
-    assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+    const recordDir = await runHung(name, 'hang', timeoutCleanup);
     const pid = Number(await readFile(envFor(name, 'hang').STANDIN_PID, 'utf8'));
     assert.ok(await gone(pid), 'the stand-in grandchild is stopped with the acpx tree');
-    const saved = JSON.parse(await readFile(join(recordDirFor(name), 'result.json'), 'utf8'));
+    const saved = JSON.parse(await readFile(join(recordDir, 'result.json'), 'utf8'));
     assert.deepEqual([saved.status, saved.cleanup], ['timeout', timeoutCleanup]);
   }
 
@@ -4755,11 +4765,7 @@ else process.stdin.on('end', () => process.exit(7));
     const pidFile = envFor(name, 'hang-detached').STANDIN_PID;
     let pid = 0;
     try {
-      const started = Date.now();
-      const result = await run(name, 'hang-detached', { timeoutMs: 2000 });
-      assert.equal(result.status, 'timeout');
-      assert.equal(result.cleanup, timeoutCleanup);
-      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      await runHung(name, 'hang-detached', timeoutCleanup);
       pid = Number(await readFile(pidFile, 'utf8'));
       assert.ok(await gone(pid), 'a descendant in its own process group is stopped with the acpx tree');
     } finally {
@@ -4779,11 +4785,7 @@ else process.stdin.on('end', () => process.exit(7));
     const pidFile = envFor(name, 'hang-daemon').STANDIN_PID;
     let pid = 0;
     try {
-      const started = Date.now();
-      const result = await run(name, 'hang-daemon', { timeoutMs: 2000 });
-      assert.equal(result.status, 'timeout');
-      assert.equal(result.cleanup, 'confirmed');
-      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      await runHung(name, 'hang-daemon', 'confirmed');
       pid = Number(await readFile(pidFile, 'utf8'));
       assert.ok(await gone(pid), 'a reparented descendant in its own session is stopped with the acpx tree');
     } finally {
@@ -4805,11 +4807,7 @@ else process.stdin.on('end', () => process.exit(7));
     const pidFile = envFor(name, 'hang-detached-sanitized').STANDIN_PID;
     let pid = 0;
     try {
-      const started = Date.now();
-      const result = await run(name, 'hang-detached-sanitized', { timeoutMs: 2000 });
-      assert.equal(result.status, 'timeout');
-      assert.equal(result.cleanup, 'confirmed');
-      assert.ok(Date.now() - started < 15000, 'the timeout ends the run within its grace period');
+      await runHung(name, 'hang-detached-sanitized', 'confirmed');
       pid = Number(await readFile(pidFile, 'utf8'));
       assert.ok(
         await gone(pid),
@@ -4846,7 +4844,7 @@ else process.stdin.on('end', () => process.exit(7));
     await put(
       helper,
       `
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 const { dispatch } = await import(${JSON.stringify(pathToFileURL(corePath).href)});
 const started = Date.now();
@@ -4858,6 +4856,8 @@ const result = await dispatch({
   },
 });
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+// The run was not stopped, so on a busy machine its descendant can still be starting here.
+for (let i = 0; i < 100 && !existsSync(process.env.STANDIN_PID); i += 1) await new Promise(done => setTimeout(done, 50));
 const descendantAlive = alive(Number(readFileSync(process.env.STANDIN_PID, 'utf8')));
 console.log(JSON.stringify({ result, descendantAlive, elapsedMs: Date.now() - started }));
 `,

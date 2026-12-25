@@ -137,7 +137,14 @@ export function questionsOf(result) {
   return questions;
 }
 
-/** Claude's terminal is the stream's last `result` event; a malformed line or an error result is a failure. */
+// The code that Claude Code puts at the end of an error for actions its auto mode could not check, which did not run.
+const UNCHECKED = '[auto_mode_unchecked]';
+
+/**
+ * Claude's terminal is the stream's last `result` event; a malformed line or an error result is a failure. One error is not: when
+ * every recorded error says that auto mode could not check some actions, the turn still ended with its report, so it is finished
+ * with the warning `actions-not-run`. The recorded errors are kept as `errorMessage`, because they say what happened.
+ */
 export function claudeOutcome(text) {
   let last;
   for (const line of text.split('\n').filter((candidate) => candidate.trim() !== '')) {
@@ -150,10 +157,22 @@ export function claudeOutcome(text) {
     if (event?.type === 'result') last = event;
   }
   if (!last) return { terminal: 'none' };
-  const ok = last.subtype === 'success' && last.is_error === false && typeof last.result === 'string';
-  return ok
-    ? { terminal: 'finished', ...clip(last.result) }
-    : { terminal: 'failed', reason: `result-${last.subtype ?? 'error'}` };
+  const success = last.subtype === 'success';
+  if (success && last.is_error === false && typeof last.result === 'string')
+    return { terminal: 'finished', ...clip(last.result) };
+  const recorded = Array.isArray(last.errors) ? last.errors : [];
+  const errors = recorded.filter((error) => typeof error === 'string' && error.trim() !== '');
+  const details = {
+    ...(errors.length && { errorMessage: errors.join('\n').slice(0, MAX_ERROR_CHARS) }),
+    ...(typeof last.result === 'string' && last.result.trim() !== '' && clip(last.result)),
+  };
+  const unchecked =
+    errors.length > 0 &&
+    errors.length === recorded.length &&
+    errors.every((error) => error.trimEnd().endsWith(UNCHECKED));
+  if (success && last.is_error === true && unchecked && details.result !== undefined)
+    return { terminal: 'finished', warning: 'actions-not-run', ...details };
+  return { terminal: 'failed', reason: `result-${success ? 'error' : (last.subtype ?? 'error')}`, ...details };
 }
 
 /**
@@ -296,6 +315,7 @@ async function readRun(fs, state, runId, cache) {
     startedAt: typeof meta.startedAt === 'string' ? meta.startedAt : undefined,
     lastActivity: timeOf(latest),
     ...(Number.isSafeInteger(meta.pid) && meta.pid > 0 && { pid: meta.pid }),
+    ...(typeof meta.resumedFrom === 'string' && { resumedFrom: meta.resumedFrom }),
     streamPath,
   };
   if (!streamInfo) return { ...base, state: 'unknown', reason: 'stream-missing' };
@@ -352,11 +372,15 @@ async function readRun(fs, state, runId, cache) {
     state: 'finished',
     endedAt,
     ...(questions.length ? { waiting: true, questions: questions.length } : {}),
+    ...(outcome.warning && { warning: outcome.warning }),
     ...(outcome.truncated && { truncated: true }),
   };
 }
 
-/** The newest `maxRuns` recorded runs, read with `fs`: `run.json` and `stream.jsonl` only, each read bounded. */
+/**
+ * The newest `maxRuns` recorded runs, read with `fs`: `run.json` and `stream.jsonl` only, each read bounded. A run that a later
+ * one continues waits for nobody: a continuation is newer than its run, so it is in the same list.
+ */
 export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS, cache } = {}) {
   const directory = pathJoin(state, 'runs');
   let entries;
@@ -379,7 +403,11 @@ export async function readDirectorRuns(fs, { state, maxRuns = MAX_RUNS, cache } 
     .sort()
     .reverse();
   const shown = ids.slice(0, maxRuns);
-  const runs = await Promise.all(shown.map((id) => readRun(fs, state, id, cache)));
+  const read = await Promise.all(shown.map((id) => readRun(fs, state, id, cache)));
+  const continued = new Set(read.map((run) => run.resumedFrom));
+  const runs = read.map(({ waiting, questions, ...run }) =>
+    waiting && !continued.has(run.runId) ? { ...run, waiting, questions } : run,
+  );
   if (cache) {
     const shownPaths = new Set(shown.map((id) => pathJoin(directory, id, 'stream.jsonl')));
     for (const key of cache.keys()) if (!shownPaths.has(key)) cache.delete(key);
@@ -483,6 +511,8 @@ function subagentLines({ subagents, subagentsOmitted = 0 }) {
   return lines;
 }
 
+const WARNINGS = { 'actions-not-run': 'some actions did not run' };
+
 function runLines({ runs, runsOmitted, runsError }) {
   if (runsError) return ['runs unreadable'];
   if (!runs?.length) return [];
@@ -507,7 +537,8 @@ function runLines({ runs, runsOmitted, runsError }) {
     const waiting = run.waiting
       ? ` · waiting for operator (${run.questions} question${run.questions === 1 ? '' : 's'})`
       : '';
-    lines.push(`  ${clean(run.runId, 32)} · ${project} · ${host} · started ${started} · ${state}${waiting}`);
+    const warning = run.warning ? ` (${WARNINGS[run.warning] ?? clean(run.warning, 64)})` : '';
+    lines.push(`  ${clean(run.runId, 32)} · ${project} · ${host} · started ${started} · ${state}${warning}${waiting}`);
   }
   return lines;
 }
@@ -679,8 +710,9 @@ function runCard({ runs = [], runsOmitted, runsError }, nameOf, t) {
           state: run.state === 'finished' ? `${asks} · ${minute(run.endedAt)}` : `${shown.state} · ${asks}`,
         }
       : shown;
+    const warning = run.warning ? ` · ${t.reasons?.[run.warning] ?? clean(run.warning, 64)}` : '';
     return [
-      { spans: [{ text: `${mark} ${project} · ${clean(run.host, 16) || t.unknown} · ${state}`, color }] },
+      { spans: [{ text: `${mark} ${project} · ${clean(run.host, 16) || t.unknown} · ${state}${warning}`, color }] },
       { dim: true, spans: [{ text: `    ${clean(run.runId, 32)}` }] },
     ];
   });
@@ -698,7 +730,7 @@ export function directorView(input, t) {
     ...(input.runs ?? []).filter((run) => run.project).map((run) => run.project),
   ]);
   // A run the host found alive carries its `live` line: it is drawn as an agent, before its project's subagents, and again as a run
-  // only when it left questions for the operator.
+  // only when the operator should look at it: it left questions or some of its actions did not run.
   const allRuns = input.runs ?? [];
   const groups = [
     ...allRuns.filter((run) => run.live).map((run) => ({ project: run.project, lines: [run.live] })),
@@ -710,7 +742,7 @@ export function directorView(input, t) {
       .flatMap((group) => group.lines)
       .map(({ summary, action }) => ({ project: nameOf(project), summary, action })),
   );
-  const listed = { ...input, runs: allRuns.filter((run) => !run.live || run.waiting) };
+  const listed = { ...input, runs: allRuns.filter((run) => !run.live || run.waiting || run.warning) };
   const isUnavailable = (project) => project.stale || project.reason;
   const unavailable = projects.filter(isUnavailable);
   const cards = projects

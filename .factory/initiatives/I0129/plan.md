@@ -16,6 +16,7 @@ Integration: initiative-branch
 - 2026-12-24: J006 added to I0129. A dispatch without a job is recorded under the first initiative and job whose path its task text mentions. The coordinator asked whether to fix it in this initiative or leave it for later. The operator answered "Si", which the coordinator read as this initiative and said so. J006 runs after J005 and before J001, because J001 groups recorded runs by job.
 - Coordinator 2026-12-24: J004 changes hands. The host stopped the worker of attempt A001 (dispatch `eb10a1dd-ed9c-4df0-886a-394fbcca5a3c`) because the machine was low on memory. No process of it remains, and its uncommitted work is intact. The brief allows one worker call, so the coordinator finishes the job inline under brief r2, which also uses less memory than another agent. The independent review does not change.
 - 2026-12-25: J007 added to I0129. While the operator tried the director pane, their capture showed two older defects: a run whose questions were answered in a later run still says that it waits for the operator, and a failed run gives `result-success` as its reason. The coordinator asked whether to add both as one small job before the close. The operator answered "ok" with a new capture, which the coordinator read as yes and said so.
+- 2026-12-25: triage of issues #113, #116, #117 and #118. The operator approved the solutions of the first three, including the change of the dispatch guard for #117, and asked to do all of them in one go. #118 is the second defect of J007 and asks for more, so J007 takes it under brief r2. The other three go in I0130, which starts when I0129 closes.
 
 ## Proposals
 
@@ -153,16 +154,17 @@ Integration: initiative-branch
 ## J007
 
 - Status: in-progress
-- Size: XS, two fields of a run that the panes already draw
-- Objective: The director shows a question only until it is answered, and says why a run failed
+- Size: S, three fields of a run that the panes already draw
+- Objective: The director shows a question only until it is answered, keeps the report of a turn whose actions did not all run, and says why a run failed
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
 - Next step: The coordinator implements it, then the job tier and one review.
 
 ### Acceptance
 
 - A run that a later recorded run continues no longer waits for the operator in the Claude Code pane or in the Pi widget. The newest run of the chain keeps its questions.
-- `status` gives the error text that Claude Code recorded for a failed run. Both panes say in words that some actions did not run when that is the recorded cause, and keep the present reason in the other cases.
+- A turn that ended with its report although Claude Code could not check some actions is `finished` with a warning, keeps its result, and `continue` accepts it (issue #118).
+- Another error result stays failed, with its recorded text, and its reason does not say `success`. Both panes say the warning in words.
 - It works for a project of another kind, with tests.
 - The guides in both languages agree with it.
