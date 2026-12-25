@@ -16,13 +16,13 @@ None.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one default of one command and one line of another
 - Objective: The record check judges a record that is not in Git yet with the rules for new records, and says what it compared with
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements it.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,6 +30,11 @@ None.
 - The output names the base that it used. When there is none, it names the rules that it did not check.
 - `isswf-record-new create` names the rules that its empty record has not passed yet.
 - The guides in both languages describe it.
+
+### Evidence
+
+- V002 pass at 99f92473067b6dbd4c9ba7b4650191a573d4c901; job tier passed at f84a6cccf6f92a59ff74672ef4d9264ec23f729e
+- merge risk: medium (V002)
 
 ## J002
 
