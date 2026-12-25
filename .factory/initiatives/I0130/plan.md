@@ -89,7 +89,7 @@ None.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements attempt A001.
+- Next step: Independent review V001 of attempt A001.
 
 ### Acceptance
 
