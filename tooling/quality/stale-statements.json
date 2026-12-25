@@ -1390,6 +1390,12 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: a changed code file without a known name is reported in `unnamed`",
       "since": "I0130/J002"
+    },
+    {
+      "phrase": "consumers of what changes, the existing",
+      "scope": ".agents/**",
+      "reason": "the impact map also names the instructions and guides that quote what changes",
+      "since": "I0130/J005"
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { captureBinding, checkArguments, invokeEvidence } from './git-evidence-invoke.mjs';
+import { captureBinding, checkArguments, contentPartAdvice, invokeEvidence } from './git-evidence-invoke.mjs';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), 'git-evidence.mjs');
 // Pi takes a tool's parameters as a JSON Schema object; writing it out keeps this file free of `@earendil-works/pi-ai`, which a checkout without `node_modules` cannot resolve.
@@ -31,8 +31,7 @@ export default function (pi) {
   pi.registerTool({
     name: 'isswf_git_content',
     label: 'Bound committed file content',
-    description:
-      'Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied.',
+    description: `Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte \`offset\` and \`length\` (given together) to read part of a large file; no repository or revision can be supplied. A file too large for one call is refused whole: read it in parts, where ${contentPartAdvice}.`,
     parameters: {
       type: 'object',
       properties: {

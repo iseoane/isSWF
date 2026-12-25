@@ -20,7 +20,7 @@ Write a concise brief. Link earlier briefs, the plan and prior reports instead o
 - The "Memory and index" line: the explicit Engram project key and whether Engram and Codegraph are available in this session (`tools/isswf-memory-check.mjs` may supply it), so the child uses them and reports their use.
 
 - Examined base and a reading map with paths, symbols, and current lines.
-- Impact map: the consumers of what changes, the existing guards and checks that already cover it, the reusable helpers and contracts, and the tests that exercise it, each with the `path:line` read at the base. Required from size S up; an XS brief is exempt. The coordinator, a planner or a researcher may produce it; the coordinator checks it against the code before it writes the brief.
+- Impact map: the consumers of what changes, including instructions and guides that quote a changed field, value or message (search for the quoted text), the existing guards and checks that already cover it, the reusable helpers and contracts, and the tests that exercise it, each with the `path:line` read at the base. Required from size S up; an XS brief is exempt. The coordinator, a planner or a researcher may produce it; the coordinator checks it against the code before it writes the brief.
 - Quality inventory: the five-area inventory recorded before the brief (lint, tests, build, dead code, duplicated logic) with its observed evidence, missing checks and recommendations. Required from size S up; an XS brief is exempt.
 - Dependencies, risks, and pending decisions.
 
