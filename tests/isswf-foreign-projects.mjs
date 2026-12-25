@@ -569,10 +569,12 @@ async function waitingRunProblems(project) {
 // The users of the names a change declares, in a language that no list of this repository describes, and the file that gives no name.
 async function consumerProblems(project) {
   const dir = join(root, `${project.name}-consumers`);
-  git(root, 'clone', '-q', project.dir, dir);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
   git(dir, 'config', 'user.email', 't@example.invalid');
   git(dir, 'config', 'user.name', 'T');
   await write(dir, {
+    ...project.files,
     'app/Limits.vala': 'private weak size = 1\nprivate weak depth = 2\n',
     'app/Use.vala': 'print(ceiling)\n',
   });
