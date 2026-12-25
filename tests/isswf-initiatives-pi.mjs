@@ -2632,11 +2632,20 @@ try {
     runInventory,
     JSON.stringify({ schemaVersion: 1, projects: [{ path: project, stateDir: '.factory', hosts: {} }] }),
   );
+  // A process that ended: a made-up number can belong to a live process of the machine.
+  const endedPid = spawnSync(process.execPath, ['-e', '']).pid;
   for (const [name, id] of Object.entries(runs)) {
     await mkdir(join(runState, 'runs', id), { recursive: true });
     await writeFile(
       runFile(id, 'run.json'),
-      JSON.stringify({ version: 1, runId: id, host: name === 'pi' ? 'pi' : 'claude', project, pid: 123, startedAt }),
+      JSON.stringify({
+        version: 1,
+        runId: id,
+        host: name === 'pi' ? 'pi' : 'claude',
+        project,
+        pid: endedPid,
+        startedAt,
+      }),
     );
   }
   await writeFile(runFile(runs.running, 'stream.jsonl'), '{"type":"system"}\n');
