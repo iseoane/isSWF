@@ -730,7 +730,7 @@ export function directorView(input, t) {
     ...(input.runs ?? []).filter((run) => run.project).map((run) => run.project),
   ]);
   // A run the host found alive carries its `live` line: it is drawn as an agent, before its project's subagents, and again as a run
-  // only when it left questions for the operator.
+  // only when the operator should look at it: it left questions or some of its actions did not run.
   const allRuns = input.runs ?? [];
   const groups = [
     ...allRuns.filter((run) => run.live).map((run) => ({ project: run.project, lines: [run.live] })),
@@ -742,7 +742,7 @@ export function directorView(input, t) {
       .flatMap((group) => group.lines)
       .map(({ summary, action }) => ({ project: nameOf(project), summary, action })),
   );
-  const listed = { ...input, runs: allRuns.filter((run) => !run.live || run.waiting) };
+  const listed = { ...input, runs: allRuns.filter((run) => !run.live || run.waiting || run.warning) };
   const isUnavailable = (project) => project.stale || project.reason;
   const unavailable = projects.filter(isUnavailable);
   const cards = projects
