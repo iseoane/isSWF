@@ -41,6 +41,11 @@ export function captureBinding(raw, operation, missingMessage) {
   }
 }
 
+// A part of this size fits every limit of both hosts whatever its bytes are: as base64, and as control characters, which take six characters each in JSON.
+const contentPartBytes = 24000;
+export const contentPartAdvice = `a \`length\` of ${contentPartBytes} bytes always fits`;
+export const readInParts = `Read the file in parts with \`offset\` and \`length\` (${contentPartAdvice}).`;
+
 export const diffChunkParameters = Object.freeze({ chunk: Object.freeze({ type: 'integer', minimum: 1 }) });
 
 // Reject any argument shape the model-facing schema does not promise. Diff accepts `chunk` only when the host offers chunking.
@@ -277,9 +282,12 @@ export function invokeEvidence({ cli, operation, binding, slot, path, offset, le
     // A decodable result states every field once: the model-visible text carries the metadata beside the UTF-8 view, and
     // the details keep the exact verified bytes for a native consumer. Bytes that do not decode have no text view, so
     // their base64 appears in both the model-visible JSON and the details.
-  }
+  } else if (evidence.reason === 'content-output-limit' && offset === undefined)
+    content.push({ type: 'text', text: readInParts });
   const output = { content, details, ...(failed ? { isError: true } : {}) };
   if (Buffer.byteLength(JSON.stringify(output) + '\n') > spec.display)
-    throw Error(`${spec.label} tool result exceeds its bounded display envelope.`);
+    throw Error(
+      `${spec.label} tool result exceeds its bounded display envelope.${operation === 'content' ? ` ${readInParts}` : ''}`,
+    );
   return output;
 }

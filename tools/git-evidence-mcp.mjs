@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { captureBinding, checkArguments, diffChunkParameters, invokeEvidence } from './git-evidence-invoke.mjs';
+import {
+  captureBinding,
+  checkArguments,
+  contentPartAdvice,
+  diffChunkParameters,
+  invokeEvidence,
+  readInParts,
+} from './git-evidence-invoke.mjs';
 
 // Thin stdio MCP server for the Claude reviewer route. The launching process supplies the trusted binding in
 // ISSWF_GIT_EVIDENCE_BINDINGS (the three Pi namespaces); it is captured once here and never re-read.
@@ -47,8 +54,7 @@ const tools = [
   },
   {
     name: 'content',
-    description:
-      'Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte `offset` and `length` (given together) to read part of a large file; no repository or revision can be supplied. Valid UTF-8 bytes return as text beside their byte count and SHA-256, non-UTF-8 bytes as base64. A result beyond the display bound is refused whole.',
+    description: `Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte \`offset\` and \`length\` (given together) to read part of a large file; no repository or revision can be supplied. Valid UTF-8 bytes return as text beside their byte count and SHA-256, non-UTF-8 bytes as base64. One call returns at most ${inlineResultChars} characters, metadata included, and refuses a larger result whole: read a larger file in parts, where ${contentPartAdvice}.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -83,7 +89,7 @@ function callTool(name, args) {
     const text = result.content.map((block) => block.text).join('');
     if (Buffer.byteLength(text, 'utf8') > displayBoundBytes || text.length > inlineResultChars)
       throw Error(
-        'Result exceeds the display bound for this host; no partial evidence is returned. Use a smaller bound or chunk.',
+        `Result exceeds the display bound: ${text.length} characters and ${Buffer.byteLength(text, 'utf8')} bytes; the limits are ${inlineResultChars} and ${displayBoundBytes}. No partial evidence is returned.${name === 'content' ? ` ${readInParts}` : ''}`,
       );
     return { content: result.content, ...(result.isError ? { isError: true } : {}) };
   } catch (error) {

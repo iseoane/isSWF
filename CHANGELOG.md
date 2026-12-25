@@ -4,6 +4,8 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A reviewer with bound evidence learns before the first call how much of a file one call returns, and a refusal for size says how to read the file in parts and which `length` always fits. Before, it said "Use a smaller bound or chunk", or gave only a reason code.
+- The impact map of a brief also names the instructions and guides that quote a field, value or message the job changes.
 - The diff of a review shows the new commit of a submodule also when your `.gitmodules` has `ignore` for it. Before, neither the diff nor the handoff said that it had changed.
 - Images and other binary files no longer fill the diff of a review. The diff names them without their contents, and the handoff lists each one with its status, size and blob, so a change with several images keeps its evidence tools and is not refused as `diff-too-large`. A handoff you prepared with an earlier version is refused: prepare it again.
 - The consumer list of a review finds the names that a change declares in any language. Before, `const val LIMIT` in Kotlin made it search `val`, and `internal class Parser` was not searched at all. It learns the words of each language from your own files. When it cannot tell a name, the list says which changed file it could not read (`unnamed`), and the reviewer checks it by hand.
