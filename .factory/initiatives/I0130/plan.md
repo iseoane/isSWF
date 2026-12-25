@@ -73,13 +73,13 @@ None.
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: M, the diff that the dispatch guard compares, on both hosts
 - Objective: The diff of a review holds no binary contents, and the reviewer receives the list of the changed binary files
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Starts when J002 is integrated.
+- Next step: The coordinator implements it.
 
 ### Acceptance
 
