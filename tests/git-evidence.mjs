@@ -191,7 +191,9 @@ try {
   assert.equal(fixtureResult.output.patchSha256, createHash('sha256').update(fixtureBytes).digest('hex'));
   const fixtureText = fixtureBytes.toString('utf8');
   assert.match(fixtureText, /deleted file mode 100644[\s\S]*remove me/u);
-  assert.match(fixtureText, /GIT binary patch/u);
+  // A binary file gives its name and full blob name, not its contents.
+  assert.match(fixtureText, /^index 0{40}\.\.[0-9a-f]{40}\nBinary files \/dev\/null and b\/payload\.bin differ$/mu);
+  assert.doesNotMatch(fixtureText, /GIT binary patch/u);
   assert.ok(
     fixtureText.includes('strange name-\\303\\251.txt'),
     'Git quoted unusual filename bytes without UTF-8 normalization',

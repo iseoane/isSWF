@@ -524,15 +524,22 @@ try {
   assert.equal(resolve(envelope.diff.path), resolve(diffFile));
   assert.equal(envelope.diff.bytes, diffBytes.length);
   assert.equal(envelope.diff.sha256, sha256(diffBytes));
-  for (const flag of [
-    '--no-color',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--binary',
-    '--full-index',
-    `--attr-source=${candidate}`,
-  ])
+  for (const flag of ['--no-color', '--no-ext-diff', '--no-textconv', '--full-index', `--attr-source=${candidate}`])
     assert.ok(envelope.diff.argv.includes(flag), flag);
+  // The contents of a binary file are not in the diff; the envelope says which binary files changed.
+  assert.ok(!envelope.diff.argv.includes('--binary'));
+  assert.match(diffBytes.toString('latin1'), /^Binary files \/dev\/null and b\/src\/binary\.bin differ$/mu);
+  assert.deepEqual(envelope.binaryFiles, {
+    count: 1,
+    files: [
+      {
+        path: 'src/binary.bin',
+        status: 'added',
+        size: 512,
+        blob: git(root, 'rev-parse', `${candidate}:src/binary.bin`),
+      },
+    ],
+  });
   const guideCopy = envelope.reviewGuide.copy;
   assert.deepEqual(made.promptLines, [
     `handoff: ${made.handoff.path}`,
@@ -540,15 +547,17 @@ try {
     `candidate ${candidate}`,
     `review-guide: ${guideCopy} (REVIEW.md at base ${base})`,
     "review-guide-changed: the candidate changes REVIEW.md; it needs a person's approval",
+    'binary-files: 1 changed; the diff does not hold their contents (envelope.binaryFiles)',
   ]);
   // A range with no merge gains no remerge diff.
   assert.deepEqual(envelope.remergeDiffs, []);
 
-  // The diff is the exact base..candidate change: applied to the base tree it reproduces the candidate tree, binary and non-UTF-8 files included.
+  // The diff is the exact base..candidate change: applied to the base tree it reproduces the candidate tree. A binary file comes from the
+  // full blob name the diff gives, which this repository holds.
   {
     const check = join(temp, 'apply');
     git(root, 'worktree', 'add', '-q', '--detach', check, base);
-    git(check, 'apply', '--index', '--binary', diffFile);
+    git(check, 'apply', '--index', diffFile);
     assert.equal(git(check, 'write-tree'), git(root, 'rev-parse', `${candidate}^{tree}`));
     git(root, 'worktree', 'remove', '--force', check);
   }
@@ -887,6 +896,61 @@ try {
     );
     assert.equal(viaTemp.ok, true, JSON.stringify(viaTemp));
     assert.ok(isAbsolute(viaTemp.handoff.path) && viaTemp.handoff.path.startsWith(scratch), viaTemp.handoff.path);
+
+    // Images do not count to the size of the diff, and the list names each one that was added, changed or deleted, at any path.
+    const image = (size) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0]), randomBytes(size - 5)]);
+    const blob = (commit, path) => git(root, 'rev-parse', `${commit}:${path}`);
+    const committed = (message) => {
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', message);
+      return git(root, 'rev-parse', 'HEAD');
+    };
+    await write('img/logo.png', image(100));
+    await write('img/old one.png', image(200));
+    await write('img/same.png', image(50));
+    await write('notes/list.txt', 'one\n');
+    const before = committed('images');
+    await write('img/logo.png', image(5 * 1024 * 1024));
+    await rm(join(root, 'img/old one.png'));
+    await write('img/señal nueva.png', image(300));
+    await write('.gitattributes', 'notes/*.txt -diff\n');
+    await write('notes/list.txt', 'one\ntwo\n');
+    await write('src/a.txt', 'one line of code\n');
+    const after = committed('change images');
+    const range = { '--base': before, '--candidate': after, '--checkpoint': after };
+    const images = await review([], range);
+    assert.equal(images.ok, true, JSON.stringify(images));
+    assert.ok(images.envelope.diff.bytes < 4096, `${images.envelope.diff.bytes} bytes`);
+    const { count, files } = images.envelope.binaryFiles;
+    assert.equal(count, 4);
+    assert.deepEqual(
+      files.toSorted((a, b) => (a.path < b.path ? -1 : 1)),
+      [
+        { path: 'img/logo.png', status: 'changed', size: 5 * 1024 * 1024, blob: blob(after, 'img/logo.png') },
+        { path: 'img/old one.png', status: 'deleted', size: 200, blob: blob(before, 'img/old one.png') },
+        { path: 'img/señal nueva.png', status: 'added', size: 300, blob: blob(after, 'img/señal nueva.png') },
+        // The attributes of the candidate make Git treat this text as binary, so its lines are not in the diff.
+        { path: 'notes/list.txt', status: 'changed', size: 8, blob: blob(after, 'notes/list.txt') },
+      ],
+    );
+    // Another image alone gives another diff digest.
+    await write('img/logo.png', image(5 * 1024 * 1024));
+    const other = committed('another image');
+    const changed = await review([], { ...range, '--candidate': other, '--checkpoint': other });
+    assert.equal(changed.envelope.diff.bytes, images.envelope.diff.bytes);
+    assert.notEqual(changed.envelope.diff.sha256, images.envelope.diff.sha256);
+    // The list stops at 200 files and still says how many there are. A change of text alone has no list and no prompt line.
+    for (let n = 0; n < 201; n += 1) await write(`img/many/${n}.png`, image(8));
+    const many = committed('many images');
+    const cut = await review([], { '--base': other, '--candidate': many, '--checkpoint': many });
+    assert.deepEqual([cut.envelope.binaryFiles.count, cut.envelope.binaryFiles.files.length], [201, 200]);
+    assert.ok(cut.envelope.binaryFiles.files.every(({ size }) => size === 8));
+    await write('src/a.txt', 'another line of code\n');
+    const text = committed('text');
+    const plain = await review([], { '--base': many, '--candidate': text, '--checkpoint': text });
+    assert.equal('binaryFiles' in plain.envelope, false);
+    assert.ok(!plain.promptLines.some((line) => line.startsWith('binary-files')));
+
     await write('src/huge.txt', randomBytes(3 * 1024 * 1024).toString('hex'));
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'huge');
