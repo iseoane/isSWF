@@ -533,6 +533,26 @@ async function waitingRunProblems(project) {
     if (shown.state !== expected || !line.includes(` · ${expected}`))
       problems.push(`${project.name}: a ${label} run shows as ${shown.state} and "${line}"`);
   }
+  // Its questions wait for the operator only until a later run of the project continues it.
+  const next = '20261207T140000Z-00000002';
+  const asks = `${JSON.stringify({ ...result, result: 'Two decisions:\n1. Which host?\n2. Which branch?' })}\n`;
+  for (const [run, more] of [
+    [id, {}],
+    [next, { resumedFrom: id }],
+  ])
+    await write(join(state, 'runs', run), {
+      'run.json': JSON.stringify({
+        version: 1,
+        runId: run,
+        host: 'claude',
+        project: project.dir,
+        startedAt: 'x',
+        ...more,
+      }),
+      'stream.jsonl': asks,
+    });
+  const waiting = (await readDirectorRuns(nodeFs, { state })).runs.filter((run) => run.waiting).map((run) => run.runId);
+  if (waiting.join() !== next) problems.push(`${project.name}: the runs that wait are ${waiting.join() || 'none'}`);
   return problems;
 }
 

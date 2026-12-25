@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -2683,6 +2683,23 @@ try {
   assert.match(
     runLines.find((line) => line.includes(runs.pi)),
     / · pi · started 2026-12-07T12:00:00\.000Z · finished \d{4}-\d{2}-\d{2}T/u,
+  );
+  // A later run that continues the waiting one takes over its questions, and an unchecked action is told in words.
+  const waitingRecord = JSON.parse(await readFile(runFile(runs.failed, 'run.json'), 'utf8'));
+  await writeFile(runFile(runs.failed, 'run.json'), JSON.stringify({ ...waitingRecord, resumedFrom: runs.waiting }));
+  await writeFile(
+    runFile(runs.failed, 'stream.jsonl'),
+    `${claudeResult('Done.', { is_error: true, errors: ['They did not run: Bash. [auto_mode_unchecked]'] })}\n`,
+  );
+  await runSession.emit('agent_settled', { aborted: false });
+  const continued = last(runSession).lines;
+  assert.match(
+    continued.find((line) => line.includes(runs.waiting)),
+    / · finished \d{4}-\d{2}-\d{2}T\S+$/u,
+  );
+  assert.match(
+    continued.find((line) => line.includes(runs.failed)),
+    / · finished \d{4}-\d{2}-\d{2}T\S+ \(some actions did not run\)$/u,
   );
   await writeFile(runFile(runs.running, 'stream.jsonl'), `${claudeResult('Now finished.')}\n`);
   await runSession.emit('agent_settled', { aborted: false });
