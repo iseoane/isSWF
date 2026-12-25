@@ -511,13 +511,15 @@ export async function runState(state, runId) {
   const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeStreamOutcome(text);
   const sessionId = streamSessionId(meta.host, text);
   const withSession = sessionId === undefined ? {} : { sessionId };
-  const result = outcome.result !== undefined && {
-    result: outcome.result,
+  const details = {
+    ...(outcome.warning && { warning: outcome.warning }),
+    ...(outcome.errorMessage && { errorMessage: outcome.errorMessage }),
+    ...(outcome.result !== undefined && { result: outcome.result }),
     ...(outcome.truncated && { truncated: true }),
   };
   if (alive) {
     const note = outcome.terminal === 'failed' ? outcome.reason : outcome.terminal === 'finished' && 'turn-ended';
-    return { ...base, ...withSession, state: 'running', ...(note && { note }), ...result };
+    return { ...base, ...withSession, state: 'running', ...(note && { note }), ...details };
   }
   if (outcome.terminal === 'none')
     return { ...base, ...withSession, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
@@ -527,7 +529,7 @@ export async function runState(state, runId) {
     state: outcome.terminal,
     endedAt: info.mtime.toISOString(),
     ...(outcome.reason && { reason: outcome.reason }),
-    ...result,
+    ...details,
   };
 }
 
