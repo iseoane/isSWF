@@ -162,6 +162,39 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     names('render'),
   );
   assert.deepEqual(namesOf('src/a.mjs', ['const type = 1;']), names('type'));
+  // The type follows the name in Go, so a change of the type puts two words after a name.
+  const types = { 'src/b.go': ['type Size int', 'type Label string', 'var total int = 1', 'var title string'] };
+  for (const others of [{}, types])
+    for (const [text, name] of [
+      [['type Status int', 'type Status string'], 'Status'],
+      [['var timeout int = 5', 'var timeout time.Duration = 5'], 'timeout'],
+      [['const Limit int = 1', 'const Limit int64 = 1'], 'Limit'],
+    ])
+      assert.deepEqual(namesOf('src/a.go', text, others).symbols, [name], `${text[0]}: the name stays`);
+  assert.deepEqual(
+    namesOf('src/a.mjs', ['class Cart extends Base {', 'class Cart implements Shop {']),
+    { ...names('Cart'), unnamed: ['src/a.mjs'] },
+    'a name that looks like a word is kept, and the file is reported',
+  );
+  assert.deepEqual(
+    namesOf('src/a.kt', ['const val LIMIT = 5'], { 'src/b.kt': ['const val SIZE = 1', 'const val DEPTH = 2'] }),
+    names('LIMIT'),
+    'a word that always follows the same word is learned from the names behind it',
+  );
+
+  // A known word with another word behind it is never the name, also when nothing else teaches it.
+  for (const [path, line, ...expected] of [
+    ['src/a.ts', 'export const enum Direction {', 'Direction'],
+    ['src/a.cpp', 'enum class Mode {', 'Mode'],
+    ['src/a.ts', "import type { Foo } from './foo'"],
+    ['src/a.c', 'typedef struct {'],
+    ['src/a.mjs', 'function () {'],
+  ])
+    assert.deepEqual(
+      namesOf(path, [line]),
+      expected.length ? names(...expected) : { ...names(), unnamed: [path] },
+      `${line}: no word of the language`,
+    );
 
   // Imports, calls and assignments to a member declare nothing.
   const imports = { 'src/b.py': ['import os', 'import json'], 'src/c.py': ['import os', 'import json'] };
