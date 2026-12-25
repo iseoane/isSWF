@@ -396,7 +396,7 @@ export async function continueRun({
   if (typeof run !== 'string' || !RUN_ID.test(run)) throw fail('invalid-run-id');
   if ((taskFile === undefined) === (answersFile === undefined)) throw fail('continue-task-or-answers');
   const previous = await runState(state, run);
-  if (previous.state !== 'finished' || previous.alive) throw fail('continue-not-finished');
+  if (previous.state !== 'finished') throw fail('continue-not-finished');
   if (typeof previous.sessionId !== 'string' || previous.sessionId === '') throw fail('continue-session-missing');
   if (!SESSION_ID.test(previous.sessionId)) throw fail('continue-session-invalid');
   if (!Object.hasOwn(RESUME, previous.host)) throw fail('continue-host-unsupported');
@@ -467,8 +467,9 @@ const sameProject = (left, right) => projectKey(resolve(left)) === projectKey(re
 export const piOutcome = (text, project) => piStreamOutcome(text, project, sameProject);
 
 /**
- * One run's state: `running` (process alive and no failure seen), `finished`, `failed` or `unknown` when its records cannot be read. `alive` is the process check alone;
- * it, not the state, counts toward the session limit, so a live process whose stream shows a failure is `running` with a `note` and still counts.
+ * One run's state: `running` (process alive), `finished`, `failed` or `unknown` when its records cannot be read. `alive` is the process check alone;
+ * it, not the state, counts toward the session limit. A live process whose stream already shows an outcome is `running` with a `note`:
+ * `turn-ended` for a `result`, because Claude Code writes one while it still waits for background work, or the failure's reason.
  */
 export async function runState(state, runId) {
   const directory = join(state, 'runs', runId);
@@ -510,25 +511,29 @@ export async function runState(state, runId) {
   const outcome = meta.host === 'pi' ? piOutcome(text, meta.project) : claudeStreamOutcome(text);
   const sessionId = streamSessionId(meta.host, text);
   const withSession = sessionId === undefined ? {} : { sessionId };
-  if (alive && outcome.terminal === 'failed')
-    return { ...base, ...withSession, state: 'running', note: outcome.reason };
+  const result = outcome.result !== undefined && {
+    result: outcome.result,
+    ...(outcome.truncated && { truncated: true }),
+  };
+  if (alive) {
+    const note = outcome.terminal === 'failed' ? outcome.reason : outcome.terminal === 'finished' && 'turn-ended';
+    return { ...base, ...withSession, state: 'running', ...(note && { note }), ...result };
+  }
   if (outcome.terminal === 'none')
-    return alive
-      ? { ...base, ...withSession, state: 'running' }
-      : { ...base, ...withSession, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
+    return { ...base, ...withSession, state: 'failed', reason: 'terminal-missing', endedAt: info.mtime.toISOString() };
   return {
     ...base,
     ...withSession,
     state: outcome.terminal,
     endedAt: info.mtime.toISOString(),
     ...(outcome.reason && { reason: outcome.reason }),
-    ...(outcome.result !== undefined && { result: outcome.result, ...(outcome.truncated && { truncated: true }) }),
+    ...result,
   };
 }
 
 /**
  * Leaves the operator's text in a live run's mailbox, from which the host's hook or extension hands it to the coordinator. A
- * run counts as live while its process is alive, because a coordinator that waits for background work already shows a result.
+ * run counts as live while its process is alive, because a coordinator that waits for background work already has a result in its stream.
  */
 export async function message({ run, messageFile, state = directorState() } = {}) {
   if (typeof run !== 'string' || !RUN_ID.test(run)) throw fail('invalid-run-id');

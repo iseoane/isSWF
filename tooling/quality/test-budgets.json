@@ -1,14 +1,18 @@
 {
   "tests/bun-release.mjs": {
     "win32": 1,
-    "linux": 79
+    "linux": 50
+  },
+  "tests/bun-release-legacy.mjs": {
+    "win32": 1,
+    "linux": 34
   },
   "tests/check-budgets.mjs": 1,
   "tests/check-coverage-mode.mjs": 1,
   "tests/check-quality-tools.mjs": 0,
   "tests/isswf-worktree.mjs": 204,
   "tests/isswf-foreign-projects.mjs": 1189,
-  "tests/check-test-budgets.mjs": 102,
+  "tests/check-test-budgets.mjs": 144,
   "tests/checkout-line-endings.mjs": 22,
   "tests/audit-dependencies.mjs": 102,
   "tests/check-identities.mjs": 96,
@@ -94,6 +98,7 @@
   "tests/isswf-review-prepare-replay.mjs": 3451,
   "tests/isswf-review-prepare.mjs": 4941,
   "tests/isswf-trace-reads.mjs": 1,
+  "tests/isswf-run-waste.mjs": 8,
   "tests/isswf-undispatched.mjs": 0,
   "tests/isswf-verification-guard.mjs": 260,
   "tests/isswf-verify-records.mjs": {

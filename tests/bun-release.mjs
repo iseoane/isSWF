@@ -1,76 +1,19 @@
-import { cloneRepository, initRepository } from './support/git-fixture.mjs';
+import { initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
-import { execFile, spawnSync } from 'node:child_process';
-import { promisify } from 'node:util';
-import { mkdtemp, mkdir, cp, readFile, writeFile, readdir, rm, symlink, chmod } from 'node:fs/promises';
-import { realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { mkdir, cp, readFile, writeFile, readdir, chmod } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { verifyRelease, releaseInvocation } from '../tools/release-source.mjs';
+import { bunReleaseFixture } from './support/bun-release-fixture.mjs';
 
-const compiler = process.env.ISSWF_TEST_BUN || 'bun';
-const available = spawnSync(compiler, ['--version'], { encoding: 'utf8' });
-if (available.error || available.status !== 0) {
-  if (process.env.ISSWF_TEST_BUN) throw Error('Requested Bun compiler is unavailable');
-  console.log('SKIP Bun artifact checks: compiler unavailable');
-} else {
-  const temporaryBase = resolve(process.env.ISSWF_TEST_BUN_TMPDIR || tmpdir());
-  const source = resolve(process.argv[2] || '.'),
-    temp = realpathSync.native(await mkdtemp(join(temporaryBase, 'isswf-bun-release-')));
-  const keep = process.env.ISSWF_KEEP_BUN_RELEASE === '1';
-  // A terminated (SIGTERM) or interrupted (SIGINT) run still removes its fixture, which holds several hundred megabytes; SIGKILL cannot be handled.
-  for (const [signal, number] of [
-    ['SIGINT', 2],
-    ['SIGTERM', 15],
-  ])
-    process.once(signal, () => {
-      if (!keep) rmSync(temp, { recursive: true, force: true, maxRetries: 3 });
-      process.exit(128 + number);
-    });
-  const fixture = join(temp, 'source'),
-    project = join(temp, 'project spaces ñ'),
+const bun = await bunReleaseFixture('isswf-bun-release-');
+if (bun) {
+  const { temp, fixture, keep, run, runAsync, commitAll, commitFixture, commitSource } = bun;
+  const { buildRelease, environmentWithoutNode, removeFixture } = bun;
+  const project = join(temp, 'project spaces ñ'),
     store = join(temp, 'store');
-  const env = {
-    ...process.env,
-    TMPDIR: temporaryBase,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    npm_config_cache: join(temp, 'npm-cache'),
-  };
   const hash = (bytes) => createHash('sha256').update(bytes).digest('hex');
-  function run(binary, args, ok = true, environment = env) {
-    const result = spawnSync(binary, args, {
-      cwd: temp,
-      env: environment,
-      encoding: 'utf8',
-      timeout: 120000,
-      maxBuffer: 4 * 1024 * 1024,
-    });
-    assert.ifError(result.error);
-    if (ok) assert.equal(result.status, 0, `${binary} ${args.join(' ')}\n${result.stderr}\n${result.stdout}`);
-    else assert.notEqual(result.status, 0);
-    return result;
-  }
-  const exec = promisify(execFile);
-  async function runAsync(binary, args, ok = true, environment = env) {
-    let result;
-    try {
-      result = await exec(binary, args, {
-        cwd: temp,
-        env: environment,
-        encoding: 'utf8',
-        timeout: 120000,
-        maxBuffer: 4 * 1024 * 1024,
-      });
-    } catch (error) {
-      if (ok || error.killed || error.signal || typeof error.code !== 'number') throw error;
-      return error;
-    }
-    assert(ok, `Unexpected success: ${binary} ${args.join(' ')}`);
-    return result;
-  }
   const npmAsync = (args) =>
     runAsync(
       process.platform === 'win32' ? process.execPath : 'npm',
@@ -78,129 +21,12 @@ if (available.error || available.status !== 0) {
         ? [join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'), ...args]
         : args,
     );
-  const git = (...args) => run('git', ['-C', fixture, ...args]).stdout.trim();
-  const commit = (message) => {
-    git('add', '-A');
-    git(
-      '-c',
-      'user.name=Fixture',
-      '-c',
-      'user.email=fixture@invalid',
-      '-c',
-      'commit.gpgsign=false',
-      'commit',
-      '--allow-empty',
-      '-qm',
-      message,
-    );
-    return git('rev-parse', 'HEAD');
-  };
-  // Independent project/store; never shares mutable state with modern migration or worker checks. Building the Node release needs no packed executable, so it overlaps the other builds; pinning the legacy project looks up the Windows process identity (a PowerShell query with a 15 s limit), so it starts only after every build has finished.
-  const legacyProject = join(temp, 'legacy-project'),
-    legacyStore = join(temp, 'legacy-store');
-  async function prepareLegacy(builder, revisionA, otherBuilds) {
-    const legacy = join(temp, 'legacy-release');
-    await runAsync(process.execPath, [
-      builder,
-      '--source',
-      fixture,
-      '--revision',
-      revisionA,
-      '--output',
-      legacy,
-      '--runtime',
-      'node',
-    ]);
-    await Promise.all(otherBuilds);
-    await mkdir(legacyProject);
-    initRepository(legacyProject);
-    await runAsync(process.execPath, [
-      join(legacy, 'tools/isswf.mjs'),
-      'init',
-      '--project',
-      legacyProject,
-      '--store',
-      legacyStore,
-      '--tracking',
-      'local',
-    ]);
-  }
-  async function verifyLegacy(executable, noRuntime) {
-    const legacyArgs = [
-      'exec',
-      '--project',
-      legacyProject,
-      '--store',
-      legacyStore,
-      '--',
-      'isswf-status',
-      '--initiative',
-      'I0001',
-    ];
-    assert.equal(JSON.parse((await runAsync(executable, legacyArgs)).stdout).status, 'absent');
-    const legacyCli = (command, args = []) =>
-      runAsync(executable, [command, '--project', legacyProject, '--store', legacyStore, ...args], true, noRuntime);
-    const checkpointLegacy = async () => {
-      await runAsync('git', ['-C', legacyProject, 'add', '.']);
-      await runAsync('git', [
-        '-C',
-        legacyProject,
-        '-c',
-        'user.name=Fixture',
-        '-c',
-        'user.email=fixture@invalid',
-        '-c',
-        'commit.gpgsign=false',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'Checkpoint engine migration',
-      ]);
-    };
-    const oldLegacyPin = await readFile(join(legacyProject, '.isswf/install.json'));
-    await checkpointLegacy();
-    const legacyPreview = JSON.parse((await legacyCli('inspect')).stdout);
-    await legacyCli('migrate', [
-      '--id',
-      'ENGINE1',
-      '--expected',
-      legacyPreview.expected,
-      '--quiescent-ref',
-      'synthetic-engine-transition-only',
-    ]);
-    assert.equal(JSON.parse((await runAsync(executable, legacyArgs, true, noRuntime)).stdout).status, 'absent');
-    assert.equal(JSON.parse(await readFile(join(legacyProject, '.isswf/install.json'), 'utf8')).runtimeFormat, 2);
-    await checkpointLegacy();
-    await legacyCli('rollback', ['--id', 'ENGINE1', '--quiescent-ref', 'synthetic-engine-transition-only']);
-    assert((await readFile(join(legacyProject, '.isswf/install.json'))).equals(oldLegacyPin));
-    assert.match(
-      (await runAsync(executable, legacyArgs, false, noRuntime)).stderr,
-      /node/u,
-      'Legacy Node pins require Node rather than silently changing their engine',
-    );
-  }
   let passed = false,
     installation,
-    newerBuild,
-    legacyPreparation,
-    legacyCheck;
+    newerBuild;
   try {
-    cloneRepository(source, fixture, ['--shared']);
-    for (const path of [
-      'tools',
-      '.agents',
-      'skills',
-      'hooks',
-      'types',
-      '.claude-plugin',
-      'package.json',
-      'docs',
-      '.factory/templates',
-    ])
-      await cp(join(source, path), join(fixture, path), { recursive: true, force: true });
-    const revisionA = commit('Bun release candidate A'),
+    const revisionA = await commitSource(),
       releaseA = join(temp, 'release-a');
-    const builder = join(source, 'tools/build-release.mjs');
     const marker = join(fixture, 'tools/isswf-status.mjs');
     const original = await readFile(marker, 'utf8');
     await writeFile(
@@ -210,40 +36,11 @@ if (available.error || available.status !== 0) {
         'BINARY REVISION B. Reported plan progress and artifact snapshots only.',
       ),
     );
-    const revisionB = commit('Bun release candidate B'),
+    const revisionB = commitFixture('Bun release candidate B'),
       releaseB = join(temp, 'release-b');
     // Explicit immutable revision pins and exclusive output roots permit concurrent compilation: both revisions are committed before any build starts.
-    const builtA = Promise.allSettled([
-      runAsync(process.execPath, [
-        builder,
-        '--source',
-        fixture,
-        '--revision',
-        revisionA,
-        '--output',
-        releaseA,
-        '--runtime',
-        'bun',
-        '--bun',
-        compiler,
-      ]),
-    ]);
-    newerBuild = Promise.allSettled([
-      runAsync(process.execPath, [
-        builder,
-        '--source',
-        fixture,
-        '--revision',
-        revisionB,
-        '--output',
-        releaseB,
-        '--runtime',
-        'bun',
-        '--bun',
-        compiler,
-      ]),
-    ]);
-    legacyPreparation = Promise.allSettled([prepareLegacy(builder, revisionA, [builtA, newerBuild])]);
+    const builtA = Promise.allSettled([buildRelease('bun', revisionA, releaseA)]);
+    newerBuild = Promise.allSettled([buildRelease('bun', revisionB, releaseB)]);
     const [builtAResult] = await builtA;
     if (builtAResult.status === 'rejected') throw builtAResult.reason;
     const receiptA = verifyRelease(releaseA),
@@ -344,17 +141,7 @@ console.log('PASS external SDK exports and transitive dependency');\n`,
     const installed = join(consumer, 'node_modules/isswf-pi-resources');
     assert.equal(verifyRelease(installed).runtimeId, receiptA.runtimeId);
     const executable = join(installed, manifest.bin.isswf);
-    // The restricted PATH holds Git and no Node. On Windows a symlink named `git` is not an executable Bun resolves and `which` is absent, so the PATH is Git's own directory (it holds no Node); the environment also keeps one PATH key, because `Path` and `PATH` would coexist there.
-    const restricted = join(temp, 'path');
-    await mkdir(restricted);
-    let restrictedPath = restricted;
-    if (process.platform === 'win32') restrictedPath = dirname(run('where', ['git']).stdout.split(/\r?\n/u)[0].trim());
-    else await symlink(run('which', ['git']).stdout.trim(), join(restricted, 'git'));
-    const noRuntime = Object.fromEntries(Object.entries(env).filter(([key]) => key.toUpperCase() !== 'PATH'));
-    noRuntime.PATH = restrictedPath;
-    const [preparedResult] = await legacyPreparation;
-    if (preparedResult.status === 'rejected') throw preparedResult.reason;
-    legacyCheck = Promise.allSettled([verifyLegacy(executable, noRuntime)]);
+    const noRuntime = await environmentWithoutNode();
     await mkdir(project);
     initRepository(project);
     const cli = async (command, args = [], ok = true, binary = executable) =>
@@ -396,23 +183,7 @@ console.log('PASS external SDK exports and transitive dependency');\n`,
     const selected = releaseInvocation(located.runtimeRoot, 'isswf-status', []);
     assert.equal(selected.command, join(located.runtimeRoot, manifest.bin.isswf));
     const originalPin = await readFile(join(project, '.isswf/install.json'));
-    const checkpointProject = () => {
-      run('git', ['-C', project, 'add', '.']);
-      run('git', [
-        '-C',
-        project,
-        '-c',
-        'user.name=Fixture',
-        '-c',
-        'user.email=fixture@invalid',
-        '-c',
-        'commit.gpgsign=false',
-        'commit',
-        '--allow-empty',
-        '-qm',
-        'Checkpoint binary migration fixture',
-      ]);
-    };
+    const checkpointProject = () => commitAll(project, 'Checkpoint binary migration fixture');
     checkpointProject();
     const preview = JSON.parse((await cli('inspect', [], true, executableB)).stdout);
     await cli(
@@ -460,8 +231,6 @@ console.log('PASS external SDK exports and transitive dependency');\n`,
     await writeFile(retainedBinary, binaryBytes);
     await writeFile(retainedReceipt, receiptBytes);
     await chmod(retainedReceipt, 0o444);
-    const [legacyResult] = await legacyCheck;
-    if (legacyResult.status === 'rejected') throw legacyResult.reason;
     passed = true;
     if (keep)
       console.log(
@@ -476,12 +245,10 @@ console.log('PASS external SDK exports and transitive dependency');\n`,
         }),
       );
     console.log(
-      'PASS Bun packed executable: standalone CLI, exact pinned binary selection, migration/rollback, legacy Node refusal and integrity; no live provider or host execution',
+      'PASS Bun packed executable: standalone CLI, exact pinned binary selection, migration/rollback and integrity; no live provider or host execution',
     );
   } finally {
-    await Promise.all([installation, newerBuild, legacyPreparation, legacyCheck].filter(Boolean));
-    // A failing run removes its fixture too; ISSWF_KEEP_BUN_RELEASE=1 keeps it for inspection.
-    if (!keep) await rm(temp, { recursive: true, force: true });
-    else console.error((passed ? 'Retained verified Bun fixture: ' : 'Retained failing Bun fixture: ') + temp);
+    await Promise.all([installation, newerBuild].filter(Boolean));
+    await removeFixture(passed);
   }
 }

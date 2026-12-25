@@ -2,11 +2,10 @@
 // A run's state comes from `run.json`, its pid and `result.json` alone; process names are never matched.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { BRIEF_PATH } from './isswf-dispatch-guard-core.mjs';
 import { classifyRecord } from './isswf-runs-view-core.mjs';
 
-const BRIEF_PATH = /initiatives[\\/](I\d+)[\\/]jobs[\\/](J\d+)[\\/]/u;
-
-/** The initiative and job of the first task line that names `initiatives/<I>/jobs/<J>/`, in either path form; `{}` when none does. */
+/** The initiative and job of the brief that the dispatch guard checks for this task, the first one it names; `{}` when it names none. */
 export function briefIdentity(task) {
   const match = BRIEF_PATH.exec(task);
   return match === null ? {} : { initiative: match[1], job: match[2] };

@@ -4,12 +4,17 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- A director run that waits for background work shows as `running`, not as `finished`, in `status`, `list` and both director panels, and `--follow-up` refuses it while its process lives. A panel that cannot check the process says when the turn ended and that the process was not checked.
+- A retrospective starts from the measured waste of its runs, and a proposal that changes `AGENTS.md`, a skill, a guide or other instruction text says which text it replaces or removes.
+- `node tools/isswf-run-waste.mjs --dir <record directory>` shows what a recorded agent run spent on calls that gave nothing: failed calls by tool and cause, repeated reads and commands, and tokens. It prints no command, path or result text.
 - A reviewer with bound evidence can read any regular file tracked at the base or the candidate commit, not only the changed files and the ones the brief or the handoff names. That includes a secret your project committed by mistake. A review with many changed files now stays bound; only a patch over 192,000 bytes is reviewed unbound.
 - The second code-only review of a change states its real round, and its reviewer can read the previous report: add `--previous-handoff` and `--previous-result` to `node tools/isswf-handoff.mjs code-only`. You no longer paste the report by hand.
 - You can say something to a coordinator that the director started while it works: `node tools/isswf-director.mjs message --run <run id> --message-file <absolute file>` hands it your exact text without stopping it and without widening the grant. `status` and `list` count the messages still waiting and those handed to the host. Runs started by an earlier version have no mailbox. On Windows this is covered by tests only.
 - The director pane of Claude Code is easier to read: the director's runs come first, then the running agents, now with the coordinators the director launched, and then each project in its own coloured box, with what waits for you at the top and the blocked initiatives at the end. It follows the session's language. The Pi widget keeps its plain lines and uses the same order.
 - The director pane of Claude Code shows how a long Claude run ended. Before, a run whose record was over 4 MiB appeared as `stream-too-large-for-pane`.
 - `node tools/isswf-projects.mjs forget --project <path>` removes a project that no longer exists from the project inventory. It refuses a project that still has its state directory, or whose folder it cannot inspect.
+- `node tools/isswf-misses.mjs methodology` reads each sentence of an attempt's resource list on its own, so a sentence that says one resource was not read no longer counts the others as missing. Reports over old records show fewer missing resources and more unclassified ones.
+- The record of a run started by `isswf dispatch` carries an initiative and a job only when its task names that job's brief. A run whose task only cites another record, such as an old review, no longer appears under that job.
 
 ## 1.14.1 (2026-12-24)
 

@@ -10,7 +10,7 @@ const briefNumber = (name) => Number(BRIEF.exec(name)?.[1] ?? 0);
 // Resource names match with hyphens and underscores read as spaces, so `design principles` finds `design-principles.md`.
 const words = (text) => text.toLowerCase().replaceAll(/[-_]/gu, ' ').replaceAll(/\s+/gu, ' ');
 
-/** The text of an attempt record's `Required-resource consumption` field, nested bullets included, split into one segment per `;` or line. */
+/** The text of an attempt record's `Required-resource consumption` field, nested bullets included, split into one segment per `;`, sentence or line. */
 function consumptionSegments(text) {
   const lines = text.split(/\r?\n/u);
   const start = lines.findIndex((line) => FIELD.test(line));
@@ -19,7 +19,7 @@ function consumptionSegments(text) {
   const end = rest.findIndex((line) => /^(?:- |#)/u.test(line));
   const body = [FIELD.exec(lines[start])[1], ...(end < 0 ? rest : rest.slice(0, end))];
   return body
-    .flatMap((line) => line.split(';'))
+    .flatMap((line) => line.split(/;|(?<=\.)\s+/u))
     .map((segment) => segment.trim())
     .filter(Boolean);
 }

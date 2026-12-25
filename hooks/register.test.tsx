@@ -2092,6 +2092,8 @@ test(
       files,
       times,
     });
+    // Every recorded process is gone.
+    on('process.run', () => processRun(1));
     await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
     const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
     const minute = (n: number) => `2026-12-07 10:0${n} UTC`;
@@ -2148,6 +2150,7 @@ test('the director pane reads Windows run-record paths', DIRECTOR, async ($, on)
     },
     times: { [runFile('run.json')]: Date.UTC(2026, 11, 7, 11, 0, 0), [runFile('stream.jsonl')]: endedAt },
   });
+  on('process.run', () => processRun(0, 'INFO: No tasks are running which match the specified criteria.'));
   await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
   const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
   expect(await text(ui, /^✓ p · /)).toBe('✓ p · claude · terminada 2026-12-07 11:05 UTC');
@@ -2602,6 +2605,121 @@ test('the director pane keeps redrawing a live coordinator that has no subagents
   put(stream, files[stream]);
   await clock.advance(5000);
   expect(await text(ui, /Bash/)).toBe('  Bash git log --oneline');
+  await ui.unmount();
+});
+
+// Director runs that all ended a turn with a `result` event, each by its pid; `question` runs left one for the operator.
+const TURN_STATE = '/state';
+const TURN_END = Date.UTC(2026, 11, 7, 10, 5, 0);
+const turnRuns = (runs: { pid?: number; question?: boolean }[], project = '/p') => {
+  const files: Record<string, string> = {
+    [DIRECTOR_INVENTORY]: JSON.stringify({
+      schemaVersion: 1,
+      projects: [{ path: project, stateDir: '.factory', hosts: {} }],
+    }),
+  };
+  const times: Record<string, number> = {};
+  for (const [index, { pid, question }] of runs.entries()) {
+    const run = `${TURN_STATE}/runs/20261207T12000${index}Z-0000000${index}`;
+    files[`${run}/run.json`] = JSON.stringify({ version: 1, host: 'claude', project, pid, startedAt: 'x' });
+    files[`${run}/stream.jsonl`] =
+      `${JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: question ? '1. Which host?' : 'Done.' })}\n`;
+    times[`${run}/stream.jsonl`] = TURN_END;
+  }
+  return { files, times };
+};
+const processRun = (exitCode: number, stdout = '', stderr = '') => ({
+  value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false },
+});
+
+test(
+  'the director pane shows a run whose process lives as running and does not call one it cannot check finished',
+  DIRECTOR,
+  async ($, on) => {
+    const { files, times } = turnRuns([
+      { pid: 111, question: true },
+      { pid: 222 },
+      { pid: 333 },
+      {},
+      { pid: 555, question: true },
+    ]);
+    engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, {
+      env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, ISSWF_DIRECTOR_STATE: TURN_STATE, XDG_DATA_HOME: '/d' },
+      files,
+      times,
+    });
+    on('process.run', (_: unknown, e: { argv: string[] }) => {
+      if (e.argv[0] === 'tail') return processRun(0, files[e.argv.at(-1)!]);
+      if (e.argv.at(-1) === '555') throw Error('spawn failed');
+      return processRun(e.argv.at(-1) === '333' ? 1 : 0);
+    });
+    await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
+    const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
+    const ended = '2026-12-07 10:05 UTC';
+    expect(await text(ui, /^Agentes en curso/)).toBe('Agentes en curso 2');
+    // The live run with a question is also a run; the live one without is an agent only.
+    expect(await text(ui, /^Ejecuciones/)).toBe('Ejecuciones del director 4');
+    expect(await text(ui, /en ejecución/)).toBe('◆ p · claude · en ejecución · te espera · preguntas 1');
+    expect(await text(ui, /^✓ p · /)).toBe(`✓ p · claude · terminada ${ended}`);
+    expect(await text(ui, /^\? p · /)).toBe(`? p · claude · turno terminado ${ended} · proceso sin comprobar`);
+    expect(await text(ui, /^◆ p · claude · turno/)).toBe(
+      `◆ p · claude · turno terminado ${ended} · proceso sin comprobar · te espera · preguntas 1`,
+    );
+    await ui.unmount();
+  },
+);
+
+test('the director pane probes a finished run whose process is gone once in a session', DIRECTOR, async ($, on) => {
+  const { files, times } = turnRuns([{ pid: 333 }, { pid: 334 }]);
+  engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, {
+    env: { ISSWF_INVENTORY: DIRECTOR_INVENTORY, ISSWF_DIRECTOR_STATE: TURN_STATE, XDG_DATA_HOME: '/d' },
+    files,
+    times,
+  });
+  const probes: string[] = [];
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    probes.push(e.argv.join(' '));
+    return processRun(1);
+  });
+  await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
+  const first = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
+  expect(probes.sort()).toEqual(['kill -0 333', 'kill -0 334']);
+  await first.unmount();
+  probes.length = 0;
+  const second = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
+  expect(probes).toEqual([]);
+  expect(await text(second, /^✓ p · /)).toBe('✓ p · claude · terminada 2026-12-07 10:05 UTC');
+  await second.unmount();
+});
+
+test('the director pane checks a run with tasklist on Windows', DIRECTOR, async ($, on) => {
+  const { files, times } = turnRuns([{ pid: 111, question: true }, { pid: 333 }, { pid: 555 }]);
+  engine(on, '/p', DIRECTOR_RECORDS, OWN_MESSAGES, {
+    env: {
+      OS: 'Windows_NT',
+      ISSWF_INVENTORY: DIRECTOR_INVENTORY,
+      ISSWF_DIRECTOR_STATE: TURN_STATE,
+      LOCALAPPDATA: '/d',
+    },
+    files,
+    times,
+  });
+  on('process.run', (_: unknown, e: { argv: string[] }) => {
+    if (e.argv[0] !== 'tasklist') return processRun(0, '');
+    const filter = e.argv[2];
+    if (filter.endsWith(' 555')) return processRun(1, '', 'ERROR');
+    return processRun(
+      0,
+      filter.endsWith(' 111')
+        ? '"claude.exe","111","Console","1","1 K"'
+        : 'INFO: No tasks are running which match the specified criteria.',
+    );
+  });
+  await $.tool.call({ tool: 'Skill', skill: 'isswf:isswf-director' });
+  const ui = await $.ui.mount({ ...DIRECTOR_PANE_SPEC, surface: 'terminal' });
+  expect(await text(ui, /en ejecución/)).toMatch(/ · en ejecución · te espera · preguntas 1$/);
+  expect(await text(ui, /^✓ /)).toMatch(/ · terminada 2026-12-07 10:05 UTC$/);
+  expect(await text(ui, /^\? /)).toMatch(/ · proceso sin comprobar$/);
   await ui.unmount();
 });
 
