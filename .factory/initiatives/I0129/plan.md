@@ -22,6 +22,7 @@ Integration: initiative-branch
 
 - The command guard refused two worker calls as package acquisition in I0128 (J002 A001 and J003 A001), and the cause was not known. Resolved: the I0128 retrospective (F5) found that both calls ran `npx --no-install prettier`, so the refusals were correct.
 - A dispatch without a job record writes an initiative and job in its `run.json` that it takes from the text of the task: the researcher of the I0128 retrospective was recorded as I0067 J002. The panes could show that run under the wrong job. Accepted 2026-12-24 by the operator; I0129 J006.
+- A run started with `--follow-up` records no link to the run whose questions it answers, so the panes still show the earlier run as waiting for the operator (J007 V001-F5, present before that job). `continue` records the link and does not have this gap.
 
 ## J001
 
@@ -153,13 +154,13 @@ Integration: initiative-branch
 
 ## J007
 
-- Status: in-progress
+- Status: completed
 - Size: S, three fields of a run that the panes already draw
 - Objective: The director shows a question only until it is answered, keeps the report of a turn whose actions did not all run, and says why a run failed
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J007/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator implements it, then the job tier and one review.
+- Next step: None.
 
 ### Acceptance
 
@@ -168,3 +169,8 @@ Integration: initiative-branch
 - Another error result stays failed, with its recorded text, and its reason does not say `success`. Both panes say the warning in words.
 - It works for a project of another kind, with tests.
 - The guides in both languages agree with it.
+
+### Evidence
+
+- Review V002 passed at 4fecf7fb after V001 failed; job tier passed at 1455c7b5.
+- merge risk: medium (V002)
