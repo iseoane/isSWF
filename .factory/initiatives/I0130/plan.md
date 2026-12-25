@@ -15,6 +15,7 @@ Integration: initiative-branch
 - 2026-12-25: The operator answered the question above, and two older ones asked with it, with "Si arregla" and then "Y ok". The coordinator read it as yes to its three recommendations and said so. For J002 this is option 1, with one more correction (A004) and one more review (V004) than the brief grants. A name that is in doubt is reported and not searched, so the acceptance about the names that are right today has that exception.
 - 2026-12-25: J002 one extra review round: the operator chose option 1 for a name in doubt, with one more correction and this review (V004).
 - 2026-12-25: J004 added to I0130, by the same answer: a run started with `--follow-up` records the run whose questions it answers. It comes from the review V001 (F5) of I0129 J007. It runs after J003.
+- Coordinator 2026-12-25: Question to the operator: J002 needs one more correction and one more review round, does it get them? Evidence: V004 fails with F9. `const unsigned char table[256] = {` gives `unsigned` as the name and does not report the file, because the words behind `unsigned` are words of the language too. The coordinator confirmed it by running it. Option 1, recommended: every learned word with another word behind it is in doubt. It is one condition. In a trial copy it reports three of the four lines tried, and 0 of 1,677 sampled lines of JavaScript, Python and C headers changed their answer. A word that the project puts before only one other word still gives a wrong name; the guides already name that limit. If the next review finds only another rare form, it is written as a limit and the job is integrated. Option 2: accept F9 as a limit and integrate J002 as it is.
 
 ## Proposals
 
@@ -44,13 +45,13 @@ None.
 
 ## J002
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M, a new rule that must hold in many languages, with a bounded read of the candidate
 - Objective: The consumer list of a review searches the names that a change declares, in any language, and never a word of the language
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: None.
-- Next step: Delta review V004 of the correction A004.
+- Blocker: The operator decides on one more correction and review round (V004, F9).
+- Next step: After the answer, correct F9 and review it, or integrate with the limit written.
 
 ### Acceptance
 
