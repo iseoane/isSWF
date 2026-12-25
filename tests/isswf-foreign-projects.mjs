@@ -19,7 +19,8 @@ const { gateTamperFlags } = await load('tools/isswf-gate-tamper-core.mjs');
 const { launch, status } = await load('tools/isswf-director.mjs');
 const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-director-pane-core.mjs');
 const { nodeFs } = await load('tools/isswf-snapshot.mjs');
-const { findConsumers } = await load('tools/isswf-handoff.mjs');
+const { changedBinaryFiles, findConsumers } = await load('tools/isswf-handoff.mjs');
+const { diffArguments } = await load('tools/git-evidence.mjs');
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
 // The guards and tools run `git` with this process's environment: the operator's configuration stays out.
@@ -649,6 +650,55 @@ async function consumerProblems(project) {
     : [`${project.name}: the consumers of the change are ${seen}`];
 }
 
+// A change of images in a project with its own attributes: the diff holds no contents of them, and the list names each one.
+async function binaryFileProblems(project) {
+  const dir = join(root, `${project.name}-images`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  const image = (size, fill) => Buffer.concat([Buffer.from([0]), Buffer.alloc(size - 1, fill)]);
+  await write(dir, { ...project.files, 'art/Old Logo.ico': image(40, 'CONTENTS') });
+  const base = commit(dir, 'image');
+  await rm(join(dir, 'art/Old Logo.ico'));
+  await write(dir, {
+    'art/número.ico': image(300_000, 'CONTENTS'),
+    '.gitattributes': '*.lock binary\n',
+    'deps.lock': 'a\n',
+  });
+  const candidate = commit(dir, 'change');
+  const patch = git(dir, ...diffArguments(base, candidate));
+  const found = await changedBinaryFiles({ root: dir, base, candidate });
+  const seen = JSON.stringify([
+    found?.count,
+    found?.files.map(({ path, status, size }) => [path, status, size]).toSorted(),
+  ]);
+  const wanted = '[3,[["art/Old Logo.ico","deleted",40],["art/número.ico","added",300000],["deps.lock","added",2]]]';
+  return [
+    ...(seen === wanted ? [] : [`${project.name}: the changed binary files are ${seen}`]),
+    ...(patch.length < 2000 && !patch.includes('CONTENTS') ? [] : [`${project.name}: the diff holds an image`]),
+  ];
+}
+
+// A project that tells Git to ignore the changes of a submodule: the diff of a review shows the new commit of it all the same.
+async function submoduleProblems(project) {
+  const dir = join(root, `${project.name}-submodule`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  await write(dir, { '.gitmodules': '[submodule "dep"]\n\tpath = dep\n\turl = ./dep\n\tignore = all\n' });
+  git(dir, 'add', '-A');
+  const [base, candidate] = ['1', '2'].map((digit) => {
+    git(dir, 'update-index', '--add', '--cacheinfo', `160000,${digit.repeat(40)},dep`);
+    git(dir, 'commit', '-qm', digit);
+    return git(dir, 'rev-parse', 'HEAD');
+  });
+  return git(dir, ...diffArguments(base, candidate)).includes(`+Subproject commit ${'2'.repeat(40)}`)
+    ? []
+    : [`${project.name}: the diff hides the new commit of a submodule`];
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -660,6 +710,8 @@ try {
   for (const project of [python, java]) problems.push(...(await waitingRunProblems(project)));
   problems.push(...(await silenceProblems(plain)));
   problems.push(...(await consumerProblems(python)));
+  for (const project of [python, java]) problems.push(...(await binaryFileProblems(project)));
+  problems.push(...(await submoduleProblems(java)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
     problems.push(...(await attemptInProgressProblems(kind, kind === PYTHON)));

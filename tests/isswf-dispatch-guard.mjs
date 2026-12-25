@@ -1506,6 +1506,16 @@ refused(
   'handoff',
   'argv',
 );
+// A handoff of an earlier version, whose diff holds the contents of binary files, must be prepared again.
+refused(
+  await reviewed({
+    mutate: (envelope) => {
+      envelope.diff.argv.splice(envelope.diff.argv.indexOf('--full-index'), 0, '--binary');
+    },
+  }),
+  'handoff',
+  'prepare the handoff again',
+);
 refused(
   await reviewed({
     mutate: (envelope) => {
