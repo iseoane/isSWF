@@ -179,6 +179,7 @@ const LABELS = {
       failed: 'fallida',
       noTerminal: 'sin evento final · última actividad',
       reasons: {
+        'actions-not-run': 'algunas acciones no se ejecutaron',
         'stream-too-large': 'registro demasiado grande para leerlo',
         'stream-too-large-for-pane': 'registro demasiado grande para leerlo aquí',
       } as Record<string, string>,
@@ -270,6 +271,7 @@ const LABELS = {
       failed: 'failed',
       noTerminal: 'no terminal event yet · last activity',
       reasons: {
+        'actions-not-run': 'some actions did not run',
         'stream-too-large': 'its record is too large to read',
         'stream-too-large-for-pane': 'its record is too large to read here',
       } as Record<string, string>,

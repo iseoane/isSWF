@@ -78,7 +78,7 @@ const claudeResult = (extra = {}) =>
     result: 'Done: the harmless task finished.',
     ...extra,
   });
-async function fixtureRunAt(directory, { id, host, pid, stream, task, projectPath = project, sessionId }) {
+async function fixtureRunAt(directory, { id, host, pid, stream, task, projectPath = project, sessionId, resumedFrom }) {
   await put(
     join(directory, 'runs', id, 'run.json'),
     JSON.stringify({
@@ -89,6 +89,7 @@ async function fixtureRunAt(directory, { id, host, pid, stream, task, projectPat
       pid,
       startedAt: '2026-11-29T10:00:00.000Z',
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(resumedFrom === undefined ? {} : { resumedFrom }),
     }),
   );
   if (stream !== undefined) await put(join(directory, 'runs', id, 'stream.jsonl'), stream);
@@ -857,6 +858,20 @@ try {
       pid: deadPid,
       stream: `${claudeResult({ session_id: 'ready-session' })}\n`,
     });
+    // A turn with actions that did not run can be continued; one that ended in another error cannot.
+    const turn = (id, errors) =>
+      fixtureRunAt(cont, {
+        id,
+        host: 'claude',
+        pid: deadPid,
+        stream: `${claudeResult({ session_id: 'turn-session', is_error: true, result: '1. Which branch?', errors })}\n`,
+      });
+    const [unchecked, broken] = ['20261130T120001Z-000000f1', '20261130T120002Z-000000f2'];
+    await turn(unchecked, ['They did not run: Bash. [auto_mode_unchecked]']);
+    await turn(broken, ['Another failure.']);
+    const answered = { ...at, taskFile: task, grantFile: grant, dryRun: true };
+    assert.equal((await director.continueRun({ ...answered, run: unchecked })).sessionId, 'turn-session');
+    assert.equal(await code(director.continueRun({ ...answered, run: broken })), 'continue-not-finished');
     await fixtureRunAt(cont, {
       id: dashSession,
       host: 'claude',
@@ -1024,6 +1039,71 @@ try {
     );
   }
 
+  // Questions wait for the operator only until a later run continues the one that asked them.
+  {
+    const chain = join(root, 'continued-runs');
+    const [first, second, apart] = ['00000001', '00000002', '00000003'].map((end, i) => `20261207T11000${i}Z-${end}`);
+    const asks = `${claudeResult({ result: 'Two decisions:\n1. Which host?\n2) Which branch?' })}\n`;
+    const run = (id, resumedFrom) =>
+      fixtureRunAt(chain, { id, host: 'claude', pid: deadPid, stream: asks, resumedFrom });
+    await run(first);
+    await run(second, first);
+    await run(apart);
+    const { runs } = await readPortfolio(nodeFs, { file: inventory, state: chain });
+    assert.deepEqual(
+      runs.map((shown) => [shown.runId, shown.state, shown.waiting, shown.questions]),
+      [
+        [apart, 'finished', true, 2],
+        [second, 'finished', true, 2],
+        [first, 'finished', undefined, undefined],
+      ],
+    );
+  }
+
+  // A turn that ended with its report although some actions were not checked is finished with a warning; every other error is a failure.
+  {
+    const turns = join(root, 'error-runs');
+    const unchecked =
+      'Auto mode could not check some actions Claude tried, so they did not run: Bash. [auto_mode_unchecked]';
+    const report = 'Done. 1. Which branch?';
+    const show = async (i, pid, event) => {
+      const id = `20261207T12000${i}Z-0000000${i}`;
+      const stream = `${claudeResult({ is_error: true, result: report, ...event })}\n`;
+      await fixtureRunAt(turns, { id, host: 'claude', pid, stream });
+      const [run] = (await director.status({ state: turns, run: id })).runs;
+      const { state, note, reason, warning, errorMessage, result } = run;
+      return Object.fromEntries(
+        Object.entries({ state, note, reason, warning, errorMessage, result }).filter(
+          ([, value]) => value !== undefined,
+        ),
+      );
+    };
+    const warned = { warning: 'actions-not-run', errorMessage: unchecked, result: report };
+    assert.deepEqual(await show(0, deadPid, { errors: [unchecked] }), { state: 'finished', ...warned });
+    assert.deepEqual(await show(1, livePid, { errors: [unchecked] }), {
+      state: 'running',
+      note: 'turn-ended',
+      ...warned,
+    });
+    const failures = [
+      [{ errors: [unchecked, 'Another failure.'] }, 'result-error', `${unchecked}\nAnother failure.`, report],
+      [{ subtype: 'error_max_turns', errors: [unchecked] }, 'result-error_max_turns', unchecked, report],
+      [{ errors: ['x'.repeat(5000)] }, 'result-error', 'x'.repeat(4096), report],
+      [{}, 'result-error', undefined, report],
+      [{ errors: [] }, 'result-error', undefined, report],
+      [{ errors: 'damaged [auto_mode_unchecked]' }, 'result-error', undefined, report],
+      [{ errors: [null, 7] }, 'result-error', undefined, report],
+      [{ errors: [unchecked], result: '' }, 'result-error', unchecked, undefined],
+    ];
+    for (const [i, [event, reason, errorMessage, result]] of failures.entries())
+      assert.deepEqual(await show(i + 2, deadPid, event), {
+        state: 'failed',
+        reason,
+        ...(errorMessage && { errorMessage }),
+        ...(result && { result }),
+      });
+  }
+
   // Three or more closed initiatives without their retrospective line show as one line per project; one or two keep a line each.
   {
     const pending = (id) => ({ id, title: `Closed ${id}`, open: false, retrospectivePending: true });
@@ -1121,6 +1201,31 @@ try {
       ],
       'two projects with the same folder name show their path, and the projects that cannot be read share one card',
     );
+    // A live run is an agent only, unless it needs the operator's attention: a question or an action that did not run.
+    const alive = {
+      host: 'claude',
+      project: '/work/shop',
+      state: 'running',
+      live: { summary: 'coordinator', action: '' },
+    };
+    const runTexts = (...runs) =>
+      directorView(
+        { projects: [], runs },
+        {
+          ...labels,
+          directorRuns: 'Runs',
+          running: 'running',
+          waitsForYou: 'asks',
+          reasons: { 'actions-not-run': 'not run' },
+        },
+      ).runs.map(text);
+    assert.deepEqual(runTexts({ ...alive, runId: 'plain' }), []);
+    assert.deepEqual(runTexts({ ...alive, runId: 'warned', warning: 'actions-not-run' }), [
+      ['Runs 1', '▸ shop · claude · running · not run', '    warned'],
+    ]);
+    assert.deepEqual(runTexts({ ...alive, runId: 'both', warning: 'actions-not-run', waiting: true, questions: 2 }), [
+      ['Runs 1', '◆ shop · claude · running · asks 2 · not run', '    both'],
+    ]);
     const closed = (id) => ({ id, title: `Closed ${id}`, open: false, retrospectivePending: true });
     const late = (ids) =>
       text(
