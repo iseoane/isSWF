@@ -10,7 +10,7 @@ const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.m
 const tool = join(source, 'tools/check-test-budgets.mjs');
 const budgetFile = 'tooling/quality/test-budgets.json';
 
-// The manifest rule: the job tier selects the budget check for a changed test or budgets file, never for a documentation change.
+// The manifest rule: the job tier selects the budget check for a changed test, tool or budgets file, never for a documentation change.
 const { checks } = JSON.parse(readFileSync(join(source, '.factory/verification.json'), 'utf8'));
 const row = checks.find((check) => check.argv.includes('tools/check-test-budgets.mjs'));
 assert.ok(row, 'the verification manifest runs the budget check');
