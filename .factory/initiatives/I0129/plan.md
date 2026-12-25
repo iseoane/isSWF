@@ -15,6 +15,7 @@ Integration: initiative-branch
 - 2026-12-24: The retrospective of I0129 is approved in advance. The operator wrote "Para 129 aprobada también la repro", which the coordinator read as "retro" and said so. It runs at the close without another question.
 - 2026-12-24: J006 added to I0129. A dispatch without a job is recorded under the first initiative and job whose path its task text mentions. The coordinator asked whether to fix it in this initiative or leave it for later. The operator answered "Si", which the coordinator read as this initiative and said so. J006 runs after J005 and before J001, because J001 groups recorded runs by job.
 - Coordinator 2026-12-24: J004 changes hands. The host stopped the worker of attempt A001 (dispatch `eb10a1dd-ed9c-4df0-886a-394fbcca5a3c`) because the machine was low on memory. No process of it remains, and its uncommitted work is intact. The brief allows one worker call, so the coordinator finishes the job inline under brief r2, which also uses less memory than another agent. The independent review does not change.
+- 2026-12-25: J007 added to I0129. While the operator tried the director pane, their capture showed two older defects: a run whose questions were answered in a later run still says that it waits for the operator, and a failed run gives `result-success` as its reason. The coordinator asked whether to add both as one small job before the close. The operator answered "ok" with a new capture, which the coordinator read as yes and said so.
 
 ## Proposals
 
@@ -148,3 +149,20 @@ Integration: initiative-branch
 
 - Review V001 pass; job tier passed with its stamp at 7244676a52f7d4cc1ae4156cc4daccc5b4eea30c
 - merge risk: low (V001)
+
+## J007
+
+- Status: in-progress
+- Size: XS, two fields of a run that the panes already draw
+- Objective: The director shows a question only until it is answered, and says why a run failed
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J007/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator implements it, then the job tier and one review.
+
+### Acceptance
+
+- A run that a later recorded run continues no longer waits for the operator in the Claude Code pane or in the Pi widget. The newest run of the chain keeps its questions.
+- `status` gives the error text that Claude Code recorded for a failed run. Both panes say in words that some actions did not run when that is the recorded cause, and keep the present reason in the other cases.
+- It works for a project of another kind, with tests.
+- The guides in both languages agree with it.
