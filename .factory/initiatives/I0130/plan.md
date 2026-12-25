@@ -11,7 +11,9 @@ Integration: initiative-branch
 - Coordinator 2026-12-25: Generic names for #116. No list of keywords for each language. A word that is in a large part of the files with the same extension is a word of the language. Measured on 84 Kotlin, 122 JavaScript, 400 Python, 400 Ruby and 400 C header files: the words that this drops are the keywords of each language, and the sampled declarations kept their names. The present expression stays first, because the measure also drops a name that many files of a project declare.
 - Coordinator 2026-12-25: J002 learns the words of a language in another way. The entry above measured how many files hold a word. That measure also drops a name that many files declare, and it learns nothing in a project with few files. New signal: a word that stands before another word in two or more different unindented lines is a word of the language. Measured on Kotlin (88 files), JavaScript (122), Python (200) and C headers (200): no name that is right today changed, and the Kotlin names that are wrong today became right. The words that the present expression already knows count as learned from the start. The condition of the operator holds: no list for each language.
 - Coordinator 2026-12-25: J002 asks for two different words after a word, not for two different lines. `class Base extends A` and `class Base extends B` are two lines, and they would make `Base` a word of the language.
-- Coordinator 2026-12-25: Question to the operator, not answered yet: when a known name is in doubt in J002, does the tool give no name and report the file, or give the likely name with the report? Evidence: V003 (F7). `const char *name_of(int id) {` gives `char` with a report, and `const std::string kName` gives `std` without one. The rule that keeps `Status` in a Go type change is the one that keeps `char` in C. Option 1, recommended: no name, and the file is reported; `Status` is then only reported. In a trial copy, 0 of 2,324 sampled lines of JavaScript, Python and C headers changed their answer. Option 2: keep the present behavior and write it as a limit. Option 1 needs one more correction and one more review round than the budget has.
+- Coordinator 2026-12-25: Question to the operator: when a known name is in doubt in J002, does the tool give no name and report the file, or give the likely name with the report? Evidence: V003 (F7). `const char *name_of(int id) {` gives `char` with a report, and `const std::string kName` gives `std` without one. The rule that keeps `Status` in a Go type change is the one that keeps `char` in C. Option 1, recommended: no name, and the file is reported; `Status` is then only reported. In a trial copy, 0 of 2,324 sampled lines of JavaScript, Python and C headers changed their answer. Option 2: keep the present behavior and write it as a limit. Option 1 needs one more correction and one more review round than the budget has.
+- 2026-12-25: The operator answered the question above, and two older ones asked with it, with "Si arregla" and then "Y ok". The coordinator read it as yes to its three recommendations and said so. For J002 this is option 1, with one more correction (A004) and one more review (V004) than the brief grants. A name that is in doubt is reported and not searched, so the acceptance about the names that are right today has that exception.
+- 2026-12-25: J004 added to I0130, by the same answer: a run started with `--follow-up` records the run whose questions it answers. It comes from the review V001 (F5) of I0129 J007. It runs after J003.
 
 ## Proposals
 
@@ -41,19 +43,19 @@ None.
 
 ## J002
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: M, a new rule that must hold in many languages, with a bounded read of the candidate
 - Objective: The consumer list of a review searches the names that a change declares, in any language, and never a word of the language
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: V003 failed with F7, and the three review rounds and two correction cycles are spent.
-- Next step: The operator answers the question of 2026-12-25 in Decisions about a name in doubt, which also grants one more correction and one more review.
+- Blocker: None.
+- Next step: Delta review V004 of the correction A004.
 
 ### Acceptance
 
 - The six declarations of issue #116 give `LIMIT`, `timeout`, `Parser`, `Item`, `render` and `Mode`, and no keyword.
 - Declarations of Kotlin, Java, Go, Rust, Python, Ruby and C give their names with no list of keywords for a language.
-- The names that are right today do not change.
+- The names that are right today do not change, unless the name is in doubt: then the file is reported.
 - When a changed code file gives no name, or the name is in doubt, the reviewer is told which file.
 - The guides in both languages describe it, with its limits.
 
@@ -74,3 +76,20 @@ None.
 - A changed image after the review is still found by the digest.
 - The guard refuses a handoff that was prepared with the old arguments, and says to prepare it again.
 - The guides in both languages describe it.
+
+## J004
+
+- Status: pending
+- Size: S, one link in the record of a run and its readers
+- Objective: A run that answers the questions of an earlier run records that link, so the earlier run stops asking for the operator
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: Starts when J003 is integrated.
+
+### Acceptance
+
+- A run started with `--follow-up` records the run whose questions it answers, as `continue` does.
+- The panes and `status` no longer show the earlier run as waiting for the operator.
+- It works for a project of another kind, on both hosts, with tests.
+- The guides in both languages agree with it.
