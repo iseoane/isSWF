@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- `isswf-record-check` without `--base` compares with `HEAD`, so a record you have not committed is held to the rules for new records at once. Before, it answered `ok` and the commit was refused later. The answer names the commit it used, or the rules it did not check when there is none, and `isswf-record-new create` names the rules that the empty record has not passed yet.
 - A coordinator's turn in which Claude Code's auto mode could not check some actions is no longer a failed run with the reason `result-success`. It is `finished` with `warning: actions-not-run`, keeps its report, can be continued, and `errorMessage` names the tools that did not run. Any other failed run now shows its recorded error text and result too.
 - A director panel no longer says that a run waits for you when a later run already continues it.
 - A director run that waits for background work shows as `running`, not as `finished`, in `status`, `list` and both director panels, and `--follow-up` refuses it while its process lives. A panel that cannot check the process says when the turn ended and that the process was not checked.

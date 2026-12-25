@@ -1,6 +1,21 @@
 {
   "statements": [
     {
+      "phrase": "enforced only when run with `--base`",
+      "reason": "the record check compares with HEAD when the caller names no base",
+      "since": "I0130/J001"
+    },
+    {
+      "phrase": "absent at `--base`",
+      "reason": "the base of the record check is HEAD when the caller names none",
+      "since": "I0130/J001"
+    },
+    {
+      "phrase": "ausentes en `--base`",
+      "reason": "the base of the record check is HEAD when the caller names none",
+      "since": "I0130/J001"
+    },
+    {
       "phrase": "Pi has no side pane.",
       "reason": "Compatible fullscreen Pi sessions reserve a right column beside the transcript.",
       "since": "I0114/J002"

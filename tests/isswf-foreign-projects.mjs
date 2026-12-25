@@ -345,6 +345,15 @@ async function toolProblems(project) {
     '--file',
     join(records, 'jobs', 'J001', 'brief-r1.md'),
   ]);
+  // A review that is not committed yet is held to the rules for new records without `--base`, also in a project below the top of its repository.
+  for (const at of [project.dir, join(project.dir, 'nested')]) {
+    const review = join(at, '.isswf', 'initiatives', 'I0001', 'jobs', 'J009', 'V001.md');
+    await mkdir(dirname(review), { recursive: true });
+    await writeFile(review, '# Review report\n\n- Finding resolutions: F1 intentional: kept\n');
+    if (!run('isswf-record-check.mjs', ['--project', at, '--file', review], 1).includes('finding-resolution-invalid'))
+      problems.push(`${project.name}: isswf-record-check.mjs: a new review in ${at} is not held to the new rules`);
+    await rm(at === project.dir ? dirname(review) : at, { recursive: true });
+  }
 
   // A record of a run in this project: the report holds its counts and none of its paths.
   const runs = join(root, `${project.name}-runs`);

@@ -96,7 +96,8 @@ try {
       '--candidate': candidate,
     });
     assert.equal(full.status, 0, JSON.stringify(full));
-    assert.deepEqual(full.out, {
+    const { notChecked, ...created } = full.out;
+    assert.deepEqual(created, {
       ok: true,
       initiative: 'I0001',
       job: 'J001',
@@ -105,6 +106,10 @@ try {
       path: join(jobDir, 'A001.md'),
       violations: [],
     });
+    assert.ok(
+      notChecked?.includes('role-field-unfilled') && !notChecked.includes('verdict-unfilled'),
+      'an empty attempt names the attempt rules it has not passed yet',
+    );
     const brief = `${jobRel}/brief-r1.md`;
     assert.equal(
       await read('A001.md'),

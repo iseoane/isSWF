@@ -1159,6 +1159,67 @@ export const withRuleHints = (violations, kind) =>
       : violation,
   );
 
+// The rules for a record that is absent at the base, in the order they report: the record prefixes each one judges, the codes it can give and its check.
+const NEW_RECORD_RULES = [
+  ['V', ['verdict-unfilled'], ({ text }) => verdictViolations(text)],
+  ['V', ['defect-classes-unfilled'], ({ text }) => defectClassViolations(text)],
+  ['V', ['merge-risk-level-unfilled'], ({ text }) => mergeRiskViolations(text)],
+  ['V', ['merge-risk-dimension-unfilled'], ({ text }) => mergeRiskDimensionViolations(text)],
+  ['V', ['merge-risk-below-floor'], ({ text }) => mergeRiskFloorViolations(text)],
+  ['V', ['merge-risk-below-computed'], ({ text }) => mergeRiskComputedViolations(text)],
+  ['V', ['finding-resolution-invalid'], ({ text }) => resolutionViolations(text)],
+  [
+    'V',
+    [
+      'review-round-without-prior',
+      'review-round-without-correction',
+      'review-candidate-mismatch',
+      'review-round-unchained',
+    ],
+    roundViolations,
+  ],
+  ['AV', ['trailing-whitespace'], ({ text }) => trailingWhitespaceViolations(text)],
+  ['AV', ['home-path'], ({ text }) => homePathViolations(text)],
+  ['A', ['check-without-commit', 'diff-check-unbound'], ({ text }) => checkViolations(text)],
+  ['A', ['check-unstamped'], ({ text, stamps }) => stampViolations(text, stamps)],
+  ['A', ['role-field-unfilled'], ({ text }) => roleFieldViolations(text)],
+  ['A', ['placeholder-unfilled'], ({ text }) => placeholderViolations(text)],
+  ['A', ['changed-paths-label'], ({ text }) => changedPathsLabelViolations(text)],
+  [
+    'A',
+    ['changed-path-missing', 'changed-path-extra'],
+    ({ text, diffPaths }) => changedPathViolations(text, diffPaths),
+  ],
+  [
+    'A',
+    ['visual-surfaces-invalid', 'visual-captures-missing'],
+    ({ text, visual }) => visualCaptureViolations(text, visual),
+  ],
+  ['A', ['tdd-pairs-missing'], ({ text, brief }) => tddPairsViolations(text, brief)],
+  [
+    'AV',
+    ['timestamp-missing', 'timestamp-unparsable', 'timestamp-future'],
+    ({ name, text, now }) => timestampViolations(name[0], text, now),
+  ],
+  ['AV', ['record-id-mismatch'], ({ path, name, text }) => identityViolations(path, name, text)],
+  ['AV', ['memory-line-missing'], ({ text, brief }) => memoryViolations(text, brief)],
+  [
+    'AV',
+    ['method-assessment-missing', 'method-application-missing', 'reference-application-missing'],
+    ({ name, text, brief }) => applicationViolations(text, brief, name[0]),
+  ],
+  ['AV', ['invalid-job-size'], ({ brief }) => briefSizeViolations(brief)],
+];
+const newRecordRules = (name) => NEW_RECORD_RULES.filter(([prefixes]) => prefixes.includes(name[0]));
+
+/** The codes of the rules a check without a base does not apply to the file `path` names. */
+export function rulesNeedingBase(path) {
+  const name = baseName(path);
+  if (name === 'plan.md') return ['invalid-job-size', 'home-path'];
+  if (RECORD_NAME.test(name)) return newRecordRules(name).flatMap(([, codes]) => codes);
+  return BRIEF_NAME.test(name) ? ['home-path'] : [];
+}
+
 /**
  * Checks one plan, brief or record file and only reports: it never edits, grants or starts anything.
  * `path` may use `\` or `/`. `jobFiles` maps a job ID to the file names in its directory and is
@@ -1197,7 +1258,7 @@ export function checkRecord({
   if (name === 'plan.md')
     violations = [
       ...planViolations(text, jobFiles, basePlan, newRecord),
-      // Only a named base tells the lines a plan already held.
+      // Only a base tells the lines a plan already held.
       ...(newRecord === undefined ? [] : homePathViolations(text, basePlan)),
     ];
   else if (RECORD_NAME.test(name))
@@ -1205,39 +1266,10 @@ export function checkRecord({
       ...runViolations(text),
       ...launchViolations({ path, text, name, launches, siblings }),
       ...fieldViolations(name[0], text),
-      ...(newRecord === true && name[0] === 'V'
-        ? [
-            ...verdictViolations(text),
-            ...defectClassViolations(text),
-            ...mergeRiskViolations(text),
-            ...mergeRiskDimensionViolations(text),
-            ...mergeRiskFloorViolations(text),
-            ...mergeRiskComputedViolations(text),
-            ...resolutionViolations(text),
-            ...roundViolations({ text, name, jobRecords, chainsFrom }),
-          ]
-        : []),
-      ...(newRecord === true ? [...trailingWhitespaceViolations(text), ...homePathViolations(text)] : []),
-      ...(newRecord === true && name[0] === 'A'
-        ? [
-            ...checkViolations(text),
-            ...stampViolations(text, stamps),
-            ...roleFieldViolations(text),
-            ...placeholderViolations(text),
-            ...changedPathsLabelViolations(text),
-            ...changedPathViolations(text, diffPaths),
-            ...visualCaptureViolations(text, visual),
-            ...tddPairsViolations(text, brief),
-          ]
-        : []),
-      ...(newRecord === true && name[0] in TIMESTAMP_LABELS ? timestampViolations(name[0], text, now) : []),
       ...(newRecord === true
-        ? [
-            ...identityViolations(path, name, text),
-            ...memoryViolations(text, brief),
-            ...applicationViolations(text, brief, name[0]),
-            ...briefSizeViolations(brief),
-          ]
+        ? newRecordRules(name).flatMap(([, , rule]) =>
+            rule({ path, name, text, jobRecords, chainsFrom, brief, diffPaths, visual, now, stamps }),
+          )
         : []),
     ];
   else if (BRIEF_NAME.test(name) && newRecord === true) violations = homePathViolations(text);
