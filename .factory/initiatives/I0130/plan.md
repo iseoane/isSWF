@@ -124,7 +124,7 @@ None.
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements it.
+- Next step: Independent review V001.
 
 ### Acceptance
 
