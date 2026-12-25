@@ -242,7 +242,7 @@ try {
     /bounded display envelope/u,
     'escape-heavy text beyond the display envelope fails closed with no partial content',
   );
-  assert.match(contentTool.description, /`length` of 24000 bytes/u);
+  assert.match(contentTool.description, /65536 bytes.*`length` of 24000 bytes/u);
   const overLimit = await contentTool.execute(
     'content-over-limit',
     { slot: 'candidate', path: 'over-limit.txt' },

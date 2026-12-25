@@ -125,7 +125,7 @@ async function check(name, run) {
   } catch (error) {
     failures.push({
       name,
-      message: String(error?.message ?? error)
+      message: String(error?.stack ?? error)
         .split('\n')
         .slice(0, 6)
         .join(' | '),
