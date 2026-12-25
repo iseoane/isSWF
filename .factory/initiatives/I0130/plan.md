@@ -46,7 +46,7 @@ None.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Delta review V002 of the correction A002.
+- Next step: Delta review V003 of the correction A003.
 
 ### Acceptance
 
