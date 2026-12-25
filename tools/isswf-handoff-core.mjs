@@ -322,10 +322,15 @@ export function sha256Hex(bytes) {
 }
 
 export const CONSUMERS_SCHEMA = 'isswf.consumers/1';
-// The bounds of the consumer list: symbols searched, files listed (callers and tests each), references kept and characters kept per source line.
-export const CONSUMER_LIMITS = { symbols: 40, filesPerKind: 8, references: 120, textChars: 200 };
-const DECLARATION =
-  /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|def|fn|func|type|interface|enum|struct|trait)\s+([A-Za-z_$][\w$]{2,})/u;
+// The bounds of the consumer list: symbols searched, files listed (callers and tests each), references kept, characters kept per source line and files without a name.
+export const CONSUMER_LIMITS = { symbols: 40, filesPerKind: 8, references: 120, textChars: 200, unnamed: 20 };
+const MODIFIERS = ['export', 'default', 'async'];
+const DECLARERS = 'function class const let var def fn func type interface enum struct trait'.split(' ');
+const KNOWN_WORDS = new Set([...MODIFIERS, ...DECLARERS]);
+const DECLARATION = new RegExp(
+  `^${MODIFIERS.map((word) => `(?:${word}\\s+)?`).join('')}(?:${DECLARERS.join('|').replace('function', 'function\\*?')})\\s+([A-Za-z_$][\\w$]{2,})`,
+  'u',
+);
 // Paths whose symbols and consumers a reviewer does not trace: documentation, isSWF state and lock or data files.
 const NOT_CODE_PATH = /(?:^|\/)(?:\.factory|\.isswf|docs)\/|\.(?:md|json|lock|txt|ya?ml)$/iu;
 
@@ -334,29 +339,171 @@ export { isTestPath };
 /** Whether a repository path is source code a consumer search may name: not documentation, isSWF state or a data file. */
 export const isCodePath = (path) => !NOT_CODE_PATH.test(path);
 
+/** The extension of a path without its dot, or undefined: the files with one extension teach each other their language. */
+export const extensionOf = (path) => /[^/]\.([A-Za-z0-9_+-]+)$/u.exec(path)?.[1];
+
+// A longer line, as in a minified file, is read up to here.
+const MAX_HEAD_CHARS = 500;
+const lastPart = (word) => word.split(/::|\./u).at(-1);
+
 /**
- * The names of the symbols a unified diff changes, in first-seen order, and whether the limit cut the list. A symbol is a top-level
- * declaration on an added or removed line, or the enclosing declaration a hunk header names, in a code file.
+ * The words of an unindented line up to its first `(`, `{`, `[`, `=`, `:` or `;`, and that character as `end`; `undefined` for a line that is
+ * no declaration head, such as prose or an expression. Type parameters, the argument of a visibility (`pub(crate)`) and a receiver
+ * (`func (r *Repo) Save`) are left out. A dotted or `::` path is one word.
  */
-export function changedSymbols(diffText) {
-  const symbols = new Set();
-  let code = false;
+function headOf(line) {
+  if (!/^[A-Za-z_$]/u.test(line)) return undefined;
+  let text = line.slice(0, MAX_HEAD_CHARS).replace(/^(\w+)\([^()]*\)(?=\s+[\w$])/u, '$1');
+  text = text.replace(/^((?:\w+\s+)*?(\w+)\s+)\([^()]*\)\s*(?=[\w$])/u, (all, before, word) =>
+    KNOWN_WORDS.has(word) ? before : all,
+  );
+  for (let shorter; (shorter = text.replace(/<[^<>]*>|\[\]/gu, ' ')) !== text;) text = shorter;
+  const head = /^(?:[^({[=:;]|::)*/u.exec(text)[0];
+  const end = text[head.length];
+  if (/[^\w\s$.:*&?,]/u.test(head) || (end === '=' && /^=[=>~]/u.test(text.slice(head.length)))) return undefined;
+  const words = head.match(/[A-Za-z_$][\w$]*(?:(?:\.|::)[A-Za-z_$][\w$]*)*/gu);
+  return words.length > (end ? 6 : 4) ? undefined : { words, end, path: /(?:::|\.)\s*$/u.test(head) };
+}
+
+/**
+ * What the unindented `lines` (`[{ path, text }]`) of the files with one extension say about their language. A word that two different words
+ * follow belongs to the language (`private val`, `private fun`), as do the words of `DECLARATION`; no language has a list of its own.
+ * A line that several files repeat and that has no body, value or known word is an import, and so is a line that starts with the same word.
+ */
+function vocabularyOf(lines) {
+  const followers = new Map();
+  const openers = new Set();
+  const heads = new Map();
+  for (const { path, text } of lines) {
+    const head = headOf(text);
+    if (!head) continue;
+    head.words.slice(1).forEach((next, index) => {
+      const word = head.words[index];
+      followers.set(word, (followers.get(word) ?? new Set()).add(next));
+    });
+    if (head.words.length > 1) openers.add(head.words[0]);
+    if (!isBare(head)) continue;
+    const key = head.words.join(' ');
+    heads.set(key, (heads.get(key) ?? new Set()).add(path));
+  }
+  const uses = new Map();
+  for (const [key, { size }] of heads) {
+    const first = key.split(' ')[0];
+    const count = uses.get(first) ?? { all: 0, repeated: 0 };
+    uses.set(first, { all: count.all + size, repeated: count.repeated + (size > 1 ? size : 0) });
+  }
+  const isWord = (word) => KNOWN_WORDS.has(word) || (followers.get(word)?.size ?? 0) > 1;
+  return {
+    isWord,
+    // `Base` in `class Base extends A` and `class Base implements B` has two followers and is a name: it starts no line and no names follow it.
+    isNoName: (word) =>
+      isWord(word) &&
+      (openers.has(word) || [...(followers.get(word) ?? [])].filter((next) => !isWord(next)).length > 1),
+    startsImport: (word) => (uses.get(word)?.repeated ?? 0) * 2 > (uses.get(word)?.all ?? 0),
+  };
+}
+
+// A line with neither a body nor a value nor a known word: a declaration without them and an import look the same.
+const isBare = ({ words, end }) => (!end || end === ';') && !words.some((word) => KNOWN_WORDS.has(word));
+
+/** The name a line declares, as `{ name, known }` (`known` when `DECLARATION` gives it), `{ doubt: true }` when more than one word can be it, or `{}`. */
+function declaredName(line, { isWord, isNoName, startsImport }) {
+  const known = DECLARATION.exec(line)?.[1];
+  const head = headOf(line);
+  // `val` in `const val LIMIT`: a word of the language with another word behind it is not the name.
+  const at = head ? head.words.indexOf(known) : -1;
+  if (known && !(at >= 0 && at < head.words.length - 1 && isNoName(known))) return { name: known, known: true };
+  if (!head) return {};
+  const { words, end, path } = head;
+  const named = (word) => {
+    const name = lastPart(word);
+    return name.length > 2 ? { name } : {};
+  };
+  if (words.length === 1)
+    return !/[.:]/u.test(words[0]) && (end === '=' || /^\w+\s*\(\)\s*\{/u.test(line)) ? named(words[0]) : {};
+  if (path || (isBare(head) && (startsImport(words[0]) || /[.:]/u.test(words.at(-1))))) return {};
+  // A name never stands before a word of `DECLARATION`, so `final` in `final class Cart` is not one.
+  const lastKnown = words.findLastIndex((word, index) => index < words.length - 1 && KNOWN_WORDS.has(word));
+  const rest = words.slice(Math.max(0, lastKnown));
+  if (rest.every(isWord)) return {};
+  // The candidates are the groups of words that follow a word of the language and are not one themselves.
+  const groups = [];
+  rest.forEach((word, index) => {
+    if (index === 0 || isWord(word)) return;
+    if (isWord(rest[index - 1])) groups.push([word]);
+    else groups.at(-1)?.push(word);
+  });
+  const last = rest.at(-1);
+  const [group = rest] = groups;
+  if (group.length === 1 && (groups.length === 1 || KNOWN_WORDS.has(rest[0]))) return named(group[0]);
+  if (groups.length < 2 && group.at(-1) === last && (end === '(' || (!groups.length && rest.length === 2 && end)))
+    return named(last);
+  return { doubt: true };
+}
+
+// The new path of a `diff --git` line. Git puts a path with non-ASCII characters in quotes, with an octal escape for each byte.
+function newPathOf(line) {
+  const quoted = / "b\/(.+)"$/u.exec(line)?.[1];
+  if (quoted === undefined) return / b\/(.+)$/u.exec(line)?.[1];
+  const percent = (octal) => `%${Number.parseInt(octal, 8).toString(16).padStart(2, '0')}`;
+  try {
+    return decodeURIComponent(
+      quoted
+        .replaceAll('%', '%25')
+        .replace(/\\(?:([0-7]{3})|(.))/gu, (_, octal, character) => (octal ? percent(octal) : character)),
+    );
+  } catch {
+    return quoted;
+  }
+}
+
+/**
+ * The names of the symbols a unified diff changes, whether the limit cut the list, and in `unnamed` (absent when empty) the changed code files
+ * whose names are missing or in doubt. A symbol is a top-level declaration on an added or removed line, or the enclosing declaration a hunk
+ * header names, in a code file. The names `DECLARATION` gives come first, in first-seen order, so the limit cuts the others.
+ * `lines` holds unindented lines of the candidate as `[{ path, text }]`; they and the diff's own lines teach the words of each language.
+ */
+export function changedSymbols(diffText, lines = []) {
+  const changes = [];
+  let file;
   for (const line of String(diffText).split('\n')) {
     if (line.startsWith('diff --git ')) {
-      const path = / b\/(.+)$/u.exec(line)?.[1];
-      code = path !== undefined && isCodePath(path);
-    } else if (!code) {
+      const path = newPathOf(line);
+      file = path !== undefined && isCodePath(path) ? { path, texts: [], changed: false } : undefined;
+      if (file) changes.push(file);
+    } else if (!file) {
       continue;
     } else if (line.startsWith('@@')) {
-      const name = DECLARATION.exec(/^@@[^@]*@@ ?(.*)$/u.exec(line)?.[1].trimStart() ?? '')?.[1];
-      if (name) symbols.add(name);
-    } else if ((line.startsWith('+') || line.startsWith('-')) && !line.startsWith('+++') && !line.startsWith('---')) {
-      const name = DECLARATION.exec(line.slice(1))?.[1];
-      if (name) symbols.add(name);
+      file.texts.push(/^@@[^@]*@@ ?(.*)$/u.exec(line)?.[1].trimStart() ?? '');
+    } else if (/^(?:\+(?!\+\+)|-(?!--))/u.test(line)) {
+      file.texts.push(line.slice(1));
+      file.changed ||= line.slice(1).trim() !== '';
     }
   }
-  const all = [...symbols];
-  return { symbols: all.slice(0, CONSUMER_LIMITS.symbols), truncated: all.length > CONSUMER_LIMITS.symbols };
+  const byExtension = new Map();
+  const teach = (path, text) => {
+    const extension = extensionOf(path);
+    if (!byExtension.has(extension)) byExtension.set(extension, []);
+    byExtension.get(extension).push({ path, text });
+  };
+  for (const { path, text } of lines) teach(path, text);
+  for (const { path, texts } of changes) for (const text of texts) teach(path, text);
+  const vocabularies = new Map([...byExtension].map(([extension, taught]) => [extension, vocabularyOf(taught)]));
+
+  const known = new Set();
+  const derived = new Set();
+  const unnamed = new Set();
+  for (const { path, texts, changed } of changes) {
+    const found = texts.map((text) => declaredName(text, vocabularies.get(extensionOf(path))));
+    for (const entry of found) if (entry.name) (entry.known ? known : derived).add(entry.name);
+    if (changed && (found.some(({ doubt }) => doubt) || !found.some(({ name }) => name))) unnamed.add(path);
+  }
+  const all = [...new Set([...known, ...derived])];
+  return {
+    symbols: all.slice(0, CONSUMER_LIMITS.symbols),
+    truncated: all.length > CONSUMER_LIMITS.symbols,
+    ...(unnamed.size > 0 && { unnamed: [...unnamed] }),
+  };
 }
 
 /** The `path:line` places the "Called by" line of `codegraph node` output lists, as `{ path, line }`; an output without that line lists none. */
@@ -370,9 +517,10 @@ export function codegraphCallers(output) {
 /**
  * The consumer list of the changed symbols: `found` is `[{ symbol, references: [{ path, line, text }] }]` from `source` (`codegraph` or `git-grep`),
  * already without the files the diff changes. Callers and tests are bounded separately, so many callers cannot hide a test; every cut is
- * named in `truncated` (`symbols`, `files`, `references`). `files` is the exact set of paths the reviewer may read at the candidate.
+ * named in `truncated` (`symbols`, `files`, `references`, `unnamed`). `files` is the exact set of paths the reviewer may read at the candidate.
+ * `unnamed`, absent when empty, holds the changed files whose names are missing or in doubt: nothing was searched for them.
  */
-export function consumersBlock({ source, candidate, found, symbolsTruncated = false }) {
+export function consumersBlock({ source, candidate, found, symbolsTruncated = false, unnamed = [] }) {
   const truncated = new Set(symbolsTruncated ? ['symbols'] : []);
   const kept = { caller: new Set(), test: new Set() };
   const symbols = [];
@@ -403,7 +551,16 @@ export function consumersBlock({ source, candidate, found, symbolsTruncated = fa
     if (listed.length) symbols.push({ symbol, references: listed });
   }
   const files = [...kept.caller, ...kept.test];
-  return { schema: CONSUMERS_SCHEMA, source, candidate, symbols, files, truncated: [...truncated] };
+  if (unnamed.length > CONSUMER_LIMITS.unnamed) truncated.add('unnamed');
+  return {
+    schema: CONSUMERS_SCHEMA,
+    source,
+    candidate,
+    symbols,
+    files,
+    ...(unnamed.length > 0 && { unnamed: unnamed.slice(0, CONSUMER_LIMITS.unnamed) }),
+    truncated: [...truncated],
+  };
 }
 
 /** The `isswf.handoff/1` envelope for a review: the one place that fixes its keys and their order. `reviewGuide` is REVIEW.md at the base, its copy, and whether the candidate changes it. */
@@ -475,6 +632,7 @@ export function buildEnvelope({
         sha256: consumers.sha256,
         source: consumers.source,
         files: [...consumers.files],
+        ...(consumers.unnamed && { unnamed: [...consumers.unnamed] }),
         truncated: [...consumers.truncated],
       },
     }),

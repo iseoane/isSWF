@@ -13,6 +13,7 @@ import {
   codegraphCallers,
   consumersBlock,
   HANDOFF_SCHEMA,
+  extensionOf,
   isCodePath,
   MAX_DIFF_BYTES,
   MAX_HANDOFF_BYTES,
@@ -460,9 +461,39 @@ function candidateLines(git, candidate, path, cache) {
   return cache.get(path);
 }
 
+// The unindented lines at the candidate of the files with the extensions the diff changes, or none when the search fails or is over the Git limits.
+function languageLines(git, candidate, changed) {
+  const extensions = [...new Set(changed.filter(isCodePath).map(extensionOf).filter(Boolean))];
+  if (!extensions.length) return [];
+  let output;
+  try {
+    output = git([
+      '--no-literal-pathspecs',
+      '-c',
+      'core.quotePath=false',
+      'grep',
+      '-z',
+      '-I',
+      '-E',
+      '--no-color',
+      '-e',
+      '^[A-Za-z_$]',
+      candidate,
+      '--',
+      ...extensions.map((extension) => `*.${extension}`),
+    ]);
+  } catch {
+    return [];
+  }
+  return output.split('\n').flatMap((row) => {
+    const cut = row.indexOf('\0');
+    return cut < 0 ? [] : [{ path: row.slice(candidate.length + 1, cut), text: row.slice(cut + 1) }];
+  });
+}
+
 /**
- * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, or `undefined` when the diff
- * changes no code symbol or nothing consumes them. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
+ * The callers and tests of the symbols the diff changes, read at the candidate and outside the files the diff changes, and the changed files whose
+ * names are missing or in doubt; `undefined` when there is neither. Codegraph answers when the project has a `.codegraph/` index and every question succeeds; the
  * index describes the working tree, so each place it names is checked at the candidate. Codegraph starts the way the director starts a host (`resolveHost`), looked up from the OS temp directory so a relative PATH entry cannot name a file of the checkout: on Windows its `.exe`, and a `.cmd` shim without a launcher script cannot start without a shell, so the Git search answers. Otherwise a bounded `git grep -w` of the candidate answers.
  * The block names its `source`; the limits and their named cuts are the core's.
  */
@@ -476,8 +507,8 @@ export async function findConsumers({
   platform = process.platform,
   env = process.env,
 }) {
-  const { symbols, truncated } = changedSymbols(diffText);
-  if (!symbols.length) return undefined;
+  const { symbols, truncated, unnamed } = changedSymbols(diffText, languageLines(git, candidate, changed));
+  if (!symbols.length && !unnamed) return undefined;
   const skip = new Set(changed);
   const lines = new Map();
   const indexed = Boolean(await lstat(join(root, '.codegraph')).catch(() => undefined));
@@ -525,9 +556,10 @@ export async function findConsumers({
     });
   let found;
   let source = 'git-grep';
-  const start = indexed
-    ? await resolveHost('codegraph', { platform, env, cwd: tmpdir() }).catch(() => undefined)
-    : undefined;
+  const start =
+    indexed && symbols.length
+      ? await resolveHost('codegraph', { platform, env, cwd: tmpdir() }).catch(() => undefined)
+      : undefined;
   if (start) {
     try {
       found = viaCodegraph(start);
@@ -537,8 +569,8 @@ export async function findConsumers({
     }
   }
   found ??= viaGrep();
-  const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated });
-  return block.files.length ? block : undefined;
+  const block = consumersBlock({ source, candidate, found, symbolsTruncated: truncated, unnamed });
+  return block.files.length || block.unnamed ? block : undefined;
 }
 
 async function writeHandoff({
@@ -710,6 +742,7 @@ async function writeHandoff({
         sha256: createHash('sha256').update(consumersBytes).digest('hex'),
         source: consumers.source,
         files: consumers.files,
+        unnamed: consumers.unnamed,
         truncated: consumers.truncated,
       },
     }),
