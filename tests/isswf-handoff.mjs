@@ -36,6 +36,199 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
   );
 }
 
+// The names a change declares, in any language: no list of words for a language, and a file is reported when its names are not sure.
+{
+  const { changedSymbols, consumersBlock, CONSUMER_LIMITS } = await import(
+    pathToFileURL(join(source, 'tools/isswf-handoff-core.mjs'))
+  );
+  const added = (path, text) => [`diff --git a/${path} b/${path}`, '@@ -0,0 +1 @@', ...text.map((line) => `+${line}`)];
+  // `text` is the change; `others` holds the unindented lines of other files of the candidate.
+  const namesOf = (path, text, others = {}) =>
+    changedSymbols(
+      added(path, text).join('\n'),
+      Object.entries(others).flatMap(([other, lines]) => lines.map((line) => ({ path: other, text: line }))),
+    );
+  const names = (...symbols) => ({ symbols, truncated: false });
+
+  assert.deepEqual(
+    namesOf('src/Shop.kt', [
+      'const val LIMIT = 5',
+      'private val timeout = 5',
+      'internal class Parser',
+      'data class Item(val id: Int)',
+      'fun render() = Unit',
+      'enum class Mode { ON, OFF }',
+    ]),
+    names('LIMIT', 'timeout', 'Parser', 'Item', 'render', 'Mode'),
+    'the declarations of issue #116 give their names and no word of the language',
+  );
+  for (const [path, text, ...expected] of [
+    ['a.kt', ['fun String.shorten(max: Int) = take(max)', 'fun <T> List<T>.second(): T {'], 'shorten', 'second'],
+    [
+      'a.java',
+      ['public final class Cart {', 'public class Shop extends Base {', 'final class Price extends Money {'],
+      'Cart',
+      'Shop',
+      'Price',
+    ],
+    [
+      'a.go',
+      ['func (r *Repo) Save(x int) error {', 'func Render() {', 'type Item struct {', 'var timeout = 1'],
+      'Render',
+      'Item',
+      'timeout',
+      'Save',
+    ],
+    [
+      'a.rs',
+      ['pub fn run() {', 'pub(crate) enum Mode {', 'pub struct Item;', 'static LIMIT: u8 = 5;'],
+      'run',
+      'Mode',
+      'Item',
+      'LIMIT',
+    ],
+    [
+      'a.swift',
+      ['public struct Item {', 'public func draw(_ x: Int) {', 'final class Shop: Base {'],
+      'Item',
+      'draw',
+      'Shop',
+    ],
+    ['a.cs', ['public static class Bar {', 'public sealed class Baz {', 'public struct Point'], 'Bar', 'Baz', 'Point'],
+    [
+      'a.py',
+      ['LIMIT = 5', 'def total(prices):', 'class Cart:', 'async def load(path):'],
+      'total',
+      'Cart',
+      'load',
+      'LIMIT',
+    ],
+    ['a.rb', ['class Cart', 'def total(prices)', 'module Shop', 'module Store'], 'Cart', 'total', 'Shop', 'Store'],
+    [
+      'a.php',
+      [
+        'abstract class Zed {',
+        'final class Cart extends Base {',
+        'final class Shop extends Zed {',
+        'function render($x) {',
+      ],
+      'render',
+      'Zed',
+      'Cart',
+      'Shop',
+    ],
+    ['a.lua', ['function render(x)', 'local function draw(x)', 'local limit = 5'], 'render', 'draw', 'limit'],
+    [
+      'a.c',
+      [
+        'static int count(void)',
+        'static struct item *find(int id)',
+        'unsigned long total;',
+        'unsigned int limit = 5;',
+        'long size;',
+        'int main(void)',
+      ],
+      'count',
+      'find',
+      'total',
+      'limit',
+      'size',
+      'main',
+    ],
+    ['a.sh', ['render() {', 'LIMIT=5'], 'render', 'LIMIT'],
+  ]) {
+    const { symbols } = namesOf(path, text);
+    assert.deepEqual([...symbols].sort(), [...expected].sort(), `${path}: the declared names`);
+  }
+
+  // The rest of the project teaches a word that the change itself uses once.
+  const kotlin = { 'src/Other.kt': ['private val size = 1', 'private val depth = 2'] };
+  assert.deepEqual(namesOf('src/Shop.kt', ['const val LIMIT = 5'], kotlin), names('LIMIT'));
+  assert.deepEqual(
+    namesOf('src/shop.py', ['val: LIMIT = 5'], kotlin).unnamed,
+    ['src/shop.py'],
+    'a word of Kotlin teaches nothing about Python',
+  );
+
+  // A name keeps its place when other words follow it, when two files repeat it and when it is also a word.
+  assert.deepEqual(
+    namesOf('src/a.mjs', ['class Base extends First {'], {
+      'src/b.mjs': ['class Base implements Second {', 'class Shop extends Third {', 'class Cart implements Fourth {'],
+    }),
+    names('Base'),
+  );
+  assert.deepEqual(
+    namesOf('src/a.kt', ['private fun render(x: Int) {'], { 'src/b.kt': ['private fun render(x: Int) {'] }),
+    names('render'),
+  );
+  assert.deepEqual(namesOf('src/a.mjs', ['const type = 1;']), names('type'));
+
+  // Imports, calls and assignments to a member declare nothing.
+  const imports = { 'src/b.py': ['import os', 'import json'], 'src/c.py': ['import os', 'import json'] };
+  for (const [path, text, others] of [
+    ['src/a.py', ['import os'], imports],
+    ['src/a.java', ['package shop.cart;', 'import java.util.List;', 'import java.util.Map;']],
+    ['src/a.rs', ['use std::io;', 'use std::collections::{Map, Set};']],
+    ['src/a.mjs', ['assert.deepEqual(first, second);', 'shop.limit = 5;', 'run(1);', 'export default {']],
+  ])
+    assert.deepEqual(
+      namesOf(path, text, others),
+      { ...names(), unnamed: [path] },
+      `${path}: no name, and the file is reported`,
+    );
+
+  assert.deepEqual(
+    namesOf('src/a.java', ['public class Shop extends Base {']),
+    { ...names(), unnamed: ['src/a.java'] },
+    'a word that nothing taught leaves more than one candidate',
+  );
+  // In doubt no name is guessed, and the file is reported although another of its names is known.
+  assert.deepEqual(namesOf('src/a.xyz', ['widget Alpha Beta {', 'def total(x)']), {
+    ...names('total'),
+    unnamed: ['src/a.xyz'],
+  });
+  // Only indented lines change: the hunk header names the declaration around them, and without one the file is reported.
+  const indented = (header) => changedSymbols(`diff --git a/a.java b/a.java\n@@ -4 +4 @@${header}\n+  int total() {`);
+  assert.deepEqual(indented(' public class Cart {'), names('Cart'));
+  assert.deepEqual(indented(''), { ...names(), unnamed: ['a.java'] });
+  // Git writes a path with non-ASCII characters in quotes; that file counts like any other.
+  const quoted = 'diff --git "a/src/\\303\\261u.py" "b/src/\\303\\261u.py"';
+  assert.deepEqual(changedSymbols(`${quoted}\n+def total(x):`), names('total'));
+  assert.deepEqual(changedSymbols(`${quoted}\n+  x`), { ...names(), unnamed: ['src/ñu.py'] });
+  // A binary file, a renamed file and a file with no change of code are not reported.
+  assert.deepEqual(
+    changedSymbols(
+      [
+        'diff --git a/logo.png b/logo.png',
+        'GIT binary patch',
+        'literal 10',
+        'zcmV+z0qg!1',
+        'diff --git a/old.mjs b/new.mjs',
+        'similarity index 100%',
+        'diff --git a/docs/x.py b/docs/x.py',
+        '@@ -1 +1 @@',
+        '+  x',
+      ].join('\n'),
+    ),
+    names(),
+  );
+
+  // The names the known declarations give are first, so the limit cuts only the others.
+  const crowd = namesOf('src/a.kt', [
+    ...Array.from({ length: 5 }, (_, i) => `private val derived${i} = ${i}`),
+    ...Array.from({ length: CONSUMER_LIMITS.symbols }, (_, i) => `class Known${i}`),
+  ]);
+  assert.ok(crowd.symbols.every((symbol) => symbol.startsWith('Known')));
+  assert.equal(crowd.truncated, true);
+
+  const block = (unnamed) => consumersBlock({ source: 'git-grep', candidate: 'c'.repeat(40), found: [], unnamed });
+  assert.deepEqual([block(['a.py']).files, block(['a.py']).unnamed, block(['a.py']).truncated], [[], ['a.py'], []]);
+  const files = Array.from({ length: CONSUMER_LIMITS.unnamed + 1 }, (_, i) => `src/f${i}.py`);
+  assert.equal(CONSUMER_LIMITS.unnamed, 20);
+  assert.deepEqual(block(files).unnamed, files.slice(0, 20));
+  assert.deepEqual(block(files).truncated, ['unnamed'], 'the cut is named');
+}
+
 // The consumer list: which symbols a diff changes, the callers a Codegraph answer names, and the bounds with their named cuts.
 {
   const { changedSymbols, codegraphCallers, consumersBlock, isTestPath, CONSUMER_LIMITS } = await import(
@@ -881,6 +1074,55 @@ try {
       ['src/use.mjs', 'src/ñandú.mjs', 'tests/lib.test.mjs'],
       'a non-ASCII path is a consumer like any other',
     );
+  }
+
+  // A changed file whose names are not known is in the consumers file and in the envelope, also when nothing else is listed.
+  {
+    await write('app/Limits.kt', 'private val size = 1\nprivate val depth = 2\n');
+    await write('app/Shop.kt', 'import shop.Cart\n');
+    await write('app/Use.kt', 'fun use() = LIMIT\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'kotlin');
+    const start = git(root, 'rev-parse', 'HEAD');
+    const reviewed = async (from, name) => {
+      git(root, 'add', '-A');
+      git(root, 'commit', '-qm', name);
+      const head = git(root, 'rev-parse', 'HEAD');
+      const args = { '--base': from, '--candidate': head, '--checkpoint': head, '--out': join(temp, `out-${name}`) };
+      const result = await review([], args);
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const entry = result.envelope.consumers;
+      return { head, entry, block: JSON.parse(await readFile(entry.path, 'utf8')), lines: result.promptLines };
+    };
+    await write('app/Shop.kt', 'import shop.Price\n');
+    await write('app/logo.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3]));
+    const unnamed = await reviewed(start, 'unnamed');
+    assert.deepEqual(
+      [unnamed.entry.files, unnamed.entry.unnamed, unnamed.block.unnamed, unnamed.block.symbols],
+      [[], ['app/Shop.kt'], ['app/Shop.kt'], []],
+      'the file without a name, and not the image',
+    );
+    assert.ok(unnamed.lines.includes(`consumers: ${unnamed.entry.path}`));
+    await write('app/Shop.kt', 'import shop.Price\nconst val LIMIT = 5\n');
+    const learned = await reviewed(unnamed.head, 'learned');
+    assert.deepEqual(
+      [learned.entry.files, learned.block.symbols.map(({ symbol }) => symbol), 'unnamed' in learned.entry],
+      [['app/Use.kt'], ['LIMIT'], false],
+      'the other files of the candidate teach the word before the name',
+    );
+    // Without that search, the change alone answers.
+    const { findConsumers } = await import(pathToFileURL(join(source, 'tools/isswf-handoff.mjs')));
+    const alone = await findConsumers({
+      root,
+      git: (args) => {
+        if (args.includes('grep') && args.includes('-E')) throw new Error('git-output-limit');
+        return git(root, ...args);
+      },
+      candidate: learned.head,
+      changed: ['app/Use.kt'],
+      diffText: 'diff --git a/app/Use.kt b/app/Use.kt\n+private val size = 1\n+private val depth = 2\n',
+    });
+    assert.deepEqual(alone.files, ['app/Limits.kt']);
   }
 
   // A project without `.factory/visual-surfaces.json` gets no visual field or line (the exact prompt lines above show it).
