@@ -19,6 +19,7 @@ const { gateTamperFlags } = await load('tools/isswf-gate-tamper-core.mjs');
 const { launch, status } = await load('tools/isswf-director.mjs');
 const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-director-pane-core.mjs');
 const { nodeFs } = await load('tools/isswf-snapshot.mjs');
+const { findConsumers } = await load('tools/isswf-handoff.mjs');
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
 // The guards and tools run `git` with this process's environment: the operator's configuration stays out.
@@ -620,6 +621,34 @@ async function waitingRunProblems(project) {
   return problems;
 }
 
+// The users of the names a change declares, in a language that no list of this repository describes, and the file that gives no name.
+async function consumerProblems(project) {
+  const dir = join(root, `${project.name}-consumers`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  await write(dir, {
+    ...project.files,
+    'app/Limits.vala': 'private weak size = 1\nprivate weak depth = 2\n',
+    'app/Use.vala': 'print(ceiling)\n',
+  });
+  const from = commit(dir, 'users');
+  await write(dir, { 'app/Shop.vala': 'public weak ceiling = 5\n', 'app/Odd.vala': 'widget Alpha Beta {\n' });
+  const candidate = commit(dir, 'change');
+  const found = await findConsumers({
+    root: dir,
+    git: (args) => git(dir, ...args),
+    candidate,
+    changed: ['app/Odd.vala', 'app/Shop.vala'],
+    diffText: git(dir, 'diff', from, candidate),
+  });
+  const seen = JSON.stringify([found?.symbols.map(({ symbol }) => symbol), found?.files, found?.unnamed]);
+  return seen === '[["ceiling"],["app/Use.vala"],["app/Odd.vala"]]'
+    ? []
+    : [`${project.name}: the consumers of the change are ${seen}`];
+}
+
 try {
   const python = await build(PYTHON);
   const java = await build(JAVA);
@@ -630,6 +659,7 @@ try {
     problems.push(...missedFlags(project), ...(await refusalProblems(project)), ...(await toolProblems(project)));
   for (const project of [python, java]) problems.push(...(await waitingRunProblems(project)));
   problems.push(...(await silenceProblems(plain)));
+  problems.push(...(await consumerProblems(python)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
     problems.push(...(await attemptInProgressProblems(kind, kind === PYTHON)));
