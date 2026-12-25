@@ -1396,6 +1396,18 @@
       "scope": ".agents/**",
       "reason": "the impact map also names the instructions and guides that quote what changes",
       "since": "I0130/J005"
+    },
+    {
+      "phrase": "A budget of a script it did not select is still measured by",
+      "scope": "docs/**",
+      "reason": "the row of a script that was not selected gives its count in the same run",
+      "since": "I0131/J001"
+    },
+    {
+      "phrase": "El presupuesto de un script que no seleccionó lo sigue midiendo",
+      "scope": "docs/**",
+      "reason": "the row of a script that was not selected gives its count in the same run",
+      "since": "I0131/J001"
     }
   ]
 }
