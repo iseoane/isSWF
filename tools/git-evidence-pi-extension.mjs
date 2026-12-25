@@ -31,7 +31,7 @@ export default function (pi) {
   pi.registerTool({
     name: 'isswf_git_content',
     label: 'Bound committed file content',
-    description: `Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte \`offset\` and \`length\` (given together) to read part of a large file; no repository or revision can be supplied. A file too large for one call is refused whole: read it in parts, where ${contentPartAdvice}.`,
+    description: `Return exact bytes for one regular file tracked at the coordinator-bound base or candidate commit. Select a slot and a repository-relative path, plus an optional byte \`offset\` and \`length\` (given together) to read part of a large file; no repository or revision can be supplied. One call returns at most 65536 bytes, or less when many of them need an escape in JSON, and refuses a larger file whole: read it in parts, where ${contentPartAdvice}.`,
     parameters: {
       type: 'object',
       properties: {
