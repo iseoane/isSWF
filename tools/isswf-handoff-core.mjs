@@ -374,6 +374,8 @@ function vocabularyOf(lines) {
   const followers = new Map();
   const leaders = new Map();
   const openers = new Set();
+  const inner = new Map();
+  const named = new Set();
   const heads = new Map();
   for (const { path, text } of lines) {
     const head = headOf(text);
@@ -382,8 +384,13 @@ function vocabularyOf(lines) {
       const word = head.words[index];
       followers.set(word, (followers.get(word) ?? new Set()).add(next));
       leaders.set(next, (leaders.get(next) ?? new Set()).add(word));
+      if (index > 0) inner.set(word, (inner.get(word) ?? new Set()).add(next));
     });
-    if (head.words.length > 1) openers.add(head.words[0]);
+    if (head.words.length > 1) {
+      openers.add(head.words[0]);
+      named.add(head.words.at(-1));
+    }
+    for (const word of head.words) if (word.includes('::')) named.add(word.split('::')[0]);
     if (!isBare(head)) continue;
     const key = head.words.join(' ');
     heads.set(key, (heads.get(key) ?? new Set()).add(path));
@@ -398,14 +405,17 @@ function vocabularyOf(lines) {
   const namesBehind = (word) => [...(followers.get(word) ?? [])].filter((next) => !isWord(next));
   return {
     isWord,
-    // Whether a learned word is surely not a name: it starts a line, or names follow it and it follows two words or has three names that follow
-    // nothing else. In Go, `type Status int` and `type Status string` also put two words after `Status`, but they are types and `Status` is a name.
-    isNoName: (word) =>
+    // Whether the learned `word` that `DECLARATION` gives after `before` belongs to the language, like `val` in `const val LIMIT`. A type also has
+    // other words behind it (`type Status int`, `Cart cartFromJson(`), so `before` must introduce nothing else in these files, no line may end
+    // with the word or use it as a path, and names must follow it in another place too, or more than two names must follow only it.
+    isNoName: (word, before) =>
       isWord(word) &&
-      (openers.has(word) ||
-        (namesBehind(word).length > 1 &&
-          (leaders.get(word)?.size > 1 ||
-            namesBehind(word).filter((next) => leaders.get(next).size === 1).length > 2))),
+      !named.has(word) &&
+      followers.get(before)?.size === 1 &&
+      namesBehind(word).length > 1 &&
+      (leaders.get(word).size > 1 ||
+        (openers.has(word) && inner.get(word).size > 1) ||
+        namesBehind(word).filter((next) => leaders.get(next).size === 1).length > 2),
     isUnsure: (word) => isWord(word) && namesBehind(word).length > 1,
     startsImport: (word) => (uses.get(word)?.repeated ?? 0) * 2 > (uses.get(word)?.all ?? 0),
   };
@@ -425,7 +435,7 @@ function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
   const at = head ? head.words.indexOf(known) : -1;
   const followed = at >= 0 && at < head.words.length - 1;
   const isKnownWord = KNOWN_WORDS.has(known) && /^\s+[A-Za-z_$]/u.test(line.slice(declared.length));
-  if (known && !isKnownWord && !(followed && isNoName(known)))
+  if (known && !isKnownWord && !(followed && isNoName(known, head.words[at - 1])))
     return { name: known, known: true, ...(followed && isUnsure(known) && { doubt: true }) };
   if (!head) return {};
   const { words, end, path } = head;
