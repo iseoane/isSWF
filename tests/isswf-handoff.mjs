@@ -176,6 +176,29 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     { ...names('Cart'), unnamed: ['src/a.mjs'] },
     'a name that looks like a word is kept, and the file is reported',
   );
+  // The project also uses the changed type as a type, before other names, and still the type is the name.
+  const status = ['type Status int', 'type Status string'];
+  const widget = ['class Widget final : public Base {'];
+  const cart = ['class Cart extends Equatable {'];
+  for (const [path, text, name, others] of [
+    ['src/a.go', status, 'Status', ['const Unknown Status = 0']],
+    ['src/a.go', status, 'Status', ['var current Status = 1', 'type Size int']],
+    ['src/a.dart', cart, 'Cart', ['Cart cartFromJson(String text) {', 'class Shop extends Base {']],
+    ['src/a.dart', cart, 'Cart', ['Cart cartFromJson(String text) {', 'final Cart empty = Cart();', 'class Shop {']],
+    ['src/a.cpp', widget, 'Widget', ['Widget makeWidget(int id) {']],
+    ['src/a.cpp', widget, 'Widget', ['static Widget makeWidget(int id) {', 'void Widget::draw() {']],
+    ['src/a.cpp', widget, 'Widget', ['static Widget makeWidget(int id) {', 'class Shop {']],
+  ])
+    assert.deepEqual(
+      namesOf(path, text, { [`src/b.${path.split('.')[1]}`]: others }).symbols,
+      [name],
+      `${text[0]} with ${others[0]}: the name stays`,
+    );
+  // `val` also starts a line in Kotlin, and `const` comes before nothing else.
+  assert.deepEqual(
+    namesOf('src/a.kt', ['const val LIMIT = 5'], { 'src/b.kt': ['val size = 1', 'const val DEPTH = 2'] }),
+    names('LIMIT'),
+  );
   assert.deepEqual(
     namesOf('src/a.kt', ['const val LIMIT = 5'], { 'src/b.kt': ['const val SIZE = 1', 'const val DEPTH = 2'] }),
     names('LIMIT'),
