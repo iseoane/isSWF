@@ -466,8 +466,8 @@ async function rejectedRecords({ target, base }) {
     .sort()
     .map((name) => join(target.root, target.relative, name));
   if (!files.length) return [];
-  const results = await checkRecords({ project: target.root, files, base });
-  return results.flatMap(({ file, violations }) => violations.map((violation) => ({ file, ...violation })));
+  const report = await checkRecords({ project: target.root, files, base });
+  return report.files.flatMap(({ file, violations }) => violations.map((violation) => ({ file, ...violation })));
 }
 
 /**

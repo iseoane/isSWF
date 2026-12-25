@@ -7,7 +7,7 @@ import { portablePath, portableRun, portableText } from './isswf-home-path-core.
 import { parsePlan, planErrorDetail } from './isswf-plan-core.mjs';
 import { createExclusive, editFile } from './isswf-plan-edit.mjs';
 import { isIdentifier } from './isswf-plan-edit-core.mjs';
-import { checkRecord, launchViolations, ruleHint } from './isswf-record-check-core.mjs';
+import { checkRecord, launchViolations, ruleHint, rulesNeedingBase } from './isswf-record-check-core.mjs';
 import { reviewIds } from './isswf-handoff-coverage-core.mjs';
 import { launchesFor, siblingsOf } from './isswf-launch-notes.mjs';
 import {
@@ -187,7 +187,7 @@ export async function requireInProgress({ root, state }, initiative, job, git, c
 
 /**
  * Creates the job's next attempt or review record from the template, with the launch data and Git facts filled.
- * It does not commit the file. `beforeLink` lets a test act between the checks and the publication.
+ * `notChecked` names the rules for new records, which the empty record has not passed yet. It does not commit the file. `beforeLink` lets a test act between the checks and the publication.
  */
 export async function createRecord(input) {
   const {
@@ -282,7 +282,7 @@ export async function createRecord(input) {
   if (violations.length) throw recordError('invalid-record', { violations });
   await mkdir(dirname(path), { recursive: true });
   await createExclusive({ path, text, existsCode: 'record-exists', beforeLink });
-  return { ok: true, initiative, job, kind, id, path, violations };
+  return { ok: true, initiative, job, kind, id, path, violations, notChecked: rulesNeedingBase(path) };
 }
 
 /**
