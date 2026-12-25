@@ -18,6 +18,9 @@ Integration: initiative-branch
 - Coordinator 2026-12-25: Question to the operator: J002 needs one more correction and one more review round, does it get them? Evidence: V004 fails with F9. `const unsigned char table[256] = {` gives `unsigned` as the name and does not report the file, because the words behind `unsigned` are words of the language too. The coordinator confirmed it by running it. Option 1, recommended: every learned word with another word behind it is in doubt. It is one condition. In a trial copy it reports three of the four lines tried, and 0 of 1,677 sampled lines of JavaScript, Python and C headers changed their answer. A word that the project puts before only one other word still gives a wrong name; the guides already name that limit. If the next review finds only another rare form, it is written as a limit and the job is integrated. Option 2: accept F9 as a limit and integrate J002 as it is.
 - Coordinator 2026-12-25: J004 runs before J003, against the entry that puts it after. J002 waits for the operator, J003 needs J002, and J004 touches none of their code. J002 merges the new tip of the initiative branch before its next review.
 - Coordinator 2026-12-25: J004 uses the field `resumedFrom` that `continue` writes, because both panes read it already. `status` never marks a run as waiting, so there it shows the link: `status` and `list` give `resumedFrom` for a run that has it. The director skill says that they do, and today they do not.
+- 2026-12-25: The operator answered "En la misma y todo aprobado" to the question about F9 and to the two proposals of the I0129 retrospective. J002 takes option 1, with one more correction (A005) and one more review (V005). If V005 finds only another rare form, it is written as a limit and J002 is integrated without a new question.
+- 2026-12-25: J002 one extra review round: the operator granted the correction of F9 of V004 and this review (V005).
+- 2026-12-25: J005 added to I0130, by the same answer: P1 and P2 of the I0129 retrospective (`.factory/retrospectives/2026-12-25-i0129.md`). The operator chose this initiative and not another one. The coordinator puts both in one job, as with the two proposals of I0128. It runs last.
 
 ## Proposals
 
@@ -47,13 +50,13 @@ None.
 
 ## J002
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: M, a new rule that must hold in many languages, with a bounded read of the candidate
 - Objective: The consumer list of a review searches the names that a change declares, in any language, and never a word of the language
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: The operator decides on one more correction and review round (V004, F9).
-- Next step: After the answer, correct F9 and review it, or integrate with the limit written.
+- Blocker: None.
+- Next step: Correct F9 of V004 in attempt A005, then delta review V005.
 
 ### Acceptance
 
@@ -102,3 +105,20 @@ None.
 
 - Reviews V001 and V002 pass; job tier exit 0 at fbd1ebfd27fa2ae2fce722abd9788c7cbc594846; director and foreign-project tests exit 0
 - merge risk: low (V002)
+
+## J005
+
+- Status: pending
+- Size: S, the messages of one read tool and one rule of the brief
+- Objective: A reviewer learns the size limit of the bound read tool before it loses a call, and a brief names the texts that quote what it changes
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
+- Blocker: None.
+- Next step: Starts when J003 is integrated.
+
+### Acceptance
+
+- The description of the bound `content` tool states its limit, and a refusal over the limit says how to read the file in parts.
+- The impact map of a brief includes the guides and instructions that quote what the job changes.
+- It works for a project of another kind, with tests for the tool.
+- The guides in both languages agree with it.
