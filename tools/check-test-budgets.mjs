@@ -4,7 +4,8 @@
 // run also budgets or lists in its test table, including one without a budget entry, and the scripts whose budget entry is new or different from
 // the one at that base. It measures every budgeted script when `--all` is passed, when that base cannot be resolved or its budgets file cannot be
 // read, or when the counting preload, the budget rule, this tool or a test helper changed. `tools/check-quality.mjs` applies every budget.
-// Under `isswf-verify`, a selected script that a row of the same run already ran and passed is judged by that run's count.
+// Under `isswf-verify`, a selected script that a row of the same run already ran and passed is judged by that run's count. Every other
+// budgeted script with such a row is judged by its count alone, because a change outside tests/ can also move it.
 import { execFile, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -199,6 +200,15 @@ const counted =
         if (measurement) measurements[script] = measurement;
         return measurement !== undefined;
       });
+// These scripts ran beside other rows, so their time says little; only their count is judged, and none of them is started.
+const countOnly = Object.keys(budgets)
+  .filter((script) => rows !== undefined && !scripts.includes(script) && existsAtHead(script))
+  .filter((script) => {
+    const measurement = fromRow(script, rows);
+    if (measurement) measurements[script] = { ...measurement, timed: false };
+    return measurement !== undefined;
+  })
+  .sort();
 // The same pool and pool width as tools/check-quality.mjs, so a set of changed scripts costs one round of measurements instead of one run each.
 let failures = [];
 try {
@@ -216,7 +226,9 @@ try {
 
 const evaluation = evaluateScripts(
   Object.fromEntries(
-    scripts.filter((script) => Object.hasOwn(measurements, script)).map((script) => [script, measurements[script]]),
+    [...scripts, ...countOnly]
+      .filter((script) => Object.hasOwn(measurements, script))
+      .map((script) => [script, measurements[script]]),
   ),
   budgets,
 );
@@ -226,7 +238,7 @@ console.log(
     {
       status: failures.length + evaluation.failures.length === 0 ? 'PASS' : 'FAIL',
       measured: scripts,
-      ...(rows === undefined ? {} : { fromRows: counted }),
+      ...(rows === undefined ? {} : { fromRows: counted, countOnly }),
       scripts: evaluation.scripts,
       failures: [...failures, ...evaluation.failures],
       warnings: evaluation.warnings,
