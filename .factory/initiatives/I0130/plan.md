@@ -118,13 +118,13 @@ None.
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S, the messages of one read tool and one rule of the brief
 - Objective: A reviewer learns the size limit of the bound read tool before it loses a call, and a brief names the texts that quote what it changes
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: Open the pull request of the initiative and merge it on green CI; review V003 passes.
+- Next step: None.
 
 ### Acceptance
 
@@ -132,3 +132,9 @@ None.
 - The impact map of a brief includes the guides and instructions that quote what the job changes.
 - It works for a project of another kind, with tests for the tool.
 - The guides in both languages agree with it.
+
+### Evidence
+
+- Reviews V001, V002 and V003 pass. The full check passed at 0142afcb1dd9b0651a5971d50b7d01278071be19 (94 of 94).
+- Pull request #120 merged as bab7e15f1efcb626c69a603a618c4f190a9f93b5, with green CI on Linux and Windows at 6ec5d34679d9b5b9d3928c735fbc32fd1f5e5ba8 (run 51814155062).
+- merge risk: high (V003)
