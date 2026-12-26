@@ -2,6 +2,10 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
+## Unreleased
+
+- The record check reads `isswf-e2e` whole in the "Selected methods and required evidence" field of a brief. Before, it asked for an entry for `isswf-e`, which does not exist, and refused a correct attempt record.
+
 ## 1.14.3 (2026-12-26)
 
 - Setup asks once how your application starts and records it as the `## Start recipe` of `project-setup.md`; in a project already set up, the coordinator offers it once. The worker of a job that changes the running application then starts it with those commands only, observes the change and stops it.

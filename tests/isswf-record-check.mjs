@@ -2705,6 +2705,19 @@ assert.deepEqual(
   ],
   'a method the brief does not select does not count',
 );
+// The older brief field names its methods inside prose; a name with a digit is read whole.
+const olderBrief = '- Selected methods and required evidence: isswf-e2e: the journey with a simulated call.';
+const olderMessages = (body) =>
+  checkRecord({
+    path: recordPaths('A001.md')[0],
+    text: `${attempt([], attemptFields)}${body}`,
+    brief: olderBrief,
+    newRecord: true,
+  })
+    .violations.filter(({ code }) => code === 'method-application-missing')
+    .map(({ message }) => /selected method (\S+)/u.exec(message)?.[1]);
+assert.deepEqual(olderMessages(`- ${methodLabel} isswf-e2e: applied, see tests/journey.mjs\n`), []);
+assert.deepEqual(olderMessages(`- ${methodLabel} isswf-tdd: applied, see tests/journey.mjs\n`), ['isswf-e2e']);
 const bothReferences = [
   ['reference-application-missing', 'code-quality'],
   ['reference-application-missing', 'comments'],
