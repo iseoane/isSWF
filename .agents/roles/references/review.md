@@ -51,7 +51,7 @@ When the handoff has a `binary-files` line, `envelope.binaryFiles` lists the bin
 
 Make each check whose condition the change meets. A comment, a test name, a passing suite or the author's record does not replace it.
 
-- **What it no longer accepts:** when the change replaces or narrows a pattern, condition, parser or message, list the forms that the base accepted and follow each one through the candidate. A lost form that the brief does not drop is a defect, even if every new test passes.
+- **What it no longer accepts:** when the change replaces or narrows a pattern, condition, parser or message, list the forms that the base accepted or stated and follow each through the candidate. A lost form that real input can have and the objective keeps is a defect, even if every new test passes.
 - **One traced input:** before you report that a form is handled, follow one concrete value of it through the candidate's code and state the result. If you cannot, report that form as not verified.
 - **Steps to the end:** when the change gives or runs a sequence of steps, such as a remedy or a procedure, follow it from the state in which it is used. After a step that fails, suppose it corrected and go on: a later one can fail too.
 
