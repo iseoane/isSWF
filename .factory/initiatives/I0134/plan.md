@@ -10,6 +10,7 @@ Integration: initiative-branch
 - Coordinator 2026-12-26: C10 is confirmed. In a test repository, `isswf-integrate integrate` merged and closed a job whose correction had its review only on the job branch, and it read the merge risk of the older review on the base. J002 therefore goes on.
 - Coordinator 2026-12-26: J001 uses the command reader that the guards already use, `tokenize`, instead of a longer pattern. The same change covers the shell call of `codegraph`, which has the same defect with a second line.
 - Coordinator 2026-12-26: V001 of J001 found that the first version loses command forms that the old patterns read. Brief r2 lets the shared reader give a caller the quoted texts that it hides, only when the caller asks; the guards read as before. The scope and the budgets do not grow.
+- Coordinator 2026-12-26: retrospective skipped at close (no answer). The operator started I0135 before the offer was made, and can still ask for one.
 
 ## Proposals
 
