@@ -373,6 +373,27 @@ try {
     assert.equal(existsSync(f.worktree), true);
   }
 
+  // Commits V002, a passing review of `from`..head, only on the job branch: `integrate` refuses, changes nothing and says to publish it.
+  const refusedForBranchReview = async (f, { from, uncovered }) => {
+    const code = f.head,
+      record = `${JOBS}/J001/V002.md`,
+      text = `# review\n\n- Base commit SHA: ${from}\n- Candidate commit SHA, or reproducible snapshot identity: ${code}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`;
+    await put(f.worktree, record, text);
+    git(f.worktree, 'add', '-A');
+    git(f.worktree, 'commit', '-qm', 'docs: V002');
+    f.head = git(f.worktree, 'rev-parse', 'HEAD');
+    git(f.worktree, 'push', '-q', 'origin', f.branch);
+    const before = initiativeTip(f),
+      main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-covered', JSON.stringify(result));
+    assert.deepEqual(result.uncovered, uncovered);
+    assert.deepEqual(result.missing, [`${record} on origin/main`]);
+    assert.match(result.next, /commit the missing records to origin\/main and push them, and rerun this command/u);
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    return { record, text };
+  };
   // A base review names the candidate it reviewed: code commits after it stay uncovered and integrate refuses.
   {
     const f = await optedIn({ recordsOnBase: true, recordsOnBranch: false, extra: true }),
@@ -386,6 +407,8 @@ try {
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     assert.equal(existsSync(f.worktree), true);
+    // The review of that commit does not count either while only the job branch holds it.
+    await refusedForBranchReview(f, { from: f.candidate, uncovered: [f.head] });
   }
   // An uncovered commit that is already on the base branch is reported apart from the job's own commits, with the sync step.
   {
@@ -408,36 +431,11 @@ try {
     assert.equal(existsSync(f.worktree), true);
   }
 
-  // The latest review is only on the job branch, so the job waits until that record is on the base: after a correction (`extra`), and after a second review of the same commits, which leaves nothing uncovered.
-  for (const extra of [true, false]) {
-    const f = await optedIn({ recordsOnBranch: false, extra });
-    const code = f.head,
-      record = `${JOBS}/J001/V002.md`,
-      text = `# review\n\n- Base commit SHA: ${extra ? f.candidate : f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${code}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`;
-    await put(
-      f.project,
-      `.git/isswf/verification-stamps/${code}.json`,
-      JSON.stringify({
-        candidate: code,
-        tier: 'job',
-        base: git(f.project, 'merge-base', code, 'origin/main'),
-        checks: [],
-      }),
-    );
-    await put(f.worktree, record, text);
-    git(f.worktree, 'add', '-A');
-    git(f.worktree, 'commit', '-qm', 'docs: V002');
-    f.head = git(f.worktree, 'rev-parse', 'HEAD');
-    git(f.worktree, 'push', '-q', 'origin', f.branch);
-    const before = initiativeTip(f),
-      main = originMain(f);
-    const result = await integrate({ ...asJob(f), gh: noGh().gh });
-    assert.equal(result.code, 'not-covered', JSON.stringify(result));
-    assert.deepEqual(result.uncovered, extra ? [code] : []);
-    assert.deepEqual(result.missing, [`${record} on origin/main`]);
-    assert.match(result.next, /commit the missing records to origin\/main and push them, and rerun this command/u);
-    assert.equal(initiativeTip(f), before);
-    assert.equal(originMain(f), main);
+  // A second review of the same commits leaves nothing uncovered, and the job still waits until that review is on the base.
+  {
+    const f = await optedIn({ recordsOnBranch: false });
+    const before = initiativeTip(f);
+    const { record, text } = await refusedForBranchReview(f, { from: f.base, uncovered: [] });
     forgeCommit(f, { [record]: text }, 'docs: V002');
     const published = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(published.ok, true, JSON.stringify(published));
