@@ -13,17 +13,18 @@ Integration: initiative-branch
 
 ## Proposals
 
-None.
+- P1: correct `PLAN_EDIT_COMMAND` in `tools/isswf-memory-use-core.mjs`, which misses common forms of running `isswf-plan-edit.mjs` and accepts commands that edit no plan (exam C09, reproduced on `main`).
+- P2: find out whether `isswf-integrate` can merge a job with a review record that only its branch holds, and correct `reviewCoverage` if so (exam C10, by reading only).
 
 ## J001
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M, 12 review calls for each configuration, and their scoring
 - Objective: Know how many known defects the reviewer finds and how many false alarms it raises, with the same cases for every configuration
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: None.
-- Next step: Run the 12 reviews with the current configuration, score them and show the result to the operator.
+- Blocker: Operator question: "Do I run the 8 defective cases and C12 with Opus at medium effort, 9 reviews plus the repetitions of the cases that change?"
+- Next step: After the answer, run that round, or write the attempt record and close the job with the first result.
 
 ### Acceptance
 
@@ -34,4 +35,4 @@ None.
 
 ### Evidence
 
-None.
+- First round, Opus at low effort, 12 reviews: [results-opus-low.md](results-opus-low.md). 5 of 8 defects detected, 1 underrated and 2 missed; only one valid clean case, so false alarms are not measured.
