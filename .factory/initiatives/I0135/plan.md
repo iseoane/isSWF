@@ -27,7 +27,7 @@ None.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write cases.md with the checked cases.
+- Next step: Write the attempt record and close.
 
 ### Acceptance
 
@@ -37,7 +37,7 @@ None.
 
 ### Evidence
 
-None.
+- [cases.md](cases.md): eight defective and four clean cases, checked again on Linux, with 32 to 48 reviews proposed for J002.
 
 ## J002
 
@@ -47,7 +47,7 @@ None.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
 - Blocker: J001 is not completed.
-- Next step: Starts when J001 is completed.
+- Next step: The operator answers the cases and the number of reviews.
 
 ### Acceptance
 
