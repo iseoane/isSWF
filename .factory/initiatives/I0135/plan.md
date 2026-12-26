@@ -15,6 +15,7 @@ Integration: initiative-branch
 - Coordinator 2026-12-26: the rules come from these four cases, so an improvement on them alone proves little. J001 therefore prepares cases that no rule was written from, clean ones included.
 - Operator 2026-12-26: start of I0135: "Arranca la iniciativa". The exam of J002 still waits for the operator's answer to its cases and number of reviews.
 - Operator 2026-12-26: the 12 cases and 32 to 48 reviews with Opus at medium effort: "Ok".
+- Operator 2026-12-26: after the comparison of J002 and before P1 is decided, a retrospective across initiatives: "Ok sería como una retro aplicada que abarca más de una inciativa no?". It groups by kind the defects that first reviews found since I0108, and says which ones the worker could have found before the handoff. It is analysis only and changes no rule.
 
 ## Proposals
 
