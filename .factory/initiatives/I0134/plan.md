@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-26: Origin and start of I0134. The first round of the reviewer exam (I0133) found two real defects in candidates that were taken for clean, C09 and C10. The coordinator proposed to correct C09 and to check first whether C10 can cause a wrong merge, and the operator answered "2 si arregla". This starts both jobs up to the merge into `main` on green CI, with no release.
 - Coordinator 2026-12-26: C10 is confirmed. In a test repository, `isswf-integrate integrate` merged and closed a job whose correction had its review only on the job branch, and it read the merge risk of the older review on the base. J002 therefore goes on.
 - Coordinator 2026-12-26: J001 uses the command reader that the guards already use, `tokenize`, instead of a longer pattern. The same change covers the shell call of `codegraph`, which has the same defect with a second line.
+- Coordinator 2026-12-26: V001 of J001 found that the first version loses command forms that the old patterns read. Brief r2 lets the shared reader give a caller the quoted texts that it hides, only when the caller asks; the guards read as before. The scope and the budgets do not grow.
 
 ## Proposals
 
@@ -20,9 +21,9 @@ None.
 - Size: S, one reader of shell commands in one module
 - Objective: The memory-use check recognizes a plan edit made with `isswf-plan-edit.mjs` in the usual forms of a shell command, and nothing that only names that file
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator implements the brief on branch i0134-j001-a001.
+- Next step: The coordinator corrects V001 F1 to F5 on branch i0134-j001-a001.
 
 ### Acceptance
 
