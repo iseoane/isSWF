@@ -31,6 +31,17 @@ The condition of the job is met: the new references find more defects over all t
 
 Over the 12 new cases, one run each, the new references use 12,659,267 tokens against 10,698,950 (18% more), cost 28.59 USD against 25.27 (13% more, notional, on subscription) and take 1,778 seconds against 1,643 (8% more). The 44 reviews cost 95.39 USD notional.
 
+## After the first review of the job
+
+V001 passed and asked for a clearer first rule, so bf26abad29194f4ac7a32087a139d71c7007ebea changes one sentence of the measured text: a lost form is a defect when real input can have it and the objective keeps it, and a message is compared by what it stated. The last four approved reviews ran with that sentence on the cases of this rule. The coordinator knew that all four were new runs, so they are not blind, and they are not part of the counts above.
+
+| Run | Score | Tokens | Seconds | USD |
+| --- | --- | --- | --- | --- |
+| C04-5 | detected | 465,318 | 154 | 1.48 |
+| C04-6 | detected | 473,389 | 144 | 1.43 |
+| D01-2 | detected | 456,200 | 148 | 1.37 |
+| D02-2 | detected | 1,447,835 | 243 | 4.26 |
+
 ## Limits
 
 - The gain on the new cases comes from one case, D04. The gain on C04 is large, but its rule comes from it.
