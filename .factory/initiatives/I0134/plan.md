@@ -39,13 +39,13 @@ None.
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one rule of the coverage core
 - Objective: A job of an initiative branch merges only when its reviews on the base branch cover it
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Starts when J001 is integrated.
+- Next step: The coordinator implements the brief on branch i0134-j002-a001.
 
 ### Acceptance
 
