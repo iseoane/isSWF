@@ -21,13 +21,13 @@ None.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, records only and no review call
 - Objective: A second set of cases, chosen before the references change, that shows whether a new rule helps outside the cases it came from
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the attempt record and close.
+- Next step: None.
 
 ### Acceptance
 
@@ -38,6 +38,7 @@ None.
 ### Evidence
 
 - [cases.md](cases.md): eight defective and four clean cases, checked again on Linux, with 32 to 48 reviews proposed for J002.
+- Attempt [A001](jobs/J001/A001.md). The brief requires no independent review.
 
 ## J002
 
@@ -46,7 +47,7 @@ None.
 - Objective: The reviewer's references ask for the four checks that the exam showed missing, and the change stays only if the measurement supports it
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: J001 is not completed.
+- Blocker: The operator has not answered the cases and the number of reviews.
 - Next step: The operator answers the cases and the number of reviews.
 
 ### Acceptance
