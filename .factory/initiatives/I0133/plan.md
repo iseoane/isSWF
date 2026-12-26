@@ -21,13 +21,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, 12 review calls for each configuration, and their scoring
 - Objective: Know how many known defects the reviewer finds and how many false alarms it raises, with the same cases for every configuration
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the attempt record and close.
+- Next step: None.
 
 ### Acceptance
 
@@ -40,3 +40,5 @@ Integration: initiative-branch
 
 - First round, Opus at low effort, 12 reviews: [results-opus-low.md](results-opus-low.md). 5 of 8 defects detected, 1 underrated and 2 missed; only one valid clean case, so false alarms are not measured.
 - Second round, Opus at medium effort, 9 reviews, and 12 repetitions: [results-opus-medium.md](results-opus-medium.md). First pass: medium 6 of 8, low 5 of 8. In the repetitions of the three cases that change, medium detects 5 of 6 and low 1 of 6, for about 11% more cost.
+- Attempt [A001](jobs/J001/A001.md). The brief requires no independent review. Medium effort ran 9 of the 12 cases, by the operator's decision, because three are not valid clean cases.
+- Close verification: the CI run 51937087498 at b2bd99290b410c70a3cfdce4f74570899149cc9e.
