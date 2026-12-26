@@ -467,16 +467,29 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
       if (!facts.covered) {
         const uncovered = report?.uncovered.map((item) => item.commit);
         detail.uncovered = uncovered;
+        const steps = [];
+        // The base branch is what judges an initiative-branch job, so a review that only its branch holds is not read.
+        const unpublished = git(root, ['ls-tree', '--name-only', head, dir])
+          .stdout.split(/\r?\n/u)
+          .map((path) => path.split('/').pop())
+          .filter((name) => /^V\d{3}\.md$/u.test(name) && !names.includes(name));
+        if (unpublished.length) {
+          detail.missing = unpublished.map((name) => `${dir}${name} on ${held}`);
+          steps.push(`commit the missing records to ${held} and push them`);
+        }
         // A commit that already reached the base branch needs no review here: the branch starts from that base once it is synced.
         const onBase = uncovered?.filter(
           (commit) => git(root, ['merge-base', '--is-ancestor', commit, upstream], { check: false }).status === 0,
         );
         if (onBase?.length) {
           detail.onBase = onBase;
-          detail.next = target
-            ? `merge ${base} into ${target.branch}, then merge ${target.branch} into ${branch}, and rerun this command`
-            : `merge ${base} into ${branch}, and rerun this command`;
+          steps.push(
+            target
+              ? `merge ${base} into ${target.branch}, then merge ${target.branch} into ${branch}`
+              : `merge ${base} into ${branch}`,
+          );
         }
+        if (steps.length) detail.next = `${steps.join(', then ')}, and rerun this command`;
       }
     } catch (error) {
       facts.covered = false;

@@ -7,6 +7,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - Setup asks once how your application starts and records it as the `## Start recipe` of `project-setup.md`; in a project already set up, the coordinator offers it once. The worker of a job that changes the running application then starts it with those commands only, observes the change and stops it.
 - The coordinator tells you in a few lines what to look at yourself, in the pull request of an initiative and when it closes: what is hardest to undo, how it was checked, what was not checked and what was decided without you.
 - The note about using Engram and Codegraph recognizes a plan edit or a `codegraph` call on a later line of a shell command, behind an assignment or with a variable in the path, and no longer takes a test of the same name, `node --check` or a quoted text for a plan edit.
+- `isswf-integrate integrate` no longer merges a job of an initiative branch whose latest review is only on the job branch. It refuses with `not-covered`, lists the review under `missing` and says to publish it on the base branch.
 
 ## 1.14.2 (2026-12-25)
 
