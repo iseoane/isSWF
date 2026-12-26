@@ -17,13 +17,13 @@ None.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one reader of shell commands in one module
 - Objective: The memory-use check recognizes a plan edit made with `isswf-plan-edit.mjs` in the usual forms of a shell command, and nothing that only names that file
 - Depends on: None
 - Brief: [brief-r2.md](jobs/J001/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator corrects V001 F1 to F5 on branch i0134-j001-a001.
+- Next step: None.
 
 ### Acceptance
 
@@ -34,6 +34,8 @@ None.
 ### Evidence
 
 None.
+- V002 pass at ed02ef081b14d2a4dfaa833a83c69d9de03725b1; job tier clean at 95d48966fb6b43bc1e0228c7e56c963dec46a420 (58 passed); the memory-use check reads shell commands with the reader of the shell guard
+- merge risk: medium (V002)
 
 ## J002
 
