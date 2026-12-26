@@ -125,11 +125,12 @@ Ask once whether the project has visual surfaces: paths whose change alters what
 
 Ask once how the project's application starts, so that a job can check its change in the running application. Prepare the proposal from the project's own manifests, scripts and guides, and start nothing during setup. Write a `## Start recipe` section in `<selected-state>/project-setup.md` only with what the operator approves, as one of these:
 
-- The recipe: the start command, the services and test data it needs, the observable sign that it is ready, one basic check, how to stop it, and the platforms where it works. When the project has several applications, one recipe for each. Name the environment variables it needs, never a secret value. State any effect outside the machine: a job needs separate permission for it.
+- The recipe: the start command, the services and test data it needs, the observable sign that it is ready, one basic check, how to stop it, and the platforms where it works. When the project has several applications, one recipe for each. Name the environment variables it needs, never a secret value. State any effect outside the machine: a job needs separate permission for it. End the recipe with `Approved: operator <date>`, and write a new date when the operator approves a change.
 - `Not applicable: <reason>`, for a project with nothing to start, such as a library.
 - `Declined: <date>`, when the operator says no.
+- `No answer: <date>`, when the operator was asked and did not answer.
 
-Any of the three settles the question; do not ask again unless the operator wants to change it. A recorded recipe is not proof that the application starts.
+Any of the four settles the question; do not ask again unless the operator wants to change it. A recorded recipe is not proof that the application starts.
 
 In the same question, ask whether CI or quality configuration lives in paths isSWF does not know: `<selected-state>/project-guards.json` (`docs/en/integration.md`, "Job integration") is optional. In it too, offer the `lockedInstalls` list: the project's own locked installs as exact commands, with the lockfile kept fixed and install scripts off (`docs/en/guards.md`, "Declared locked installs"), which the package guard allows and worktree preparation runs once they are on the base branch. Write it only from the operator's answer, and keep an existing file unless the operator asks to change it.
 
