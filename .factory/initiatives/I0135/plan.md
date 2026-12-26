@@ -16,6 +16,7 @@ Integration: initiative-branch
 - Operator 2026-12-26: start of I0135: "Arranca la iniciativa". The exam of J002 still waits for the operator's answer to its cases and number of reviews.
 - Operator 2026-12-26: the 12 cases and 32 to 48 reviews with Opus at medium effort: "Ok".
 - Operator 2026-12-26: after the comparison of J002 and before P1 is decided, a retrospective across initiatives: "Ok sería como una retro aplicada que abarca más de una inciativa no?". It groups by kind the defects that first reviews found since I0108, and says which ones the worker could have found before the handoff. It is analysis only and changes no rule.
+- Coordinator 2026-12-26: the [retrospective](../../retrospectives/2026-12-26-first-reviews-i0108-i0134.md) finds that P1 as written reaches 15 to 22 of 52 defects. Question to the operator: replace P1 by two rules for the worker (probe the inputs of code that judges input; follow the steps that the change writes) and start I0136 with one small job, up to the merge into `main` on green CI? No answer yet.
 
 ## Proposals
 
@@ -44,13 +45,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M, a short change of instructions and its measurement
 - Objective: The reviewer's references ask for the four checks that the exam showed missing, and the change stays only if the measurement supports it
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: None.
-- Next step: Independent review of branch i0135-j002-a001; the comparison is done and meets the condition for the merge.
+- Blocker: The operator's decision on P1, which the close of the initiative needs.
+- Next step: With the decision on P1, the coordinator closes I0135 with the CI run of `main` at e56cee4f54b02d7fbf8fed8c8ba7e1f52761610e.
 
 ### Acceptance
 
@@ -62,3 +63,4 @@ Integration: initiative-branch
 ### Evidence
 
 - [results.md](results.md): over all runs of the new cases, the new references detect 9 of 10 defects and the old ones 6 of 10, with no false alarm in either.
+- Reviews [V001](jobs/J002/V001.md) and [V002](jobs/J002/V002.md) pass. Pull request #125 merged as e56cee4f54b02d7fbf8fed8c8ba7e1f52761610e on green CI at 1090d89013c983d710352cef394331c8d7ad0512, on Linux and Windows.
