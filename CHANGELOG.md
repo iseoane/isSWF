@@ -9,6 +9,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - The note about using Engram and Codegraph recognizes a plan edit or a `codegraph` call on a later line of a shell command, behind an assignment or with a variable in the path, and no longer takes a test of the same name, `node --check` or a quoted text for a plan edit.
 - `isswf-integrate integrate` no longer merges a job of an initiative branch while the job branch holds a review that the base branch lacks. It refuses with `not-covered`, lists the review under `missing` and says to publish it on the base branch.
 - The reviewer compares what a changed pattern accepted before with what it accepts now, follows one input before it calls a form handled, and follows a sequence of steps past its first failure. An instruction that the change makes false blocks when a reader who follows it would act wrongly.
+- Before the handoff, a worker that changes a check, guard, parser or classifier runs it on what real producers write, on inputs it must refuse and on what it accepted before, and reports each result. A worker that writes steps, such as a remedy, follows them to the end.
 
 ## 1.14.2 (2026-12-25)
 
