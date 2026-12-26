@@ -408,6 +408,42 @@ try {
     assert.equal(existsSync(f.worktree), true);
   }
 
+  // The review of the last correction is only on the job branch, so the job waits until that record is on the base.
+  {
+    const f = await optedIn({ recordsOnBranch: false, extra: true });
+    const code = f.head,
+      record = `${JOBS}/J001/V002.md`,
+      text = `# review\n\n- Base commit SHA: ${f.candidate}\n- Candidate commit SHA, or reproducible snapshot identity: ${code}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`;
+    await put(
+      f.project,
+      `.git/isswf/verification-stamps/${code}.json`,
+      JSON.stringify({
+        candidate: code,
+        tier: 'job',
+        base: git(f.project, 'merge-base', code, 'origin/main'),
+        checks: [],
+      }),
+    );
+    await put(f.worktree, record, text);
+    git(f.worktree, 'add', '-A');
+    git(f.worktree, 'commit', '-qm', 'docs: V002');
+    f.head = git(f.worktree, 'rev-parse', 'HEAD');
+    git(f.worktree, 'push', '-q', 'origin', f.branch);
+    const before = initiativeTip(f),
+      main = originMain(f);
+    const result = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(result.code, 'not-covered', JSON.stringify(result));
+    assert.deepEqual(result.uncovered, [code]);
+    assert.deepEqual(result.missing, [`${record} on origin/main`]);
+    assert.match(result.next, /commit the missing records to origin\/main and push them, and rerun this command/u);
+    assert.equal(initiativeTip(f), before);
+    assert.equal(originMain(f), main);
+    forgeCommit(f, { [record]: text }, 'docs: V002');
+    const published = await integrate({ ...asJob(f), gh: noGh().gh });
+    assert.equal(published.ok || published.code === 'initiative-close-required', true, JSON.stringify(published));
+    assert.notEqual(initiativeTip(f), before, 'the job merged once its review was on the base');
+  }
+
   // A base review naming an unrelated candidate covers none of the job's commits.
   {
     const f = await optedIn({ recordsOnBase: true, recordsOnBranch: false }),
