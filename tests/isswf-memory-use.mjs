@@ -86,6 +86,9 @@ for (const command of [
   'cd /w/p\ncodegraph explore x',
   'CI=1 codegraph explore x',
   'found="$(codegraph explore "where is X")"',
+  '"$HOME/.local/bin/codegraph" explore x',
+  'echo "result: $(codegraph explore x)"',
+  'echo "a $(date) b $(cd p && codegraph explore "x y") c"',
 ]) {
   assert.deepEqual(
     unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }),
@@ -99,6 +102,8 @@ for (const command of [
   'cat tools/codegraph-notes.md',
   'echo not-codegraph',
   'git commit -m "x; codegraph explore"',
+  String.raw`git commit -m "note: \"cd p && codegraph explore x\" works"`,
+  `echo 'result: $(codegraph explore x)'`,
 ]) {
   assert.deepEqual(
     unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }),
@@ -128,6 +133,15 @@ const planEdits = [
   { tool: 'Bash', command: 'node "$ROOT/tools/isswf-plan-edit.mjs" replace I0108' },
   { tool: 'Bash', command: 'out="$(node tools/isswf-plan-edit.mjs replace "I0108")"' },
   { tool: 'Bash', command: 'node --import ./setup.mjs isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: '"$NVM_BIN/node" tools/isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'cd /w/isswf/tools && node ./isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'T=/w/isswf/tools; node $T/isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'node "$T/isswf-plan-edit.mjs" replace I0108' },
+  { tool: 'Bash', command: 'node $(git rev-parse --show-toplevel)/tools/isswf-plan-edit.mjs replace I0108' },
+  {
+    tool: 'Bash',
+    command: 'node "$(git rev-parse --show-toplevel)/tools/isswf-plan-edit.mjs" --project "$(pwd)" replace I0108',
+  },
 ];
 for (const edit of planEdits) {
   assert.deepEqual(gaps([edit, engram]), { unused: ['Codegraph'], late: ['Engram'] }, JSON.stringify(edit));
@@ -182,6 +196,9 @@ for (const edit of [
   { tool: 'Bash', command: 'node tests/isswf-plan-edit.mjs .' },
   { tool: 'Bash', command: 'node "$ROOT/tests/isswf-plan-edit.mjs" .' },
   { tool: 'Bash', command: 'git commit -m "fix (node tools/isswf-plan-edit.mjs)"' },
+  { tool: 'Bash', command: 'git commit -m "$(date) fix" -m "see (node tools/isswf-plan-edit.mjs)"' },
+  { tool: 'Bash', command: 'node $(git rev-parse --show-toplevel)/tests/isswf-plan-edit.mjs .' },
+  { tool: 'Bash', command: 'node $(cat script.txt) /w/isswf/tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node --check tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node -c tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node -v\ncat tools/isswf-plan-edit.mjs' },
