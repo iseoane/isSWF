@@ -16,11 +16,13 @@ Integration: initiative-branch
 - Operator 2026-12-26: start of I0135: "Arranca la iniciativa". The exam of J002 still waits for the operator's answer to its cases and number of reviews.
 - Operator 2026-12-26: the 12 cases and 32 to 48 reviews with Opus at medium effort: "Ok".
 - Operator 2026-12-26: after the comparison of J002 and before P1 is decided, a retrospective across initiatives: "Ok sería como una retro aplicada que abarca más de una inciativa no?". It groups by kind the defects that first reviews found since I0108, and says which ones the worker could have found before the handoff. It is analysis only and changes no rule.
-- Coordinator 2026-12-26: the [retrospective](../../retrospectives/2026-12-26-first-reviews-i0108-i0134.md) finds that P1 as written reaches 15 to 22 of 52 defects. Question to the operator: replace P1 by two rules for the worker (probe the inputs of code that judges input; follow the steps that the change writes) and start I0136 with one small job, up to the merge into `main` on green CI? No answer yet.
+- Coordinator 2026-12-26: the [retrospective](../../retrospectives/2026-12-26-first-reviews-i0108-i0134.md) finds that P1 as written reaches 15 to 22 of 52 defects. Question to the operator: replace P1 by two rules for the worker (probe the inputs of code that judges input; follow the steps that the change writes) and start I0136 with one small job, up to the merge into `main` on green CI?
+- Operator 2026-12-26: answer to that question: "Ok". P1 is replaced by the two rules for the worker, which I0136 takes, and I0136 starts up to the merge into `main` on green CI, with no release.
+- Coordinator 2026-12-26: retrospective skipped at close (no answer). The operator started I0136 before the offer was made, and can still ask for one.
 
 ## Proposals
 
-- P1: a short check of the worker's own change before it hands off, with the same rules that J002 gives the reviewer and one canonical text for both. The worker can run code, so it can prove what the reviewer only reads. Since I0108 the first review failed 29 of 104 jobs of a worker and 8 of 25 done by the coordinator, and the worker's references ask for none of the four checks in full. It is a separate change, so that J002 measures one thing. The operator accepted recording it on 2026-12-26 ("Ok a la propuesta") and decides it with the result of J002.
+- P1: a short check of the worker's own change before it hands off, with the same rules that J002 gives the reviewer and one canonical text for both. The worker can run code, so it can prove what the reviewer only reads. Since I0108 the first review failed 29 of 104 jobs of a worker and 8 of 25 done by the coordinator, and the worker's references ask for none of the four checks in full. It is a separate change, so that J002 measures one thing. The operator accepted recording it on 2026-12-26 ("Ok a la propuesta") and decides it with the result of J002. Accepted 2026-12-26 by the operator; I0136 J001 takes it as two rules for the worker instead of the check written here.
 
 ## J001
 
@@ -45,13 +47,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: awaiting-human
+- Status: completed
 - Size: M, a short change of instructions and its measurement
 - Objective: The reviewer's references ask for the four checks that the exam showed missing, and the change stays only if the measurement supports it
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: The operator's decision on P1, which the close of the initiative needs.
-- Next step: With the decision on P1, the coordinator closes I0135 with the CI run of `main` at e56cee4f54b02d7fbf8fed8c8ba7e1f52761610e.
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -64,3 +66,4 @@ Integration: initiative-branch
 
 - [results.md](results.md): over all runs of the new cases, the new references detect 9 of 10 defects and the old ones 6 of 10, with no false alarm in either.
 - Reviews [V001](jobs/J002/V001.md) and [V002](jobs/J002/V002.md) pass. Pull request #125 merged as e56cee4f54b02d7fbf8fed8c8ba7e1f52761610e on green CI at 1090d89013c983d710352cef394331c8d7ad0512, on Linux and Windows.
+- CI of `main` is green on Linux and Windows at the merge commit (run 51951278362) and at 8f6a70c737b20d0f995c263c1f6f3612a0ef05a1: [close-verification.json](close-verification.json).
