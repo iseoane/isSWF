@@ -408,12 +408,12 @@ try {
     assert.equal(existsSync(f.worktree), true);
   }
 
-  // The review of the last correction is only on the job branch, so the job waits until that record is on the base.
-  {
-    const f = await optedIn({ recordsOnBranch: false, extra: true });
+  // The latest review is only on the job branch, so the job waits until that record is on the base: after a correction (`extra`), and after a second review of the same commits, which leaves nothing uncovered.
+  for (const extra of [true, false]) {
+    const f = await optedIn({ recordsOnBranch: false, extra });
     const code = f.head,
       record = `${JOBS}/J001/V002.md`,
-      text = `# review\n\n- Base commit SHA: ${f.candidate}\n- Candidate commit SHA, or reproducible snapshot identity: ${code}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`;
+      text = `# review\n\n- Base commit SHA: ${extra ? f.candidate : f.base}\n- Candidate commit SHA, or reproducible snapshot identity: ${code}\n- Aggregate verdict, copied verbatim from the reviewer's report header: pass\n`;
     await put(
       f.project,
       `.git/isswf/verification-stamps/${code}.json`,
@@ -433,14 +433,15 @@ try {
       main = originMain(f);
     const result = await integrate({ ...asJob(f), gh: noGh().gh });
     assert.equal(result.code, 'not-covered', JSON.stringify(result));
-    assert.deepEqual(result.uncovered, [code]);
+    assert.deepEqual(result.uncovered, extra ? [code] : []);
     assert.deepEqual(result.missing, [`${record} on origin/main`]);
     assert.match(result.next, /commit the missing records to origin\/main and push them, and rerun this command/u);
     assert.equal(initiativeTip(f), before);
     assert.equal(originMain(f), main);
     forgeCommit(f, { [record]: text }, 'docs: V002');
     const published = await integrate({ ...asJob(f), gh: noGh().gh });
-    assert.equal(published.ok || published.code === 'initiative-close-required', true, JSON.stringify(published));
+    assert.equal(published.ok, true, JSON.stringify(published));
+    assert.equal(published.state, 'closed');
     assert.notEqual(initiativeTip(f), before, 'the job merged once its review was on the base');
   }
 
