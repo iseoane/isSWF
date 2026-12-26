@@ -18,7 +18,7 @@ Integration: initiative-branch
 
 ## Proposals
 
-None.
+- P1: a short check of the worker's own change before it hands off, with the same rules that J002 gives the reviewer and one canonical text for both. The worker can run code, so it can prove what the reviewer only reads. Since I0108 the first review failed 29 of 104 jobs of a worker and 8 of 25 done by the coordinator, and the worker's references ask for none of the four checks in full. It is a separate change, so that J002 measures one thing. The operator accepted recording it on 2026-12-26 ("Ok a la propuesta") and decides it with the result of J002.
 
 ## J001
 
