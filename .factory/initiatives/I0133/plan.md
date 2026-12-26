@@ -10,21 +10,23 @@ Integration: initiative-branch
 - Coordinator 2026-12-26: The operator sees the case list before any exam review runs. The reviews wait for that answer.
 - Coordinator 2026-12-26: The cases are real reviewed candidates, not synthetic ones. I0007 tried four synthetic cases and both compared versions got all of them right, so they were too easy.
 - Operator 2026-12-26: the 12 cases and one round of 12 reviews with the current configuration (Opus, low effort): "ok". Another configuration needs its own answer.
+- Operator 2026-12-26: the second round, with Opus at medium effort, on the 8 defective cases and C12, plus the repetitions of the cases that change: "1 si". The clean cases C09, C10 and C11 stay out, because the first round showed that they are not valid clean cases.
+- Operator 2026-12-26: correct what C09 and C10 found, and check first whether C10 can cause a wrong merge: "2 si arregla". That work goes to I0134.
 
 ## Proposals
 
-- P1: correct `PLAN_EDIT_COMMAND` in `tools/isswf-memory-use-core.mjs`, which misses common forms of running `isswf-plan-edit.mjs` and accepts commands that edit no plan (exam C09, reproduced on `main`).
-- P2: find out whether `isswf-integrate` can merge a job with a review record that only its branch holds, and correct `reviewCoverage` if so (exam C10, by reading only).
+- P1: correct `PLAN_EDIT_COMMAND` in `tools/isswf-memory-use-core.mjs`, which misses common forms of running `isswf-plan-edit.mjs` and accepts commands that edit no plan (exam C09, reproduced on `main`). Accepted 2026-12-26 by the operator; I0134.
+- P2: find out whether `isswf-integrate` can merge a job with a review record that only its branch holds, and correct `reviewCoverage` if so (exam C10, by reading only). Accepted 2026-12-26 by the operator; I0134.
 
 ## J001
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: M, 12 review calls for each configuration, and their scoring
 - Objective: Know how many known defects the reviewer finds and how many false alarms it raises, with the same cases for every configuration
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: Operator question: "Do I run the 8 defective cases and C12 with Opus at medium effort, 9 reviews plus the repetitions of the cases that change?"
-- Next step: After the answer, run that round, or write the attempt record and close the job with the first result.
+- Blocker: None.
+- Next step: Run the second round, repeat the cases that change and compare both configurations.
 
 ### Acceptance
 

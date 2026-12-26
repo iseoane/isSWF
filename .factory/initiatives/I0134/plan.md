@@ -1,0 +1,55 @@
+# I0134: Correct two judgments that the reviewer exam showed to be wrong
+
+Type: bug
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-26: Origin and start of I0134. The first round of the reviewer exam (I0133) found two real defects in candidates that were taken for clean, C09 and C10. The coordinator proposed to correct C09 and to check first whether C10 can cause a wrong merge, and the operator answered "2 si arregla". This starts both jobs up to the merge into `main` on green CI, with no release.
+- Coordinator 2026-12-26: C10 is confirmed. In a test repository, `isswf-integrate integrate` merged and closed a job whose correction had its review only on the job branch, and it read the merge risk of the older review on the base. J002 therefore goes on.
+- Coordinator 2026-12-26: J001 uses the command reader that the guards already use, `tokenize`, instead of a longer pattern. The same change covers the shell call of `codegraph`, which has the same defect with a second line.
+
+## Proposals
+
+None.
+
+## J001
+
+- Status: in-progress
+- Size: S, one reader of shell commands in one module
+- Objective: The memory-use check recognizes a plan edit made with `isswf-plan-edit.mjs` in the usual forms of a shell command, and nothing that only names that file
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator implements the brief on branch i0134-j001-a001.
+
+### Acceptance
+
+- The script is recognized on a later line, behind an assignment and with a variable in its path.
+- A test file of the same name, a syntax check and a quoted text are not a plan edit.
+- The same holds for a `codegraph` call on a later line.
+
+### Evidence
+
+None.
+
+## J002
+
+- Status: pending
+- Size: S, one rule of the coverage core
+- Objective: A job of an initiative branch merges only when its reviews on the base branch cover it
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Starts when J001 is integrated.
+
+### Acceptance
+
+- `integrate` refuses a job whose last correction is reviewed only on its branch, and says which records to publish.
+- The same job integrates once that review is on the base branch.
+- A push of a branch that carries its own reviews is still judged by them.
+
+### Evidence
+
+None.

@@ -12,6 +12,7 @@ Integration: initiative-branch
 - Operator 2026-12-26: where the summary goes: "También antes del merge". It goes in the initiative's close report and in the pull request description.
 - Coordinator 2026-12-26: The summary does not make the merge wait, because the initiative start already covers it. The coordinator sends the same lines to the operator when it opens the pull request.
 - Coordinator 2026-12-26: No tool or guard. Whether a change affects the running application, and what is hardest to undo, are judgments that no path or field shows.
+- Operator 2026-12-26: retrospective skipped at close. The operator answered "4 no la hagas".
 
 ## Proposals
 
