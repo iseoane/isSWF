@@ -12,11 +12,11 @@
       },
       "isswf:isswf-reviewer": {
         "model": "opus",
-        "effort": "low"
+        "effort": "medium"
       },
       "isswf-reviewer": {
         "model": "opus",
-        "effort": "low"
+        "effort": "medium"
       },
       "isswf:isswf-researcher": {
         "model": "sonnet",
