@@ -1,19 +1,21 @@
 // No Node imports and no `process` access, like tools/isswf-compaction-core.mjs. The Claude settings hook
 // (isswf-memory-use-claude-hook.mjs) and the Pi extension supply the availability report and the session's calls.
 // The note is advice in observe mode (the default); in enforce mode the Claude hook sends it as the reason of one block per stop sequence.
+import { nodeScript, tokenize } from './isswf-command-core.mjs';
 import { lineSplitter } from './token-native-transcript-core.mjs';
 
 const ENGRAM_TOOL = /^(?:mcp__(?:plugin_engram_)?engram__|mem_)/u;
 const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
-// `codegraph` in command position (start, or after `;`, `&`, `|`, `(`), optionally behind a path and a Windows suffix; `grep codegraph` or `codegraph-notes.md` is not a call.
-const CODEGRAPH_COMMAND = /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?codegraph(?:\.(?:exe|cmd|bat))?(?=["']?(?:\s|$))/iu;
 // A plan or brief file under a state directory, in `/` or `\\` form; the edit tools of Claude (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) and Pi (`edit`, `write`).
 const PLAN_PATH =
   /(?:^|[\\/])\.(?:factory|isswf)[\\/]initiatives[\\/][^\\/]+[\\/](?:plan\.md|jobs[\\/][^\\/]+[\\/]brief-r\d+\.md)$/u;
 const EDIT_TOOL = /^(?:edit|write|multiedit|notebookedit)$/iu;
-// `node` running the plan-edit script, in command position; other shell edits of a plan are not recognised.
-const PLAN_EDIT_COMMAND =
-  /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?node(?:\.exe)?["']?\s+(?:-\S+\s+)*["']?[^;&|"']*isswf-plan-edit\.mjs(?=["']?(?:\s|$))/iu;
+// The plan-edit script in any folder but `tests`, which holds its test.
+const PLAN_EDIT_SCRIPT = /^(?!(?:.*[\\/])?tests[\\/][^\\/]*$)(?:.*[\\/])?isswf-plan-edit\.mjs$/iu;
+// With one of these, `node` checks the script or runs other code instead of the script.
+const NODE_RUNS_NO_SCRIPT = /^(?:-c|--check|-e|--eval|-p|--print|-pe)(?:=|$)/u;
+// The file names that make a quoted path worth reading.
+const CALLED_FILE = /^(?:(?:codegraph|node)(?:\.(?:exe|cmd|bat))?|isswf-plan-edit\.mjs)$/iu;
 // The agent definitions that list the memory tools; the reviewer reads the bound candidate instead.
 const MEMORY_CHILD = /^(?:isswf:)?isswf-(?:worker|researcher|planner)$/u;
 
@@ -57,12 +59,58 @@ export function callsFromTranscript(text) {
   return calls;
 }
 
+// The reader hides a double-quoted text that holds a variable or a substitution. When it is a path to one of the files, its last folder and its name are read.
+function calledFile(quoted) {
+  if (!quoted.startsWith('"') || !quoted.includes('$')) return undefined;
+  const [folder, name] = quoted.slice(1, -1).split(/[\\/]/u).slice(-2);
+  return CALLED_FILE.test(name ?? '') ? `${folder}/${name}` : undefined;
+}
+
+/**
+ * Whether a segment of the call's shell command satisfies `matches`, read as the shell guard reads it, so quoted text and heredoc bodies are not commands.
+ * A substitution inside double quotes does run, so its text is read too. Only a command that holds `name` is read, and one that cannot be read matches
+ * nothing, because this check must not stop a session.
+ */
+function runs({ tool, command }, name, matches) {
+  const holdsName = (text) => text.toLowerCase().includes(name);
+  if (!command || !holdsName(command)) return false;
+  const options = { bash: /^bash$/iu.test(tool), readQuoted: calledFile };
+  const substitutions = [];
+  try {
+    return (
+      tokenize(command, { ...options, onSubstitution: (text) => substitutions.push(text) }).some(matches) ||
+      substitutions.some((text) => holdsName(text) && tokenize(text, options).some(matches))
+    );
+  } catch {
+    return false;
+  }
+}
+
+const isCodegraphCommand = (call) => runs(call, 'codegraph', ({ command }) => command === 'codegraph');
+
+const runsPlanEdit = (args) => {
+  const script = nodeScript(args);
+  return (
+    PLAN_EDIT_SCRIPT.test(script ?? '') &&
+    !args.slice(0, args.indexOf(script)).some((arg) => NODE_RUNS_NO_SCRIPT.test(arg))
+  );
+};
+
+const isPlanEditCommand = (call) =>
+  runs(call, 'isswf-plan-edit.mjs', ({ command, args, words, before, depth }, index, segments) => {
+    if (command === 'node') return runsPlanEdit(args);
+    // In `node $(...)/tools/isswf-plan-edit.mjs` the reader ends the `node` segment at the substitution, and the rest of the path starts a new one.
+    // It keeps no space after `)`, so an absolute path given as a separate argument there reads the same.
+    if (before !== ')' || !/^[\\/]/u.test(words[0] ?? '')) return false;
+    const opened = segments.slice(0, index).findLast((segment) => segment.depth === depth);
+    return opened?.command === 'node' && opened.after === '(' && runsPlanEdit([...opened.args, words[0]]);
+  });
+
 /** The tools, by display name, that at least one of `calls` (`{ tool, command? }`) used. */
 function usedMemoryTools(calls) {
   const used = [];
   if (calls.some((call) => ENGRAM_TOOL.test(call.tool))) used.push('Engram');
-  if (calls.some((call) => CODEGRAPH_TOOL.test(call.tool) || CODEGRAPH_COMMAND.test(call.command ?? '')))
-    used.push('Codegraph');
+  if (calls.some((call) => CODEGRAPH_TOOL.test(call.tool) || isCodegraphCommand(call))) used.push('Codegraph');
   return used;
 }
 
@@ -77,8 +125,7 @@ function unusedMemoryTools({ available, calls = [] }) {
     .map(([name]) => name);
 }
 
-const isPlanEdit = (call) =>
-  (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || PLAN_EDIT_COMMAND.test(call.command ?? '');
+const isPlanEdit = (call) => (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || isPlanEditCommand(call);
 
 /** Whether `call` matters to `memoryUseGaps`: a memory tool call or a plan or brief edit. A host that keeps its calls in memory can keep only these. */
 export function isMemoryUseCall(call) {
