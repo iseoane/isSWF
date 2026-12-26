@@ -12,6 +12,7 @@ Integration: initiative-branch
 - Operator 2026-12-26: the 12 cases and one round of 12 reviews with the current configuration (Opus, low effort): "ok". Another configuration needs its own answer.
 - Operator 2026-12-26: the second round, with Opus at medium effort, on the 8 defective cases and C12, plus the repetitions of the cases that change: "1 si". The clean cases C09, C10 and C11 stay out, because the first round showed that they are not valid clean cases.
 - Operator 2026-12-26: correct what C09 and C10 found, and check first whether C10 can cause a wrong merge: "2 si arregla". That work goes to I0134.
+- Operator 2026-12-26: the Claude reviewer goes to Opus at medium effort for now, in this repository only, and the coordinator prepares an initiative on the reviewer's references: "Ok", to the question "¿Preparo una iniciativa para esto y pongo `medium` entretanto?". Preparing it starts no review call.
 
 ## Proposals
 
@@ -26,7 +27,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Run the second round, repeat the cases that change and compare both configurations.
+- Next step: Write the attempt record and close.
 
 ### Acceptance
 
@@ -38,3 +39,4 @@ Integration: initiative-branch
 ### Evidence
 
 - First round, Opus at low effort, 12 reviews: [results-opus-low.md](results-opus-low.md). 5 of 8 defects detected, 1 underrated and 2 missed; only one valid clean case, so false alarms are not measured.
+- Second round, Opus at medium effort, 9 reviews, and 12 repetitions: [results-opus-medium.md](results-opus-medium.md). First pass: medium 6 of 8, low 5 of 8. In the repetitions of the three cases that change, medium detects 5 of 6 and low 1 of 6, for about 11% more cost.
