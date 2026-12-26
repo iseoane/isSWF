@@ -15,10 +15,11 @@ Integration: initiative-branch
 - Coordinator 2026-12-26: the rules come from these four cases, so an improvement on them alone proves little. J001 therefore prepares cases that no rule was written from, clean ones included.
 - Operator 2026-12-26: start of I0135: "Arranca la iniciativa". The exam of J002 still waits for the operator's answer to its cases and number of reviews.
 - Operator 2026-12-26: the 12 cases and 32 to 48 reviews with Opus at medium effort: "Ok".
+- Operator 2026-12-26: after the comparison of J002 and before P1 is decided, a retrospective across initiatives: "Ok sería como una retro aplicada que abarca más de una inciativa no?". It groups by kind the defects that first reviews found since I0108, and says which ones the worker could have found before the handoff. It is analysis only and changes no rule.
 
 ## Proposals
 
-None.
+- P1: a short check of the worker's own change before it hands off, with the same rules that J002 gives the reviewer and one canonical text for both. The worker can run code, so it can prove what the reviewer only reads. Since I0108 the first review failed 29 of 104 jobs of a worker and 8 of 25 done by the coordinator, and the worker's references ask for none of the four checks in full. It is a separate change, so that J002 measures one thing. The operator accepted recording it on 2026-12-26 ("Ok a la propuesta") and decides it with the result of J002.
 
 ## J001
 
@@ -49,7 +50,7 @@ None.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the rules on branch i0135-j002-a001 and runs the comparison.
+- Next step: Independent review of branch i0135-j002-a001; the comparison is done and meets the condition for the merge.
 
 ### Acceptance
 
@@ -60,4 +61,4 @@ None.
 
 ### Evidence
 
-None.
+- [results.md](results.md): over all runs of the new cases, the new references detect 9 of 10 defects and the old ones 6 of 10, with no false alarm in either.
