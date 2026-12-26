@@ -14,6 +14,7 @@ Integration: initiative-branch
   - C08: one run reports a first failure in a sequence of steps and not the second one. The rule about variants covers inputs of a parser, not the steps of a sequence.
 - Coordinator 2026-12-26: the rules come from these four cases, so an improvement on them alone proves little. J001 therefore prepares cases that no rule was written from, clean ones included.
 - Operator 2026-12-26: start of I0135: "Arranca la iniciativa". The exam of J002 still waits for the operator's answer to its cases and number of reviews.
+- Operator 2026-12-26: the 12 cases and 32 to 48 reviews with Opus at medium effort: "Ok".
 
 ## Proposals
 
@@ -42,13 +43,13 @@ None.
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M, a short change of instructions and its measurement
 - Objective: The reviewer's references ask for the four checks that the exam showed missing, and the change stays only if the measurement supports it
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: The operator has not answered the cases and the number of reviews.
-- Next step: The operator answers the cases and the number of reviews.
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator writes the rules on branch i0135-j002-a001 and runs the comparison.
 
 ### Acceptance
 
