@@ -19,13 +19,13 @@ None.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, instruction and guide text only, with no code
 - Objective: A project can record how its application starts and jobs use it, and the operator gets a short summary of what to look at before the merge and at the close
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements the brief on branch i0132-j001-a001.
+- Next step: None.
 
 ### Acceptance
 
@@ -37,4 +37,7 @@ None.
 
 ### Evidence
 
-None.
+- Review V001 failed with one blocking finding, which was corrected; V002 passes. The full check passed at f39bc87c06d1b6024f7dec7c4d897c62f6d20947 (94 of 94).
+- Pull request #123 merged as bab54cdb095928c71a2fca6f670d75b6c80fd959, with green CI on Linux and Windows at f39bc87c06d1b6024f7dec7c4d897c62f6d20947 (run 51922983818).
+- merge risk: high (V002), by the mechanical floor of `.agents/roles/worker.md`; the start of I0132 covers it.
+- Close verification: the CI run 51923972264 at bab54cdb095928c71a2fca6f670d75b6c80fd959, which runs the full check. Two local runs at that commit failed under load: 92 of 94 with test timeouts beside the I0133 reviews, and 93 of 94 with a time budget of `tests/isswf-integrate-initiative.mjs` at 85 % beside another project's build. The plugin test and that test passed alone.
