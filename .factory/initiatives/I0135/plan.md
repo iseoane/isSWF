@@ -1,0 +1,60 @@
+# I0135: Improve the reviewer's references and measure the change
+
+Type: maintenance
+
+Integration: initiative-branch
+
+## Decisions
+
+- 2026-12-26: Origin of I0135. After the reviewer exam (I0133) the operator asked: "Puede ser mas problema de reviewer o sus referencias más que del modelo/esfuerzo?". The coordinator compared the reports with the references and found that three of the four cases with misses point to the instructions or to the reviewer's means. The operator answered "Ok" to preparing this initiative. That prepares the plan and starts no job and no review call.
+- Coordinator 2026-12-26: what the reports show, for the design of J002.
+  - C06: all six runs find the same defect in the same place. Only the severity changes. `review.md` asks for a demonstrated violation or a material risk, and does not say how to grade an instruction that the change leaves stale.
+  - C04: every run misses it, and the reports state that no earlier detection is lost, which is false. No reference asks to compare what a changed pattern accepted before with what it accepts now.
+  - C07: three runs state that a path with either slash is handled. The reviewer reads and cannot run code, and no reference asks it to trace one concrete input before it says so.
+  - C08: one run reports a first failure in a sequence of steps and not the second one. The rule about variants covers inputs of a parser, not the steps of a sequence.
+- Coordinator 2026-12-26: the rules come from these four cases, so an improvement on them alone proves little. J001 therefore prepares cases that no rule was written from, clean ones included.
+
+## Proposals
+
+None.
+
+## J001
+
+- Status: pending
+- Size: S, records only and no review call
+- Objective: A second set of cases, chosen before the references change, that shows whether a new rule helps outside the cases it came from
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Blocker: The operator has not started this initiative.
+- Next step: The operator starts I0135.
+
+### Acceptance
+
+- The set holds defective cases and clean ones that the exam of I0133 did not use, with their answers and the scoring rules of I0133 written before any review.
+- Each clean case has a stronger sign than "passed and never fixed", because two of the three valid clean cases of I0133 held a real defect.
+- The operator sees the cases and the number of reviews before any of them runs.
+
+### Evidence
+
+None.
+
+## J002
+
+- Status: pending
+- Size: M, a short change of instructions and its measurement
+- Objective: The reviewer's references ask for the four checks that the exam showed missing, and the change stays only if the measurement supports it
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Blocker: The operator has not started this initiative.
+- Next step: Starts when J001 is completed.
+
+### Acceptance
+
+- The references state how to grade an instruction or guide that the change leaves stale, ask what a changed pattern, condition or message no longer accepts, ask for one traced input before a form is reported as handled, and ask to follow a sequence of steps past its first failure.
+- Each rule has one canonical place and holds for a project of any kind, and the texts that a reviewer must read do not grow in total.
+- The old and the new references run with the same model and effort on the new cases, and the new ones also on C04, C06, C07 and C08, with repetitions, because one run is not a stable measure.
+- The result gives detections, underrated defects, false alarms and cost for both versions, and the change is merged only if it finds more without more false alarms.
+
+### Evidence
+
+None.
