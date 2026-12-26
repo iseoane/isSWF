@@ -1,0 +1,50 @@
+{
+  "schema": "isswf.close-verification",
+  "schemaVersion": 1,
+  "source": "ci",
+  "initiative": "I0136",
+  "head": "c47ad1c71dfba124f0b07aaff7ab1b0d7dabab3f",
+  "runUrl": "https://github.com/iseoane/isSWF/actions/runs/51965210860",
+  "checks": [
+    {
+      "id": "Classify changed paths",
+      "status": "passed"
+    },
+    {
+      "id": "Portable checks",
+      "status": "passed"
+    },
+    {
+      "id": "Package and host discovery (ubuntu-latest)",
+      "status": "passed"
+    },
+    {
+      "id": "Package and host discovery (windows-latest)",
+      "status": "passed"
+    },
+    {
+      "id": "Package and host discovery - review handoff and preparation (ubuntu-latest)",
+      "status": "passed"
+    },
+    {
+      "id": "Package and host discovery - acpx dispatch launcher (ubuntu-latest)",
+      "status": "passed"
+    },
+    {
+      "id": "Dependency audit",
+      "status": "passed"
+    },
+    {
+      "id": "Package and host discovery - acpx dispatch launcher (windows-latest)",
+      "status": "passed"
+    },
+    {
+      "id": "Package and host discovery - review handoff and preparation (windows-latest)",
+      "status": "passed"
+    },
+    {
+      "id": "Platform checks",
+      "status": "passed"
+    }
+  ]
+}

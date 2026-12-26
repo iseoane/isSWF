@@ -16,13 +16,13 @@ None.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: XS, two rules in one file that change no contract, permission or record format
 - Objective: Before the handoff, the worker runs the inputs that its check must judge and follows the steps that its change writes
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator integrates the reviewed job into `initiative/I0136`, runs the initiative tier and opens the pull request.
+- Next step: None.
 
 ### Acceptance
 
@@ -33,3 +33,5 @@ None.
 ### Evidence
 
 - Attempt [A001](jobs/J001/A001.md) and review [V001](jobs/J001/V001.md): pass at 375192e4b852f23d9c7eb8104b40f952e0b82d80, with one note that needs no change.
+- The initiative tier passed at 40d5cd3341c0fa63b56588055adb55fcea05f39f (94 of 94); an earlier run there passed 93, with only a time budget over the limit under load.
+- Pull request #126 merged as c47ad1c71dfba124f0b07aaff7ab1b0d7dabab3f, with green CI on Linux and Windows at 40d5cd3341c0fa63b56588055adb55fcea05f39f and on `main`: [close-verification.json](close-verification.json).
