@@ -34,6 +34,8 @@ El coordinador proporciona el alcance, el directorio de trabajo, el presupuesto 
 4. El flujo del trabajo decide si hace falta una revisión independiente ([flujo de un trabajo](integration.md#flujo-de-un-trabajo), [revisión](review.md)).
 5. Por defecto, cada trabajo aceptado se fusiona en `initiative/<ID>` y la iniciativa abre un único pull request ([integración de un trabajo](integration.md#integración-de-un-trabajo)). Iniciar una iniciativa cubre fusionar su trabajo en la rama base con la CI en verde; iniciar un solo trabajo o una sola funcionalidad no.
 
+Cuando se abre ese pull request, y otra vez al cerrar la iniciativa, el coordinador te dice en pocas líneas qué mirar tú: qué es más difícil de deshacer, cómo se comprobó, qué no se comprobó y qué se decidió sin ti. Las mismas líneas abren la descripción del pull request. El merge no espera tu respuesta cuando tu inicio ya lo cubre, así que di al empezar si quieres aprobarlo tú.
+
 Para ver en qué punto está el trabajo, usa los comandos de [Desde el código fuente](#desde-el-código-fuente) o la [instantánea de iniciativas](status-and-usage.md#instantánea-de-iniciativas).
 
 ## Desde el código fuente
