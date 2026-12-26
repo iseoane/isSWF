@@ -50,7 +50,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the rules on branch i0135-j002-a001 and runs the comparison.
+- Next step: Independent review of branch i0135-j002-a001; the comparison is done and meets the condition for the merge.
 
 ### Acceptance
 
@@ -61,4 +61,4 @@ Integration: initiative-branch
 
 ### Evidence
 
-None.
+- [results.md](results.md): over all runs of the new cases, the new references detect 9 of 10 defects and the old ones 6 of 10, with no false alarm in either.
