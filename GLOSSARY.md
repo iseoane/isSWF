@@ -112,3 +112,7 @@ _Avoid_: project registry or discovery; it lists only what setup recorded and gr
 **Review handoff**:
 The exact `base..candidate` diff file, its byte count and SHA-256, and the `isswf.handoff/1` envelope that `tools/isswf-handoff.mjs review` writes for a reviewer without bound git-evidence tools. The dispatch guard checks them before a reviewer starts; checking them grants nothing.
 _Avoid_: session handoff (a different, unbuilt mode) or the compact handoff that closes a functional unit.
+
+**Start recipe**:
+The operator-approved section of `project-setup.md` that says how to start the project's application, tell that it is ready, check it and stop it. A brief that carries it covers only those commands.
+_Avoid_: treating a start command found in the repository as permission to run it.

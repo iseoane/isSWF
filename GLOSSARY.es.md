@@ -112,3 +112,7 @@ _Avoid_: registro de proyectos o descubrimiento; solo lista lo que la configurac
 **Handoff de revisión**:
 El archivo con el diff exacto `base..candidate`, su número de bytes y su SHA-256, y el sobre `isswf.handoff/1` que escribe `tools/isswf-handoff.mjs review` para un revisor sin herramientas de evidencia de Git vinculadas. La guarda de despacho los comprueba antes de que empiece un revisor; comprobarlos no concede nada.
 _Avoid_: handoff de sesión (otro modo, aún no construido) o el handoff compacto que cierra una unidad funcional.
+
+**Receta de arranque** (*start recipe*):
+Sección de `project-setup.md`, aprobada por el operador, que dice cómo arrancar la aplicación del proyecto, saber que está lista, comprobarla y detenerla. Un brief que la incluye cubre solo esos comandos.
+_Avoid_: tratar un comando de arranque encontrado en el repositorio como permiso para ejecutarlo.

@@ -18,6 +18,8 @@ The last job is the one whose close would complete every job. `isswf-integrate i
 6. **Push the records-only commit** to the base under the records-only grant, then remove the job's worktree and branch only under the operator's explicit authorization (see [durable work](../../../../docs/durable-work.md)).
 
 7. **Write the close report.**
+   - Include the lines that [What to look at yourself](../../isswf-pr/references/pr-description.md#what-to-look-at-yourself) defines, updated with anything found after the pull request opened.
+
    - End with one line proposing a short retrospective (`isswf-retrospective`) of that initiative; it runs only after the operator accepts, analyzed by an `isswf-researcher` as the [retrospective procedure](../../../roles/references/retrospective.md#who-analyzes) says.
    - Record the answer as one line in the initiative's plan `## Decisions`: when the operator declines, `Operator <date>: retrospective skipped at close.`; when the operator accepts, `Operator <date>: retrospective accepted.` with the record path once written; when the operator does not answer before the next work starts, `Coordinator <date>: retrospective skipped at close (no answer).` Any text, such as the operator's words, goes after the form's closing period; the plan commit guard refuses a near-miss line (`... skipped at close ("1 no").`).
    - That line is a records-only commit too.

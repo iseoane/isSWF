@@ -91,6 +91,8 @@ Assess whether the candidate meets the accepted product objective and each appli
 
 When the handoff carries a `visual-surfaces` line, open the before and after captures the attempt's `Visual captures:` field names and assess under Spec whether the visible result matches the brief. A `visual-surfaces-without-captures` line means the candidate changes a recorded visual surface without that evidence: report it as a Spec finding. Spec passes on the visible result without captures only when the attempt's `not applicable` reason shows, from the diff, that nothing visible changed.
 
+When the brief carries a start recipe, assess under Spec whether the attempt shows the application started at the candidate and the changed behavior observed. A missing run, or one at another commit whose code differs, is missing evidence; a reported failed start is a failed check. Do not start the application yourself.
+
 ## Risk-based probes
 
 Choose probes based on changed behavior, affected users, and plausible impact. Do not run every probe for every change.

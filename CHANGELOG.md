@@ -2,6 +2,11 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
+## Unreleased
+
+- Setup asks once how your application starts and records it as the `## Start recipe` of `project-setup.md`; in a project already set up, the coordinator offers it once. The worker of a job that changes the running application then starts it with those commands only, observes the change and stops it.
+- The coordinator tells you in a few lines what to look at yourself, in the pull request of an initiative and when it closes: what is hardest to undo, how it was checked, what was not checked and what was decided without you.
+
 ## 1.14.2 (2026-12-25)
 
 - A reviewer with bound evidence learns before the first call how much of a file one call returns, and a refusal for size says how to read the file in parts and which `length` always fits. Before, it said "Use a smaller bound or chunk", or gave only a reason code.
