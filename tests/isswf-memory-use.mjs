@@ -83,6 +83,8 @@ for (const command of [
   'cd p && codegraph.exe explore x',
   String.raw`"C:\Program Files\cg\codegraph.cmd" explore x`,
   '/usr/local/bin/codegraph explore x',
+  'cd /w/p\ncodegraph explore x',
+  'CI=1 codegraph explore x',
 ]) {
   assert.deepEqual(
     unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }),
@@ -91,7 +93,12 @@ for (const command of [
   );
 }
 // A command that only mentions the word, or a file whose name contains it, is not a call.
-for (const command of ['grep codegraph README.md', 'cat tools/codegraph-notes.md', 'echo not-codegraph']) {
+for (const command of [
+  'grep codegraph README.md',
+  'cat tools/codegraph-notes.md',
+  'echo not-codegraph',
+  'git commit -m "x; codegraph explore"',
+]) {
   assert.deepEqual(
     unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }),
     ['Codegraph'],
@@ -114,6 +121,10 @@ const planEdits = [
   { tool: 'write', path: String.raw`D:\p\.factory\initiatives\I0002\jobs\J010\brief-r12.md` },
   { tool: 'Bash', command: 'node /w/isswf/tools/isswf-plan-edit.mjs --project /w/p replace I0108' },
   { tool: 'bash', command: String.raw`cd p && node.exe "C:\isswf\tools\isswf-plan-edit.mjs" add-job` },
+  { tool: 'Bash', command: 'cd /w/p\nnode /w/isswf/tools/isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'ISSWF=1 node tools/isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'node "$ROOT"/tools/isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'node --import ./setup.mjs isswf-plan-edit.mjs replace I0108' },
 ];
 for (const edit of planEdits) {
   assert.deepEqual(gaps([edit, engram]), { unused: ['Codegraph'], late: ['Engram'] }, JSON.stringify(edit));
@@ -165,6 +176,14 @@ for (const edit of [
   { tool: 'Read', path: plan },
   { tool: 'Bash', command: 'grep -n x tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'cat tools/isswf-plan-edit.mjs' },
+  { tool: 'Bash', command: 'node tests/isswf-plan-edit.mjs .' },
+  { tool: 'Bash', command: 'node --check tools/isswf-plan-edit.mjs' },
+  { tool: 'Bash', command: 'node -c tools/isswf-plan-edit.mjs' },
+  { tool: 'Bash', command: 'node -v\ncat tools/isswf-plan-edit.mjs' },
+  { tool: 'Bash', command: 'node other.mjs tools/isswf-plan-edit.mjs' },
+  { tool: 'Bash', command: `node -e 'load("x")' tools/isswf-plan-edit.mjs` },
+  { tool: 'Bash', command: 'git commit -m "docs: then; node tools/isswf-plan-edit.mjs set"' },
+  { tool: 'Bash', command: "cat > notes.md <<'EOF'\nnode tools/isswf-plan-edit.mjs set\nEOF" },
 ])
   assert.deepEqual(gaps([edit, engram, codegraph]), { unused: [], late: [] }, JSON.stringify(edit));
 
