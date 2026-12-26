@@ -26,7 +26,7 @@
   - `.agents/skills/isswf-coordinator/references/brief.md:31`: the brief rule for visual surfaces, the model for the new one.
   - `.agents/roles/worker.md:37`: step 5, the checks of the worker. `:56` says that only the brief sets permissions, so the brief carries the recipe.
   - `.agents/roles/references/review.md:92`: how the reviewer assesses captures.
-  - `.agents/skills/isswf-pr/references/pr-description.md:5`: the sections of a description. `.agents/skills/isswf-coordinator/references/closing.md:33`: step 7, the close report.
+  - `.agents/skills/isswf-pr/references/pr-description.md:5`: the sections of a description. `.agents/skills/isswf-coordinator/references/closing.md:20`: step 7, the close report.
   - Consumers of these texts: `tests/skill-rules.mjs`, `tests/host-portability.mjs`, `tests/initiative-retrospective.mjs` and `tests/stale-statements.mjs`.
   - Guides: `docs/en/installation.md:245`, `docs/en/operations.md:29`, the same places in `docs/es/`, both glossaries and `CHANGELOG.md`.
 - Included paths or behavior:
