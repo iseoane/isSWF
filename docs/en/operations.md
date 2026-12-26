@@ -34,6 +34,8 @@ The coordinator supplies scope, working directory, budget and checks, then verif
 4. The job's flow decides whether an independent review is needed ([job flow](integration.md#job-flow), [review](review.md)).
 5. By default each accepted job is merged into `initiative/<ID>`, and the initiative opens one pull request ([job integration](integration.md#job-integration)). Starting an initiative covers merging its work into the base branch on green CI; starting one job or one feature does not.
 
+When that pull request opens, and again when the initiative closes, the coordinator tells you in a few lines what to look at yourself: what is hardest to undo, how it was checked, what was not checked and what was decided without you. The same lines open the pull request description. The merge does not wait for your answer when your start already covers it, so say at the start if you want to approve it yourself.
+
 To see where the work stands at any point, use the commands of [From a source checkout](#from-a-source-checkout) or the [initiative snapshot](status-and-usage.md#initiative-snapshot).
 
 ## From a source checkout

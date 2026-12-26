@@ -7,7 +7,7 @@ The last job is the one whose close would complete every job. `isswf-integrate i
 ## Steps
 
 1. **Merge the code.**
-   - Initiative-branch flow (default): after the last job's `isswf-integrate integrate` merged it into `initiative/<ID>` and refused, leave the job open. Stamp the initiative branch head with `isswf-verify --tier initiative`, open one pull request from `initiative/<ID>` to the base and merge it with `isswf-integrate initiative` on green CI at its exact head.
+   - Initiative-branch flow (default): after the last job's `isswf-integrate integrate` merged it into `initiative/<ID>` and refused, leave the job open. Stamp the initiative branch head with `isswf-verify --tier initiative`, open one pull request from `initiative/<ID>` to the base, whose body starts with [What to look at yourself](../../isswf-pr/references/pr-description.md#what-to-look-at-yourself), send the operator those lines without waiting, and merge it with `isswf-integrate initiative` on green CI at its exact head.
    - Per-job-pr flow (`Integration: per-job-pr`): merge the last job's pull request by hand on green CI at its exact head (`gh pr merge <n> --merge --match-head-commit <head>`), because `isswf-integrate integrate` refuses before merging.
 
 2. **Record the close verification** on the base at its head, with the working tree clean outside `<state directory>/initiatives/`. Run `node <factory-root>/tools/isswf-verify.mjs --project <absolute project path> --tier initiative --record <ID>`, or, when the checks run as a CI workflow or are limited to other platforms, write a `source: "ci"` record by hand with its `runUrl` and the run's head SHA after the run passes. Every check must be `passed`; the guard refuses a `not run` one. The record is `<state directory>/initiatives/<ID>/close-verification.json`.
@@ -18,6 +18,8 @@ The last job is the one whose close would complete every job. `isswf-integrate i
 6. **Push the records-only commit** to the base under the records-only grant, then remove the job's worktree and branch only under the operator's explicit authorization (see [durable work](../../../../docs/durable-work.md)).
 
 7. **Write the close report.**
+   - Include the lines that [What to look at yourself](../../isswf-pr/references/pr-description.md#what-to-look-at-yourself) defines, updated with anything found after the pull request opened.
+
    - End with one line proposing a short retrospective (`isswf-retrospective`) of that initiative; it runs only after the operator accepts, analyzed by an `isswf-researcher` as the [retrospective procedure](../../../roles/references/retrospective.md#who-analyzes) says.
    - Record the answer as one line in the initiative's plan `## Decisions`: when the operator declines, `Operator <date>: retrospective skipped at close.`; when the operator accepts, `Operator <date>: retrospective accepted.` with the record path once written; when the operator does not answer before the next work starts, `Coordinator <date>: retrospective skipped at close (no answer).` Any text, such as the operator's words, goes after the form's closing period; the plan commit guard refuses a near-miss line (`... skipped at close ("1 no").`).
    - That line is a records-only commit too.
