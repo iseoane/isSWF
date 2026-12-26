@@ -47,7 +47,7 @@ const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]
 const MAX_NESTING = 50;
 
 // The index of the quote that closes the one at `start`, or -1. A `$( )` inside double quotes is read as a command of its own.
-function quoteEnd(text, start, ansi, memo, depth, literal) {
+function quoteEnd(text, start, ansi, memo, depth, literal, hooks) {
   const known = memo.get(start);
   if (known !== undefined) return known;
   const quote = text[start];
@@ -70,8 +70,9 @@ function quoteEnd(text, start, ansi, memo, depth, literal) {
         break;
       }
     } else if (quote === '"' && c === '$' && text[i + 1] === '(') {
-      const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1, literal).end : -1;
+      const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1, literal, hooks).end : -1;
       if (close < 0) break;
+      hooks.onSubstitution?.(text.slice(i + 2, close));
       i = close;
     }
   }
@@ -98,7 +99,7 @@ function skipBodies(text, at, delimiters) {
  * words and the operators that end a segment. From the `(` at `from`, `depth > 0`, it stops at the matching `)` and returns its index
  * as `end`, or -1 when there is none. A quote that nothing closes is a literal character, so what follows it is still read.
  */
-function scan(text, from, memo, depth, literal) {
+function scan(text, from, memo, depth, literal, hooks) {
   const tokens = [];
   let word = '';
   // An empty quoted string leaves `word` empty but starts a word, so a `#` after it is no comment.
@@ -136,10 +137,11 @@ function scan(text, from, memo, depth, literal) {
         i++;
       } else add(c);
     } else if (c === '"' || c === "'") {
-      const end = quoteEnd(text, i, !literal && c === "'" && word.endsWith('$'), memo, depth, literal);
+      const end = quoteEnd(text, i, !literal && c === "'" && word.endsWith('$'), memo, depth, literal, hooks);
       if (end < 0) add(c);
       else {
-        add(maskQuoted(text.slice(i, end + 1)));
+        const quoted = text.slice(i, end + 1);
+        add(hooks.readQuoted?.(quoted) ?? maskQuoted(quoted));
         i = end;
       }
     } else if (c === '#' && !inWord && !arithmetic) {
@@ -196,7 +198,7 @@ function scan(text, from, memo, depth, literal) {
   return { tokens, end: -1 };
 }
 
-const lex = (command, literal) => scan(command, 0, new Map(), 0, literal).tokens;
+const lex = (command, literal, hooks) => scan(command, 0, new Map(), 0, literal, hooks).tokens;
 
 export const basename = (word) =>
   word
@@ -298,7 +300,7 @@ function parseGit(args, vars) {
   return git;
 }
 
-function segmentsOf(command, literal) {
+function segmentsOf(command, literal, hooks) {
   const segments = [];
   const loops = [];
   let nextId = 0;
@@ -380,7 +382,7 @@ function segmentsOf(command, literal) {
     segments.push(segment);
   };
 
-  for (const token of lex(command, literal)) {
+  for (const token of lex(command, literal, hooks)) {
     if (token.word !== undefined) {
       if ((current[0] ?? token.word) !== 'do') dropAwaiting();
       current.push(token.word);
@@ -427,8 +429,10 @@ function segmentsOf(command, literal) {
 
 // Bash escapes with a backslash and PowerShell keeps it. The text does not tell which shell runs it, so a command where that moves a quote or joins two lines is read both ways.
 const AMBIGUOUS = /\\(?:"|\r?\n)/u;
-const readings = (command) =>
-  AMBIGUOUS.test(command) ? [segmentsOf(command), segmentsOf(command, true)] : [segmentsOf(command)];
+const readings = (command, { bash = false, ...hooks } = {}) =>
+  !bash && AMBIGUOUS.test(command)
+    ? [segmentsOf(command, false, hooks), segmentsOf(command, true, hooks)]
+    : [segmentsOf(command, false, hooks)];
 
 /**
  * Splits a command into segments, those of the Bash reading first and then the ones only the PowerShell reading has (`readings`), on `&&`, `||`, `;`, `|`, `&` and newlines, after setting aside heredocs, comments and quoted text in the order the shell reads them.
@@ -438,9 +442,12 @@ const readings = (command) =>
  * Every segment also has `cd`, the directories that earlier `cd` and `pushd` segments at the same depth moved to, as typed
  * (`null` when not literal; a `$NAME` or `${NAME}` word is literal when an earlier `NAME=value` or `export NAME=value` segment at the
  * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
+ *
+ * The guards call it without `options`. A caller that needs more can ask for: `bash`, only the Bash reading; `readQuoted(quoted)`, the characters to
+ * read in place of a quoted string, or undefined to hide it as usual; and `onSubstitution(text)`, called with the text of each `$(...)` inside double quotes.
  */
-export function tokenize(command) {
-  const [segments, other = []] = readings(command);
+export function tokenize(command, options) {
+  const [segments, other = []] = readings(command, options);
   const key = ({ raw, cd }) => JSON.stringify([raw, cd]);
   const known = new Set(segments.map(key));
   return [...segments, ...other.filter((segment) => !known.has(key(segment)))];
@@ -790,7 +797,7 @@ const NODE_VALUE_FLAGS = new Set([
   '--env-file-if-exists',
 ]);
 // Node runs the first operand that is not one of its own flags as the script.
-function nodeScript(args) {
+export function nodeScript(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--') return args[i + 1];
