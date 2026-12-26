@@ -790,7 +790,7 @@ const NODE_VALUE_FLAGS = new Set([
   '--env-file-if-exists',
 ]);
 // Node runs the first operand that is not one of its own flags as the script.
-function nodeScript(args) {
+export function nodeScript(args) {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--') return args[i + 1];

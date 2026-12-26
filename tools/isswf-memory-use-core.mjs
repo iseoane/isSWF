@@ -1,19 +1,22 @@
 // No Node imports and no `process` access, like tools/isswf-compaction-core.mjs. The Claude settings hook
 // (isswf-memory-use-claude-hook.mjs) and the Pi extension supply the availability report and the session's calls.
 // The note is advice in observe mode (the default); in enforce mode the Claude hook sends it as the reason of one block per stop sequence.
+import { nodeScript, tokenize } from './isswf-command-core.mjs';
 import { lineSplitter } from './token-native-transcript-core.mjs';
 
 const ENGRAM_TOOL = /^(?:mcp__(?:plugin_engram_)?engram__|mem_)/u;
 const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
-// `codegraph` in command position (start, or after `;`, `&`, `|`, `(`), optionally behind a path and a Windows suffix; `grep codegraph` or `codegraph-notes.md` is not a call.
-const CODEGRAPH_COMMAND = /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?codegraph(?:\.(?:exe|cmd|bat))?(?=["']?(?:\s|$))/iu;
 // A plan or brief file under a state directory, in `/` or `\\` form; the edit tools of Claude (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`) and Pi (`edit`, `write`).
 const PLAN_PATH =
   /(?:^|[\\/])\.(?:factory|isswf)[\\/]initiatives[\\/][^\\/]+[\\/](?:plan\.md|jobs[\\/][^\\/]+[\\/]brief-r\d+\.md)$/u;
 const EDIT_TOOL = /^(?:edit|write|multiedit|notebookedit)$/iu;
-// `node` running the plan-edit script, in command position; other shell edits of a plan are not recognised.
-const PLAN_EDIT_COMMAND =
-  /(?:^|[;&|(])\s*["']?(?:[^;&|"']*[\\/])?node(?:\.exe)?["']?\s+(?:-\S+\s+)*["']?[^;&|"']*isswf-plan-edit\.mjs(?=["']?(?:\s|$))/iu;
+// The plan-edit script, bare or in a `tools` folder; `tests/isswf-plan-edit.mjs` is its test.
+const PLAN_EDIT_SCRIPT = /^(?:.*[\\/])?tools[\\/]isswf-plan-edit\.mjs$|^isswf-plan-edit\.mjs$/iu;
+// With one of these, `node` checks the script or runs other code instead of the script.
+const NODE_RUNS_NO_SCRIPT = /^(?:-c|--check|-e|--eval|-p|--print|-pe)(?:=|$)/u;
+// The guard's reader hides a quoted text that holds a variable or a command substitution; these are the two that can hold a call.
+const QUOTED_PLAN_EDIT = /(["'])[^"'\n]*[\\/]tools[\\/]isswf-plan-edit\.mjs\1/giu;
+const QUOTED_SUBSTITUTION = /"\$\(((?:[^"]|"[^"]{0,500}"){0,500}?)\)"/gu;
 // The agent definitions that list the memory tools; the reviewer reads the bound candidate instead.
 const MEMORY_CHILD = /^(?:isswf:)?isswf-(?:worker|researcher|planner)$/u;
 
@@ -57,12 +60,38 @@ export function callsFromTranscript(text) {
   return calls;
 }
 
+/**
+ * Whether a segment of the call's shell command satisfies `matches`, read as the shell guard reads it, so quoted text and heredoc bodies are not commands.
+ * Only a command that holds `name` is read, and one that cannot be read matches nothing, because this check must not stop a session.
+ */
+function runs({ command }, name, matches) {
+  if (!command?.toLowerCase().includes(name)) return false;
+  try {
+    const readable = command.replace(QUOTED_SUBSTITUTION, '$($1)').replace(QUOTED_PLAN_EDIT, 'isswf-plan-edit.mjs');
+    return tokenize(readable).some(matches);
+  } catch {
+    return false;
+  }
+}
+
+const isCodegraphCommand = (call) =>
+  runs(call, 'codegraph', ({ command }) => /^codegraph(?:\.bat)?$/u.test(command ?? ''));
+
+const isPlanEditCommand = (call) =>
+  runs(call, 'isswf-plan-edit.mjs', ({ command, args }) => {
+    if (command !== 'node') return false;
+    const script = nodeScript(args);
+    return (
+      PLAN_EDIT_SCRIPT.test(script ?? '') &&
+      !args.slice(0, args.indexOf(script)).some((arg) => NODE_RUNS_NO_SCRIPT.test(arg))
+    );
+  });
+
 /** The tools, by display name, that at least one of `calls` (`{ tool, command? }`) used. */
 function usedMemoryTools(calls) {
   const used = [];
   if (calls.some((call) => ENGRAM_TOOL.test(call.tool))) used.push('Engram');
-  if (calls.some((call) => CODEGRAPH_TOOL.test(call.tool) || CODEGRAPH_COMMAND.test(call.command ?? '')))
-    used.push('Codegraph');
+  if (calls.some((call) => CODEGRAPH_TOOL.test(call.tool) || isCodegraphCommand(call))) used.push('Codegraph');
   return used;
 }
 
@@ -77,8 +106,7 @@ function unusedMemoryTools({ available, calls = [] }) {
     .map(([name]) => name);
 }
 
-const isPlanEdit = (call) =>
-  (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || PLAN_EDIT_COMMAND.test(call.command ?? '');
+const isPlanEdit = (call) => (EDIT_TOOL.test(call.tool) && PLAN_PATH.test(call.path ?? '')) || isPlanEditCommand(call);
 
 /** Whether `call` matters to `memoryUseGaps`: a memory tool call or a plan or brief edit. A host that keeps its calls in memory can keep only these. */
 export function isMemoryUseCall(call) {

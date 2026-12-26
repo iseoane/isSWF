@@ -85,6 +85,7 @@ for (const command of [
   '/usr/local/bin/codegraph explore x',
   'cd /w/p\ncodegraph explore x',
   'CI=1 codegraph explore x',
+  'found="$(codegraph explore "where is X")"',
 ]) {
   assert.deepEqual(
     unusedMemoryTools({ available: { engram: false, codegraph: true }, calls: [{ tool: 'Bash', command }] }),
@@ -124,6 +125,8 @@ const planEdits = [
   { tool: 'Bash', command: 'cd /w/p\nnode /w/isswf/tools/isswf-plan-edit.mjs replace I0108' },
   { tool: 'Bash', command: 'ISSWF=1 node tools/isswf-plan-edit.mjs replace I0108' },
   { tool: 'Bash', command: 'node "$ROOT"/tools/isswf-plan-edit.mjs replace I0108' },
+  { tool: 'Bash', command: 'node "$ROOT/tools/isswf-plan-edit.mjs" replace I0108' },
+  { tool: 'Bash', command: 'out="$(node tools/isswf-plan-edit.mjs replace "I0108")"' },
   { tool: 'Bash', command: 'node --import ./setup.mjs isswf-plan-edit.mjs replace I0108' },
 ];
 for (const edit of planEdits) {
@@ -177,6 +180,8 @@ for (const edit of [
   { tool: 'Bash', command: 'grep -n x tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'cat tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node tests/isswf-plan-edit.mjs .' },
+  { tool: 'Bash', command: 'node "$ROOT/tests/isswf-plan-edit.mjs" .' },
+  { tool: 'Bash', command: 'git commit -m "fix (node tools/isswf-plan-edit.mjs)"' },
   { tool: 'Bash', command: 'node --check tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node -c tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node -v\ncat tools/isswf-plan-edit.mjs' },
