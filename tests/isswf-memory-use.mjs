@@ -198,7 +198,7 @@ for (const edit of [
   { tool: 'Bash', command: 'git commit -m "fix (node tools/isswf-plan-edit.mjs)"' },
   { tool: 'Bash', command: 'git commit -m "$(date) fix" -m "see (node tools/isswf-plan-edit.mjs)"' },
   { tool: 'Bash', command: 'node $(git rev-parse --show-toplevel)/tests/isswf-plan-edit.mjs .' },
-  { tool: 'Bash', command: 'node $(cat script.txt) /w/isswf/tools/isswf-plan-edit.mjs' },
+  { tool: 'Bash', command: 'node $(cat script.txt) tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node --check tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node -c tools/isswf-plan-edit.mjs' },
   { tool: 'Bash', command: 'node -v\ncat tools/isswf-plan-edit.mjs' },

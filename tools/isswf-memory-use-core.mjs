@@ -10,13 +10,12 @@ const CODEGRAPH_TOOL = /^mcp__(?:plugin_codegraph_)?codegraph__/u;
 const PLAN_PATH =
   /(?:^|[\\/])\.(?:factory|isswf)[\\/]initiatives[\\/][^\\/]+[\\/](?:plan\.md|jobs[\\/][^\\/]+[\\/]brief-r\d+\.md)$/u;
 const EDIT_TOOL = /^(?:edit|write|multiedit|notebookedit)$/iu;
-// The plan-edit script, bare or in a `tools` folder; `tests/isswf-plan-edit.mjs` is its test.
-const PLAN_EDIT_SCRIPT = /^(?:.*[\\/])?tools[\\/]isswf-plan-edit\.mjs$|^isswf-plan-edit\.mjs$/iu;
+// The plan-edit script in any folder but `tests`, which holds its test.
+const PLAN_EDIT_SCRIPT = /^(?!(?:.*[\\/])?tests[\\/][^\\/]*$)(?:.*[\\/])?isswf-plan-edit\.mjs$/iu;
 // With one of these, `node` checks the script or runs other code instead of the script.
 const NODE_RUNS_NO_SCRIPT = /^(?:-c|--check|-e|--eval|-p|--print|-pe)(?:=|$)/u;
-// The guard's reader hides a quoted text that holds a variable or a command substitution; these are the two that can hold a call.
-const QUOTED_PLAN_EDIT = /(["'])[^"'\n]*[\\/]tools[\\/]isswf-plan-edit\.mjs\1/giu;
-const QUOTED_SUBSTITUTION = /"\$\(((?:[^"]|"[^"]{0,500}"){0,500}?)\)"/gu;
+// The file names that make a quoted path worth reading.
+const CALLED_FILE = /^(?:(?:codegraph|node)(?:\.(?:exe|cmd|bat))?|isswf-plan-edit\.mjs)$/iu;
 // The agent definitions that list the memory tools; the reviewer reads the bound candidate instead.
 const MEMORY_CHILD = /^(?:isswf:)?isswf-(?:worker|researcher|planner)$/u;
 
@@ -60,31 +59,51 @@ export function callsFromTranscript(text) {
   return calls;
 }
 
+// The reader hides a double-quoted text that holds a variable or a substitution. When it is a path to one of the files, its last folder and its name are read.
+function calledFile(quoted) {
+  if (!quoted.startsWith('"') || !quoted.includes('$')) return undefined;
+  const [folder, name] = quoted.slice(1, -1).split(/[\\/]/u).slice(-2);
+  return CALLED_FILE.test(name ?? '') ? `${folder}/${name}` : undefined;
+}
+
 /**
  * Whether a segment of the call's shell command satisfies `matches`, read as the shell guard reads it, so quoted text and heredoc bodies are not commands.
- * Only a command that holds `name` is read, and one that cannot be read matches nothing, because this check must not stop a session.
+ * A substitution inside double quotes does run, so its text is read too. Only a command that holds `name` is read, and one that cannot be read matches
+ * nothing, because this check must not stop a session.
  */
-function runs({ command }, name, matches) {
-  if (!command?.toLowerCase().includes(name)) return false;
+function runs({ tool, command }, name, matches) {
+  const holdsName = (text) => text.toLowerCase().includes(name);
+  if (!command || !holdsName(command)) return false;
+  const options = { bash: /^bash$/iu.test(tool), readQuoted: calledFile };
+  const substitutions = [];
   try {
-    const readable = command.replace(QUOTED_SUBSTITUTION, '$($1)').replace(QUOTED_PLAN_EDIT, 'isswf-plan-edit.mjs');
-    return tokenize(readable).some(matches);
+    return (
+      tokenize(command, { ...options, onSubstitution: (text) => substitutions.push(text) }).some(matches) ||
+      substitutions.some((text) => holdsName(text) && tokenize(text, options).some(matches))
+    );
   } catch {
     return false;
   }
 }
 
-const isCodegraphCommand = (call) =>
-  runs(call, 'codegraph', ({ command }) => /^codegraph(?:\.bat)?$/u.test(command ?? ''));
+const isCodegraphCommand = (call) => runs(call, 'codegraph', ({ command }) => command === 'codegraph');
+
+const runsPlanEdit = (args) => {
+  const script = nodeScript(args);
+  return (
+    PLAN_EDIT_SCRIPT.test(script ?? '') &&
+    !args.slice(0, args.indexOf(script)).some((arg) => NODE_RUNS_NO_SCRIPT.test(arg))
+  );
+};
 
 const isPlanEditCommand = (call) =>
-  runs(call, 'isswf-plan-edit.mjs', ({ command, args }) => {
-    if (command !== 'node') return false;
-    const script = nodeScript(args);
-    return (
-      PLAN_EDIT_SCRIPT.test(script ?? '') &&
-      !args.slice(0, args.indexOf(script)).some((arg) => NODE_RUNS_NO_SCRIPT.test(arg))
-    );
+  runs(call, 'isswf-plan-edit.mjs', ({ command, args, words, before, depth }, index, segments) => {
+    if (command === 'node') return runsPlanEdit(args);
+    // In `node $(...)/tools/isswf-plan-edit.mjs` the reader ends the `node` segment at the substitution, and the rest of the path starts a new one.
+    // It keeps no space after `)`, so an absolute path given as a separate argument there reads the same.
+    if (before !== ')' || !/^[\\/]/u.test(words[0] ?? '')) return false;
+    const opened = segments.slice(0, index).findLast((segment) => segment.depth === depth);
+    return opened?.command === 'node' && opened.after === '(' && runsPlanEdit([...opened.args, words[0]]);
   });
 
 /** The tools, by display name, that at least one of `calls` (`{ tool, command? }`) used. */
