@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-26: Origin and start of I0136. The [retrospective](../../retrospectives/2026-12-26-first-reviews-i0108-i0134.md) of the first reviews from I0108 to I0134 found that 25 of their 52 blocking defects are a check, guard or parser that judges some input wrongly, and that 4 are steps that fail when followed. The coordinator asked the operator whether to replace proposal P1 of I0135 by two rules for the worker, and to start I0136 with one small job, up to the merge into `main` on green CI. The operator answered "Ok". There is no release.
 - Coordinator 2026-12-26: the start covers `.agents/roles/worker.md`, which `REVIEW.md` lists as a path that needs a person, because the question named the change and the merge.
 - Coordinator 2026-12-26: the effect is measured later, over the 40 first reviews after the merge. The baseline is 16% of jobs with a blocking defect of kind A, B or E of the retrospective. The rule helped if 4 jobs or fewer have one.
+- Operator 2026-12-26: retrospective skipped at close. The coordinator recommended skipping it, because it was one small job without corrections, and the operator answered "ok".
 
 ## Proposals
 
