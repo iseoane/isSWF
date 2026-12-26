@@ -13,6 +13,7 @@ Integration: initiative-branch
   - C07: three runs state that a path with either slash is handled. The reviewer reads and cannot run code, and no reference asks it to trace one concrete input before it says so.
   - C08: one run reports a first failure in a sequence of steps and not the second one. The rule about variants covers inputs of a parser, not the steps of a sequence.
 - Coordinator 2026-12-26: the rules come from these four cases, so an improvement on them alone proves little. J001 therefore prepares cases that no rule was written from, clean ones included.
+- Operator 2026-12-26: start of I0135: "Arranca la iniciativa". The exam of J002 still waits for the operator's answer to its cases and number of reviews.
 
 ## Proposals
 
@@ -20,13 +21,13 @@ None.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, records only and no review call
 - Objective: A second set of cases, chosen before the references change, that shows whether a new rule helps outside the cases it came from
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: The operator has not started this initiative.
-- Next step: The operator starts I0135.
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Write cases.md with the checked cases.
 
 ### Acceptance
 
@@ -45,7 +46,7 @@ None.
 - Objective: The reviewer's references ask for the four checks that the exam showed missing, and the change stays only if the measurement supports it
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: The operator has not started this initiative.
+- Blocker: J001 is not completed.
 - Next step: Starts when J001 is completed.
 
 ### Acceptance
