@@ -22,7 +22,7 @@ None.
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the two rules and prepares the independent review.
+- Next step: The coordinator integrates the reviewed job into `initiative/I0136`, runs the initiative tier and opens the pull request.
 
 ### Acceptance
 
@@ -32,4 +32,4 @@ None.
 
 ### Evidence
 
-None.
+- Attempt [A001](jobs/J001/A001.md) and review [V001](jobs/J001/V001.md): pass at 375192e4b852f23d9c7eb8104b40f952e0b82d80, with one note that needs no change.
