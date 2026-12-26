@@ -2,7 +2,7 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
-## Unreleased
+## 1.14.3 (2026-12-26)
 
 - Setup asks once how your application starts and records it as the `## Start recipe` of `project-setup.md`; in a project already set up, the coordinator offers it once. The worker of a job that changes the running application then starts it with those commands only, observes the change and stops it.
 - The coordinator tells you in a few lines what to look at yourself, in the pull request of an initiative and when it closes: what is hardest to undo, how it was checked, what was not checked and what was decided without you.
@@ -10,6 +10,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 - `isswf-integrate integrate` no longer merges a job of an initiative branch while the job branch holds a review that the base branch lacks. It refuses with `not-covered`, lists the review under `missing` and says to publish it on the base branch.
 - The reviewer compares what a changed pattern accepted before with what it accepts now, follows one input before it calls a form handled, and follows a sequence of steps past its first failure. An instruction that the change makes false blocks when a reader who follows it would act wrongly.
 - Before the handoff, a worker that changes a check, guard, parser or classifier runs it on what real producers write, on inputs it must refuse and on what it accepted before, and reports each result. A worker that writes steps, such as a remedy, follows them to the end.
+- The delegation packages move to `@agentclientprotocol/claude-agent-acp` 0.120.1. Repeat the install steps of the [installation guide](docs/en/installation.md#install-the-delegation-packages) to get them.
 
 ## 1.14.2 (2026-12-25)
 
