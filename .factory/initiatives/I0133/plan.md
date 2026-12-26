@@ -26,7 +26,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Run the second round, repeat the cases that change and compare both configurations.
+- Next step: Write the attempt record and close, once the operator decides the reviewer's effort.
 
 ### Acceptance
 
@@ -38,3 +38,4 @@ Integration: initiative-branch
 ### Evidence
 
 - First round, Opus at low effort, 12 reviews: [results-opus-low.md](results-opus-low.md). 5 of 8 defects detected, 1 underrated and 2 missed; only one valid clean case, so false alarms are not measured.
+- Second round, Opus at medium effort, 9 reviews, and 12 repetitions: [results-opus-medium.md](results-opus-medium.md). First pass: medium 6 of 8, low 5 of 8. In the repetitions of the three cases that change, medium detects 5 of 6 and low 1 of 6, for about 11% more cost.
