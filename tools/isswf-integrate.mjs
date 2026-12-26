@@ -451,6 +451,17 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
     };
   }
   if (facts.brief && facts.attempt && facts.review) {
+    const steps = [];
+    // The base branch judges an initiative-branch job, its verdict and merge risk included, so a review that only the job branch holds stops the merge even
+    // when the reviews on the base cover every commit.
+    const unpublished = git(root, ['ls-tree', '--name-only', head, dir])
+      .stdout.split(/\r?\n/u)
+      .map((path) => path.split('/').pop())
+      .filter((name) => /^V\d{3}\.md$/u.test(name) && !names.includes(name));
+    if (unpublished.length) {
+      detail.missing = unpublished.map((name) => `${dir}${name} on ${held}`);
+      steps.push(`commit the missing records to ${held} and push them`);
+    }
     try {
       const from = git(root, ['merge-base', head, into], { check: false });
       const report = (
@@ -463,7 +474,7 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
           records,
         })
       ).jobs.find((item) => item.job === job);
-      facts.covered = report !== undefined && report.uncovered.length === 0;
+      facts.covered = report !== undefined && report.uncovered.length === 0 && !unpublished.length;
       if (!facts.covered) {
         const uncovered = report?.uncovered.map((item) => item.commit);
         detail.uncovered = uncovered;
@@ -473,10 +484,13 @@ export async function jobState({ project, initiative, job, branch, head, pr, rep
         );
         if (onBase?.length) {
           detail.onBase = onBase;
-          detail.next = target
-            ? `merge ${base} into ${target.branch}, then merge ${target.branch} into ${branch}, and rerun this command`
-            : `merge ${base} into ${branch}, and rerun this command`;
+          steps.push(
+            target
+              ? `merge ${base} into ${target.branch}, then merge ${target.branch} into ${branch}`
+              : `merge ${base} into ${branch}`,
+          );
         }
+        if (steps.length) detail.next = `${steps.join(', then ')}, and rerun this command`;
       }
     } catch (error) {
       facts.covered = false;
@@ -553,6 +567,21 @@ export async function integrate(request) {
         : reason === 'no-review' && found.detail.missing
           ? 'light-evidence-missing'
           : reason;
+    const readReviews = () =>
+      reviewsOf({
+        git,
+        root,
+        refs: [found.records, head, found.upstream],
+        stateDir: found.stateDir,
+        initiative,
+        job,
+      });
+    // Publishing a failed review would not let the job merge, so that verdict is the answer rather than the missing record.
+    const unpublishedFailure =
+      reason === 'not-covered' && found.detail.missing
+        ? failedReview(readReviews(), { merged: false, upstream: found.upstream })
+        : undefined;
+    if (unpublishedFailure) return refuse(unpublishedFailure.code, { state: found.state, ...unpublishedFailure });
     if (reason)
       return refuse(named, {
         state: found.state,
@@ -565,14 +594,7 @@ export async function integrate(request) {
     const { upstream } = found;
     const diverged = localDivergence({ git, root, ref: 'HEAD', upstream, remote, base });
     if (diverged) return refuse('primary-diverged', diverged);
-    const reviews = reviewsOf({
-      git,
-      root,
-      refs: [found.records, head, upstream],
-      stateDir: found.stateDir,
-      initiative,
-      job,
-    });
+    const reviews = readReviews();
     if (!resuming) {
       // Read with an approval too: the approval covers flagged paths, not a declaration that cannot be read.
       const tamper = unnamedTamper({
