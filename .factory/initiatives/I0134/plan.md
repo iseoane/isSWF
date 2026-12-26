@@ -39,13 +39,13 @@ None.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one rule of the coverage core
 - Objective: A job of an initiative branch merges only when its reviews on the base branch cover it
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator implements the brief on branch i0134-j002-a001.
+- Next step: None.
 
 ### Acceptance
 
@@ -55,4 +55,7 @@ None.
 
 ### Evidence
 
-None.
+- Review V001 failed with one blocking finding, which was corrected; V002 passes at 453a10513e4a98b2f97e29f1da1a9f9c959be853. The initiative tier passed at a304c259d47e14488c276e3de203a2f3965aff4a (94 of 94); an earlier run there passed 93, with only time budgets over the limit under load.
+- Pull request #124 merged as b2bd99290b410c70a3cfdce4f74570899149cc9e, with green CI on Linux and Windows at a304c259d47e14488c276e3de203a2f3965aff4a (run 51936137163).
+- Close verification: the CI run 51937087498 at b2bd99290b410c70a3cfdce4f74570899149cc9e.
+- merge risk: medium (V002)
