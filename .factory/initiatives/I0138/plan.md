@@ -10,16 +10,18 @@ Integration: initiative-branch
 - Coordinator 2026-12-27: `search` uses the binding of `content`. It reaches the same files, so the binding needs no new namespace and the launch no new limit.
 - Coordinator 2026-12-27: a search without a path leaves out the initiative records and says so. In the project of the issue they are 1,424 of 1,727 tracked files and sort first, so they would fill the limit.
 - Coordinator 2026-12-27: the effect is measured in a later initiative of similar size and does not hold the close. Baseline, initiatives I0005 to I0009 of the project of the issue, 49 reviews: 97 failed `Read` calls in 19 reviews; 27 `content` calls for absent paths in 5 reviews; 14 reviews that say they could not search; median of 709,513 total tokens and 46 tool calls per review.
+- 2026-12-27: Issue #133 joins this initiative as J002. The coordinator reproduced it and told the operator that it is a small defect of isSWF, not of one repository. The operator answered "Ok pues después de 132, la 133 porfa". The coordinator said that both reach `main` in one pull request.
+- Coordinator 2026-12-27: in a shell file only functions and exported variables are names. Any other assignment gives no name and puts the file in `unnamed`, because a script that sources the file can still use the variable. Keeping the names and searching only shell files was dropped: common words such as `state` match there too.
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, one operation, but it changes the launch and the guards of read-only roles together with the host profiles; three correction cycles
 - Objective: A reviewer with bound evidence finds a text or a file name in the exact commit it reviews, at a bounded cost
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the failing tests of the operation, then the change.
+- Next step: None.
 
 ### Acceptance
 
@@ -28,3 +30,25 @@ Integration: initiative-branch
 - The answer depends only on the bound commit.
 - The methodology tells the reviewer to search before guessing a path, and the guides describe the tool in both languages.
 - A live bound Claude review calls the tool and gets an answer.
+
+### Evidence
+
+- V002 pass on c28f408a; live bound search status ok; job tier passed at 98cff615
+- merge risk: high (V002)
+
+## J002
+
+- Status: in-progress
+- Size: S, one function and its tests; two correction cycles
+- Objective: The consumer list of a changed shell script holds only names that another file can use
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Write the failing test, then the change.
+
+### Acceptance
+
+- The variables of a shell script and the lines of its here-documents no longer fill the consumer list.
+- Functions and exported variables of a shell script are still listed.
+- A shell file whose other assignments change is named in `unnamed`, so nothing is dropped in silence.
+- Other languages give the same names as before.
