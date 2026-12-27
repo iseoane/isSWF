@@ -207,12 +207,12 @@ try {
     }
   });
 
-  await check('tools/list exposes exactly identity, diff and content with closed schemas', async () => {
+  await check('tools/list exposes exactly identity, diff, content and search with closed schemas', async () => {
     await withClient(bindings, async (client) => {
       const { result } = await client.request('tools/list');
       assert.deepEqual(
         result.tools.map((tool) => tool.name),
-        ['identity', 'diff', 'content'],
+        ['identity', 'diff', 'content', 'search'],
       );
       assert.deepEqual(result.tools[0].inputSchema, { type: 'object', properties: {}, additionalProperties: false });
       assert.deepEqual(result.tools[1].inputSchema, {
@@ -231,10 +231,41 @@ try {
         required: ['slot', 'path'],
         additionalProperties: false,
       });
+      assert.deepEqual(result.tools[3].inputSchema, {
+        type: 'object',
+        properties: {
+          slot: { type: 'string', enum: ['base', 'candidate'] },
+          text: { type: 'string' },
+          path: { type: 'string' },
+        },
+        required: ['slot', 'text'],
+        additionalProperties: false,
+      });
       for (const tool of result.tools) assert.equal(typeof tool.description, 'string');
       // Risk: a reviewer loses a call because the limit is known only from the refusal.
       assert.match(result.tools[2].description, /50000 characters/u);
       assert.match(result.tools[2].description, /`length` of 24000 bytes/u);
+    });
+  });
+
+  await check('search shows names, lines and what it left out as text, under the content binding', async () => {
+    await withClient({ 'isswf.git-evidence.content/1': bindings['isswf.git-evidence.content/1'] }, async (client) => {
+      const [meta, view] = textOf(await client.call('search', { slot: 'candidate', text: 'tracked' }));
+      const evidence = JSON.parse(meta);
+      assert.equal(evidence.status, 'ok');
+      assert.equal(evidence.commitSha, candidate);
+      assert.equal(evidence.files, undefined, 'the entries appear once, in the text');
+      assert.match(view, /^tracked\.txt$/mu);
+      const [, line] = textOf(await client.call('search', { slot: 'candidate', text: 'committed change' }));
+      assert.match(line, /^tracked\.txt\n {2}1: review this committed change$/mu);
+      assert.doesNotMatch(line, /CANARY/u);
+      const [, none] = textOf(await client.call('search', { slot: 'base', text: 'committed change' }));
+      assert.match(none, /No file/u);
+      const absent = await client.call('search', { slot: 'base', text: 'committed', path: 'nowhere' });
+      assert.equal(JSON.parse(textOf(absent)[0]).status, 'absent');
+      const refused = await client.call('search', { slot: 'base', text: 'x' });
+      assert.equal(refused.isError, true);
+      assert.match(textOf(refused).join(' '), /invalid-search-text/u);
     });
   });
 
@@ -417,6 +448,10 @@ try {
           ['content', { slot: 'candidate' }, /accepts only a path/u],
           ['content', { slot: 'HEAD', path: 'tracked.txt' }, /accepts only a path/u],
           ['content', { slot: 'candidate', path: 7 }, /accepts only a path/u],
+          ['search', { slot: 'candidate' }, /accepts only a text/u],
+          ['search', { slot: 'HEAD', text: 'tracked' }, /accepts only a text/u],
+          ['search', { slot: 'candidate', text: 'tracked', path: 7 }, /accepts only a text/u],
+          ['search', { slot: 'candidate', text: 'tracked', repository: workspace }, /accepts only a text/u],
           ['identity', [], /arguments/u],
           ['content', 'tracked.txt', /arguments/u],
         ]) {

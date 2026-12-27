@@ -357,7 +357,7 @@ const parsedOptions = (stream) =>
 // The prompt a read-only Claude launch ends with: its tools by name, and every other tool denied, so the model spends no turn on a denied tool.
 const toolNotice = (tools) =>
   `Tools available in this launch: ${tools.join(', ')}. Every other tool, including Bash, PowerShell, Agent, Edit and Write, is denied; do not call one.`;
-const claudeEvidenceTools = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+const claudeEvidenceTools = ['identity', 'diff', 'content', 'search'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
 const savedPrompt = (name) => readFile(envFor(name, 'ok').STANDIN_PROMPT, 'utf8');
 const removeLink = async (path) => {
   const info = await lstat(path).catch(() => undefined);
@@ -1457,7 +1457,7 @@ try {
   // A read-only role on Codex launches under the read-only sandbox with `--deny-all` and the read-only hook; only the worker keeps `danger-full-access`.
   const readOnlyHookCommand = (flags) =>
     `${quoteArg(process.execPath)} ${quoteArg(join(realSource, 'tools/isswf-codex-guard-hook.mjs'))} ${flags}`;
-  const evidenceToolNames = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+  const evidenceToolNames = ['identity', 'diff', 'content', 'search'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
   const codexNotice = (tools) =>
     `Tools available in this launch: ${tools.join(', ')}. Bash runs in a read-only sandbox, so a command that writes fails. Every other tool, including apply_patch, is denied; do not call one.`;
   const codexConfigOf = async (name) =>
@@ -1615,7 +1615,7 @@ try {
         ...config,
       },
     )});\n`;
-  const opencodeEvidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+  const opencodeEvidenceTools = ['identity', 'diff', 'content', 'search'].map((tool) => `isswf_git_evidence_${tool}`);
   const opencodeNotice = (evidence) =>
     `Tools available in this launch: ${['read', 'glob', 'grep', 'skill', ...evidence].join(', ')}. Every other tool, including the shell, write, edit, patch, execute, subagent, websearch and question, is denied; do not call one.`;
   const opencodeRefused = async (name, options, code) => {
@@ -2808,7 +2808,7 @@ else process.stdin.on('end', () => process.exit(7));
       assert.equal(server.command, process.execPath);
       assert.deepEqual(server.args, [join(realSource, 'tools/git-evidence-mcp.mjs')]);
       assert.equal(server.default_tools_approval_mode, 'approve');
-      assert.deepEqual(server.enabled_tools, ['identity', 'diff', 'content']);
+      assert.deepEqual(server.enabled_tools, ['identity', 'diff', 'content', 'search']);
       assert.deepEqual(Object.keys(server.env), ['ISSWF_GIT_EVIDENCE_BINDINGS']);
       assertBindings(JSON.parse(server.env.ISSWF_GIT_EVIDENCE_BINDINGS));
       const prompt = await savedPrompt(name);
@@ -2977,8 +2977,8 @@ else process.stdin.on('end', () => process.exit(7));
       assert.deepEqual(fakePi.argv, ['-e', evidenceExtension, '--mode', 'rpc', '--no-themes']);
       assert.deepEqual(
         fakePi.tools,
-        ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'],
-        'Pi registers all three bound evidence tools from the wrapper extension',
+        ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity', 'isswf_git_search'],
+        'Pi registers all four bound evidence tools from the wrapper extension',
       );
       assert.deepEqual(fakePi.errors, []);
       assert.equal(fakePi.bindings, piRecorded.env.PI_SUBAGENT_EXTENSION_BINDINGS);
@@ -3158,8 +3158,8 @@ else process.stdin.on('end', () => process.exit(7));
         );
         assert.deepEqual(
           relativeFakePi.tools,
-          ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity'],
-          'the relative-PATH launch registers all three bound evidence tools',
+          ['isswf_git_content', 'isswf_git_diff', 'isswf_git_identity', 'isswf_git_search'],
+          'the relative-PATH launch registers all four bound evidence tools',
         );
         assert.deepEqual(relativeFakePi.errors, []);
 
@@ -3267,7 +3267,7 @@ else process.stdin.on('end', () => process.exit(7));
     assert.equal(claudeResult.status, 'finished');
     assert.ok(
       (await savedPrompt('reviewer-claude')).endsWith(`\n\n${toolNotice(['Read', ...claudeEvidenceTools])}`),
-      'a bound Claude reviewer is told its profile tools and the three bound evidence tools',
+      'a bound Claude reviewer is told its profile tools and the four bound evidence tools',
     );
     const configAt = claudeResult.argv.indexOf('--mcp-config');
     assert.ok(configAt > 0, 'the Claude acpx argv carries --mcp-config');
@@ -3285,7 +3285,7 @@ else process.stdin.on('end', () => process.exit(7));
       claudeResult.argv.includes('--deny-all'),
       'the permission policy narrows deny-all, it does not replace it',
     );
-    // A pair within the bound limits keeps its three bound evidence tools, and the launch also approves the Read of exactly
+    // A pair within the bound limits keeps its four bound evidence tools, and the launch also approves the Read of exactly
     // the handoff files the envelope names — the same per-file rules an unbound launch grants, one rule per file, nothing wider.
     const claudeHandoffFiles = [claudeHandoff.handoff.path, claudeHandoff.envelope.diff.path];
     assert.deepEqual(
@@ -3295,10 +3295,11 @@ else process.stdin.on('end', () => process.exit(7));
           'isswf_git_evidence: identity',
           'isswf_git_evidence: diff',
           'isswf_git_evidence: content',
+          'isswf_git_evidence: search',
           ...claudeHandoffFiles.map((path) => `Read ${path}`),
         ],
       },
-      'the policy approves the three bound evidence tools and the Read of exactly the handoff files',
+      'the policy approves the four bound evidence tools and the Read of exactly the handoff files',
     );
     const claudeAllowedAt = claudeResult.argv.indexOf('--allowed-tools');
     assert.ok(claudeAllowedAt > 0, 'a bound Claude review grants the handoff files in the Read allowlist');
@@ -3988,6 +3989,7 @@ else process.stdin.on('end', () => process.exit(7));
           'isswf_git_evidence: identity',
           'isswf_git_evidence: diff',
           'isswf_git_evidence: content',
+          'isswf_git_evidence: search',
           ...boundDeltaFiles.map((path) => `Read ${path}`),
         ],
       },
@@ -4246,6 +4248,7 @@ else process.stdin.on('end', () => process.exit(7));
           'isswf_git_identity',
           'isswf_git_diff',
           'isswf_git_content',
+          'isswf_git_search',
         ]);
         for (const tool of ['bash', 'edit', 'write', 'powershell'])
           assert.equal(

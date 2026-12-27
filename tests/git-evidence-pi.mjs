@@ -140,6 +140,15 @@ try {
     ['length', 'offset', 'path', 'slot'],
     'content model schema exposes only bound selection and an optional byte range',
   );
+  const searchTool = loaded?.tools.get('isswf_git_search')?.definition;
+  assert.ok(searchTool, 'Pi SDK must register the committed search tool');
+  assert.deepEqual(Object.keys(searchTool.parameters.properties).sort(), ['path', 'slot', 'text']);
+  const searched = await searchTool.execute('search', { slot: 'candidate', text: 'committed change' });
+  assert.match(searched.content[1].text, /^tracked\.txt\n {2}1: review this committed change$/mu);
+  await assert.rejects(
+    () => searchTool.execute('search', { slot: 'candidate', text: 'x', cwd: '.' }),
+    /accepts only a text/u,
+  );
   const diffTool = loaded?.tools.get('isswf_git_diff')?.definition;
   assert.ok(diffTool, 'Pi SDK must register the child-only committed diff tool');
   assert.deepEqual(

@@ -281,6 +281,7 @@ try {
     'This identity tool accepts no arguments.',
     'This diff tool accepts no arguments.',
     'This diff tool accepts only a chunk number.',
+    'This search tool accepts only a text, a base/candidate slot and an optional path.',
     'This content tool arguments must be an object.',
     'The diff chunk must be a positive integer.',
     'The diff chunk is out of range; the patch has 2 chunk(s).',
