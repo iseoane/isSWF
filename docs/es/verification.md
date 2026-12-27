@@ -47,7 +47,7 @@ La skill `isswf-setup` propone el archivo a partir del inventario de calidad del
 
 Si se pierde la salida de una ejecución de nivel, lee su informe antes de volver a ejecutar el nivel. Una ejecución `--tier job` o `--tier initiative` sin `--only` también escribe el informe que imprime en `<directorio de Git>/isswf/tier-reports/`, deje sello o no:
 
-- `<nivel>-failed.json`: la última ejecución de ese nivel en la que una comprobación terminó en `failed`, `timeout`, `refused` o `unavailable`. La ejecución nombra este archivo por stderr. Una ejecución posterior sin fallos no lo toca, así que compara su `candidate` con tu commit.
+- `<nivel>-failed.json`: la última ejecución de ese nivel en la que una comprobación terminó en `failed`, `timeout`, `refused` o `unavailable`. La ejecución nombra este archivo por stderr. Una ejecución posterior sin fallos no lo toca, así que compara el `candidate` de sus resultados con tu commit.
 - `<nivel>.json`: la última ejecución de ese nivel sin ninguna comprobación así.
 
 `git rev-parse --absolute-git-dir` imprime el directorio de Git de un checkout. Cada worktree enlazado tiene el suyo, y Git lo borra junto con el worktree. Una ejecución que se rechaza o se interrumpe antes de que terminen sus comprobaciones no deja informe. Si no se puede escribir el archivo, la ejecución lo dice por stderr y su resultado no cambia. Ninguna puerta lee estos archivos.

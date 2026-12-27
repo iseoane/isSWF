@@ -47,7 +47,7 @@ The skill `isswf-setup` proposes the file from the project's quality inventory a
 
 When the output of a tier run is lost, read its report before you run the tier again. A `--tier job` or `--tier initiative` run without `--only` also writes the report it prints to `<git directory>/isswf/tier-reports/`, whether or not it leaves a stamp:
 
-- `<tier>-failed.json`: the last run of that tier in which a check ended `failed`, `timeout`, `refused` or `unavailable`. The run names this file on stderr. A later run without failures leaves it there, so compare its `candidate` with your commit.
+- `<tier>-failed.json`: the last run of that tier in which a check ended `failed`, `timeout`, `refused` or `unavailable`. The run names this file on stderr. A later run without failures leaves it there, so compare the `candidate` of its results with your commit.
 - `<tier>.json`: the last run of that tier without such a check.
 
 `git rev-parse --absolute-git-dir` prints the Git directory of a checkout. Each linked worktree has its own, which Git removes with the worktree. A run that is refused or interrupted before its checks end leaves no report. When the file cannot be written, the run says so on stderr and its result does not change. No gate reads these files.
