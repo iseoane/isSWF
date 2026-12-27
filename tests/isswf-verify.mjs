@@ -937,6 +937,47 @@ writeFileSync('seen.json', JSON.stringify({ path: path ?? null, list, logs, opti
   assert.deepEqual(statusOf(movedCounter.out), { first: 'passed', reader: 'passed' });
   assert.equal(written(renamedCounter.repo, 'seen').list, null);
 
+  // The report of a tier run stays in the checkout's Git directory, so the failure is still known when the caller loses the output (issue #129).
+  const failing = join(temp, 'kept-fails');
+  const kept = makeRepo('kept', [
+    check(
+      'suite',
+      node('-e', `if (require("node:fs").existsSync(${JSON.stringify(failing)})) throw Error("not ok 1 - lost test")`),
+    ),
+  ]);
+  const saved = (gitDir, name) => {
+    const path = join(gitDir, 'isswf/tier-reports', name);
+    return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : undefined;
+  };
+  const keptGit = join(kept.repo, '.git');
+  const keptRun = (repo, ...args) => verify(repo, '--base', kept.head, ...args);
+  await keptRun(kept.repo, '--only', 'suite');
+  assert.equal(existsSync(join(keptGit, 'isswf/tier-reports')), false, 'a run of one check is no tier run');
+  writeFileSync(failing, '');
+  const keptFailure = await keptRun(kept.repo, '--tier', 'job', '--no-stamp');
+  assert.equal(keptFailure.status, 1);
+  assert.deepEqual(saved(keptGit, 'job-failed.json'), keptFailure.out);
+  assert.match(saved(keptGit, 'job-failed.json').results[0].stderrTail, /not ok 1 - lost test/u);
+  assert.equal(saved(keptGit, 'job.json'), undefined);
+  assert.match(keptFailure.stderr, /isswf\/tier-reports\/job-failed\.json/u, 'the run says where its report is');
+  rmSync(failing);
+  const keptPass = await keptRun(kept.repo, '--tier', 'job', '--no-stamp');
+  assert.deepEqual([keptPass.status, keptPass.stderr], [0, '']);
+  assert.deepEqual(saved(keptGit, 'job.json'), keptPass.out);
+  assert.deepEqual(saved(keptGit, 'job-failed.json'), keptFailure.out, 'a passing repeat keeps the lost failure');
+  // Two worktrees that verify at once do not write the same file, and the tiers do not either.
+  const keptLinked = join(temp, 'kept-linked');
+  git(kept.repo, 'worktree', 'add', '-q', '--detach', keptLinked);
+  const linkedPass = await keptRun(keptLinked, '--tier', 'initiative', '--no-stamp');
+  assert.deepEqual(saved(join(keptGit, 'worktrees/kept-linked'), 'initiative.json'), linkedPass.out);
+  assert.equal(saved(keptGit, 'initiative.json'), undefined);
+  // A report that cannot be written changes nothing else.
+  rmSync(join(keptGit, 'isswf/tier-reports'), { recursive: true });
+  writeFileSync(join(keptGit, 'isswf/tier-reports'), 'not a directory');
+  const unsaved = await keptRun(kept.repo, '--tier', 'job', '--no-stamp');
+  assert.deepEqual([unsaved.status, unsaved.out.ok, statusOf(unsaved.out)], [0, true, { suite: 'passed' }]);
+  assert.match(unsaved.stderr, /could not save the report/u);
+
   console.log('PASS isswf-verify statuses, tiers, base-read file, bounded output and refusals');
 } finally {
   rmSync(temp, { recursive: true, force: true });
