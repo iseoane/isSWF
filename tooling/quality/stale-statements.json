@@ -1408,6 +1408,18 @@
       "scope": "docs/**",
       "reason": "the row of a script that was not selected gives its count in the same run",
       "since": "I0131/J001"
+    },
+    {
+      "phrase": "writes no result file of its own",
+      "scope": "docs/**",
+      "reason": "a tier run keeps a copy of its report in the Git directory of its checkout",
+      "since": "I0137/J001"
+    },
+    {
+      "phrase": "no escribe un archivo de resultado propio",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: a tier run keeps a copy of its report in the Git directory of its checkout",
+      "since": "I0137/J001"
     }
   ]
 }
