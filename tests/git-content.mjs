@@ -497,9 +497,17 @@ try {
     await rm(object);
     for (const text of ['actuacion', 'hidden by an attribute']) {
       const { status, reason } = await at(text);
-      assert.deepEqual([status, reason], ['error', 'search-file-unreadable'], `${text}: an unread file is not a file without the text`);
+      assert.deepEqual(
+        [status, reason],
+        ['error', 'search-file-unreadable'],
+        `${text}: an unread file is not a file without the text`,
+      );
     }
-    assert.deepEqual(paths(await at('actuacion', 'src/Detalle.kt')), ['src/Detalle.kt'], 'a path without that file still answers');
+    assert.deepEqual(
+      paths(await at('actuacion', 'src/Detalle.kt')),
+      ['src/Detalle.kt'],
+      'a path without that file still answers',
+    );
   }
   assert.deepEqual(
     await Promise.all(protectedFiles.map((path) => readFile(join(root, path)))),

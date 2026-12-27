@@ -102,7 +102,8 @@ export function gitEnvironment(gitExecutable, extraEnv = {}) {
   };
 }
 
-export function runGit(binding, args, deadline, maxBuffer = 8192, extraEnv = {}) {
+// A finished Git call with its exit status and both outputs. A Git that cannot start, times out or writes more than `maxBuffer` is an error.
+function gitResult(binding, args, deadline, maxBuffer, extraEnv = {}) {
   const remaining = deadline - Date.now();
   if (remaining <= 0) throw Error('identity-timeout');
   const env = gitEnvironment(binding.gitExecutable, extraEnv);
@@ -117,9 +118,14 @@ export function runGit(binding, args, deadline, maxBuffer = 8192, extraEnv = {})
   });
   if (result.error?.code === 'ETIMEDOUT') throw Error('git-timeout');
   if (result.error?.code === 'ENOBUFS') throw Error('git-output-limit');
-  if (result.error || result.status !== 0)
-    throw Object.assign(Error('git-identity-command-failed'), { exitCode: result.status });
-  return result.stdout;
+  if (result.error) throw Error('git-identity-command-failed');
+  return result;
+}
+
+export function runGit(binding, args, deadline, maxBuffer = 8192, extraEnv = {}) {
+  const { status, stdout } = gitResult(binding, args, deadline, maxBuffer, extraEnv);
+  if (status !== 0) throw Error('git-identity-command-failed');
+  return stdout;
 }
 
 async function assertSupportedRepository(binding, deadline) {
@@ -391,37 +397,34 @@ function fitting(entries, limit) {
 
 // The matched lines of the commit by file, as a Map of path to `[line number, text]` pairs, with one line more per file than a result shows.
 function matchedLines(binding, commitSha, text, pathspecs, deadline) {
-  let output;
-  try {
-    output = runGit(
-      binding,
-      [
-        'grep',
-        // `-a` searches every file: without it, an attribute of the working tree can leave a file out and nothing says so.
-        '-a',
-        '-n',
-        '-z',
-        '-F',
-        '--full-name',
-        '--no-color',
-        '--no-column',
-        '--no-recurse-submodules',
-        `--max-count=${SEARCH_LIMITS.linesPerFile + 1}`,
-        '-e',
-        text,
-        commitSha,
-        '--',
-        ...pathspecs,
-      ],
-      deadline,
-      SEARCH_BUFFER,
-    );
-  } catch (error) {
-    if (error.exitCode === 1) return new Map();
-    throw error;
-  }
+  const { status, stdout, stderr } = gitResult(
+    binding,
+    [
+      'grep',
+      // `-a` searches every file: without it, an attribute of the working tree can leave a file out and nothing says so.
+      '-a',
+      '-n',
+      '-z',
+      '-F',
+      '--full-name',
+      '--no-color',
+      '--no-column',
+      '--no-recurse-submodules',
+      `--max-count=${SEARCH_LIMITS.linesPerFile + 1}`,
+      '-e',
+      text,
+      commitSha,
+      '--',
+      ...pathspecs,
+    ],
+    deadline,
+    SEARCH_BUFFER,
+  );
+  // Git names a file it cannot read on stderr only, and exits as if the file did not match: 1, or 0 when another file does.
+  if (/^error:/mu.test(stderr.toString('utf8'))) throw Error('search-file-unreadable');
+  if (status !== 0 && status !== 1) throw Error('git-identity-command-failed');
   const files = new Map();
-  for (const row of output.toString('utf8').split('\n')) {
+  for (const row of stdout.toString('utf8').split('\n')) {
     const [, path, number, line] = /^[0-9a-f]+:([^\0]+)\0(\d+)\0(.*)$/su.exec(row) ?? [];
     if (path === undefined) continue;
     if (!files.has(path)) files.set(path, []);

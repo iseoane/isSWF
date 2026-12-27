@@ -25,7 +25,7 @@ Every namespace holds `version: 1`, the canonical `repository`, the full `baseSh
 ### Search
 
 - **Request.** The model gives the `base` or `candidate` slot, a fixed `text` and an optional `path`, a file or folder. The text is one line of at most 200 UTF-8 bytes with at least two characters, and is never a pattern. An invalid one is refused as `invalid-search-text` or `invalid-search-path`.
-- **Result.** It returns the files whose path holds the text, without regard to case, and the lines that hold it exactly. A search that finds nothing is `status: ok`; a `path` that the commit does not have is `status: absent`; a timeout or any other Git failure is an error, never an empty result.
+- **Result.** It returns the files whose path holds the text, without regard to case, and the lines that hold it exactly. A search that finds nothing is `status: ok`; a `path` that the commit does not have is `status: absent`; a timeout, a file that Git cannot read (`search-file-unreadable`, as in a partial clone) or any other Git failure is an error, never an empty result.
 - **Limits.** At most 30 names, 40 lines, 3 lines per file and 200 characters per line, in about 12,000 bytes. After the last line, matched files are named without lines. The result says how many files matched and how many names and files it does not show.
 - **What it covers.** Every file of the commit, whatever Git attributes or the working tree say. Text in another encoding than UTF-8 is not found by its non-ASCII characters. Without `path` it leaves out `.isswf/initiatives` and `.factory/initiatives`, and `leftOut` names them.
 

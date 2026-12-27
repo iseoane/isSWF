@@ -278,7 +278,9 @@ export function invokeEvidence({ cli, operation, binding, slot, text, path, offs
     if (evidence.status === 'ok') {
       content[0].text = modelVisible(details, ['names', 'files']);
       content.push({ type: 'text', text: searchView(evidence) });
-    } else if (['search-output-limit', 'git-timeout', 'identity-timeout'].includes(evidence.reason))
+    } else if (
+      ['search-output-limit', 'search-file-unreadable', 'git-timeout', 'identity-timeout'].includes(evidence.reason)
+    )
       content.push({ type: 'text', text: narrowSearch });
     return { content, details, ...(failed ? { isError: true } : {}) };
   }
