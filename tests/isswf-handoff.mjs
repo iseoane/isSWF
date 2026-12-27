@@ -258,6 +258,49 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     { ...names(), unnamed: ['src/a.java'] },
     'a word that nothing taught leaves more than one candidate',
   );
+  // A shell file: only functions and exported variables are names for another file (issue #133).
+  assert.deepEqual(
+    namesOf('run.sh', [
+      'version=$1',
+      'state=0',
+      'clean_up() {',
+      '  state=1',
+      '}',
+      "python3 - <<'P'",
+      'import sys',
+      'total = 0',
+      'P',
+    ]),
+    { ...names('clean_up'), unnamed: ['run.sh'] },
+    'a variable and a line of a here-document are no names, and the file is reported',
+  );
+  for (const [line, name] of [
+    ['clean_up() {', 'clean_up'],
+    ['clean-up () {', 'clean-up'],
+    ['build ()', 'build'],
+    ['function deploy {', 'deploy'],
+    ['function deploy() {', 'deploy'],
+    ['export API_URL=https://example.invalid', 'API_URL'],
+    ['export API_URL', 'API_URL'],
+    ['declare -x API_URL=1', 'API_URL'],
+  ])
+    for (const extension of ['sh', 'bash', 'zsh', 'ksh', 'dash'])
+      assert.deepEqual(namesOf(`bin/x.${extension}`, [line]), names(name), `${line} in a .${extension} file`);
+  for (const line of [
+    'readonly LIMIT=3',
+    'export const limit = 1',
+    'export default run',
+    'class Cart:',
+    'def total(x):',
+  ])
+    assert.deepEqual(namesOf('x.sh', ['build() {', line]).symbols, ['build'], `${line} gives no name in a shell file`);
+  assert.deepEqual(
+    namesOf('x.sh', ['build() {', 'echo "done"', 'if [ -f x ]; then']),
+    names('build'),
+    'a command does not report the file',
+  );
+  assert.deepEqual(namesOf('x.py', ['state = 0']), names('state'), 'another language keeps its variables');
+
   // In doubt no name is guessed, and the file is reported although another of its names is known.
   assert.deepEqual(namesOf('src/a.xyz', ['widget Alpha Beta {', 'def total(x)']), {
     ...names('total'),
