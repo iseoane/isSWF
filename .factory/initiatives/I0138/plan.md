@@ -38,13 +38,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: S, one function and its tests; two correction cycles
 - Objective: The consumer list of a changed shell script holds only names that another file can use
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Start when J001 is in the initiative branch.
+- Next step: Write the failing test, then the change.
 
 ### Acceptance
 
