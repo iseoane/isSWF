@@ -2,7 +2,7 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
-## Unreleased
+## 1.14.4 (2026-12-27)
 
 - A reviewer with bound evidence can search the commit it reviews. The new `search` tool takes a fixed text and returns the files whose path holds it and the lines that hold it, in a short result that says what it leaves out. Before, the reviewer had to guess the path of a file and could not check where else a name or a text was used.
 - The consumer list of a review no longer fills with the variables of a changed shell script. It holds the functions and exported variables of the script; when another variable changes, the list names the file in `unnamed` so the reviewer checks it by hand. Before, common names such as `version` matched unrelated files.
