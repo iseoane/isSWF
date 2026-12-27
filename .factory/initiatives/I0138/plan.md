@@ -12,6 +12,7 @@ Integration: initiative-branch
 - Coordinator 2026-12-27: the effect is measured in a later initiative of similar size and does not hold the close. Baseline, initiatives I0005 to I0009 of the project of the issue, 49 reviews: 97 failed `Read` calls in 19 reviews; 27 `content` calls for absent paths in 5 reviews; 14 reviews that say they could not search; median of 709,513 total tokens and 46 tool calls per review.
 - 2026-12-27: Issue #133 joins this initiative as J002. The coordinator reproduced it and told the operator that it is a small defect of isSWF, not of one repository. The operator answered "Ok pues después de 132, la 133 porfa". The coordinator said that both reach `main` in one pull request.
 - Coordinator 2026-12-27: in a shell file only functions and exported variables are names. Any other assignment gives no name and puts the file in `unnamed`, because a script that sources the file can still use the variable. Keeping the names and searching only shell files was dropped: common words such as `state` match there too.
+- Operator 2026-12-27: retrospective skipped at close.
 
 ## J001
 
