@@ -12,7 +12,8 @@ Integration: initiative-branch
 
 ## Proposals
 
-None.
+- Remove the temporary folders of isSWF when an initiative closes. The tests that finish already clean up (I0127 J010), but a run that is killed or times out leaves its folders, and nothing collects them: on 2026-12-27 they held 1.2 GB of `/tmp` and a test failed on its quota. A command that the close always runs would remove only folders of isSWF that are old and not in use. The operator suggested doing it at the close of each initiative, on 2026-12-27.
+- Tell the worker to read the saved report before it runs a tier again. Only the guide names the report today, so a worker that lost standard error too may repeat the run. One line in `.agents/roles/worker.md`.
 
 ## J001
 
