@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 
 const source = resolve(process.argv[2] ?? '.');
@@ -13,6 +14,7 @@ assert.ok(gitPath);
 const git = await realpath(gitPath);
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-git-content-')));
 const cli = join(source, 'tools/git-evidence.mjs');
+const { search } = await import(pathToFileURL(cli));
 function gitRun(args, expected = 0) {
   const result = spawnSync(git, gitFixtureArgs(args), {
     cwd: root,
@@ -371,6 +373,142 @@ try {
   const listed = invoke({ ...binding, paths: ['known file.txt'] }, ['content', 'base', 'known file.txt']);
   assert.notEqual(listed.status, 0, 'a binding that carries a path list is refused by its shape');
   assert.equal(listed.output.reason, 'invalid-binding-shape');
+  // Search: the same bound commits as `content`, in a repository of its own whose working tree and settings disagree with them.
+  {
+    const repo = join(root, 'searched');
+    await mkdir(repo);
+    initRepository(repo, [], { git, localConfig: false });
+    const run = (...args) => {
+      const done = spawnSync(git, gitFixtureArgs(args), { cwd: repo, encoding: 'utf8', timeout: 10000 });
+      assert.equal(done.status, 0, `${args.join(' ')}\n${done.stderr}`);
+      return done.stdout.trim();
+    };
+    const put = async (path, text) => {
+      await mkdir(join(repo, path, '..'), { recursive: true });
+      await writeFile(join(repo, path), text);
+    };
+    const commit = (message) => {
+      run('add', '-A');
+      run('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', message);
+      return run('rev-parse', 'HEAD');
+    };
+    await put('src/Detalle.kt', 'package a\n\n  fun actuacion() = 1\n');
+    await put('src/ñandú.kt', 'val x = actuacion() // «acción»\n');
+    await put('src/[id]/page.tsx', 'route actuacion\n');
+    await put('hidden.txt', 'actuacion hidden by an attribute\n');
+    await put('.gitattributes', 'hidden.txt -diff\n');
+    await put('old.txt', 'only at the base: retirado\n');
+    for (const state of ['.isswf', '.factory'])
+      await put(`${state}/initiatives/I0001/plan.md`, 'actuacion in a record\n');
+    const searchedBase = commit('base');
+    await rm(join(repo, 'old.txt'));
+    await put('many.txt', 'repeated\n'.repeat(9));
+    await put('long.txt', `${'a'.repeat(5000)}needle${'b'.repeat(5000)}\n`);
+    for (let n = 0; n < 60; n += 1) await put(`wide/caso-${String(n).padStart(2, '0')}.txt`, 'wide use\nwide use\n');
+    const searched = commit('candidate');
+    await put('src/Detalle.kt', 'actuacion actuacion WORKING TREE CANARY\n');
+    await put('untracked.txt', 'actuacion\n');
+    await put('.gitattributes', '*.kt binary\n');
+    for (const [key, value] of [
+      ['grep.patternType', 'perl'],
+      ['grep.column', 'true'],
+      ['grep.fullName', 'false'],
+      ['color.ui', 'always'],
+      ['submodule.recurse', 'true'],
+    ])
+      run('config', key, value);
+    const bound = { ...binding, repository: repo, baseSha: searchedBase, candidateSha: searched, outputBytes: 65536 };
+    const at = (text, path, slot = 'candidate', value = bound) => search(value, slot, text, path);
+    const paths = (found) => found.files.map(({ path }) => path);
+
+    const found = await at('actuacion');
+    assert.equal(found.status, 'ok', JSON.stringify(found));
+    assert.equal(found.operation, 'search');
+    assert.equal(found.commitSha, searched);
+    assert.equal(found.text, 'actuacion');
+    assert.deepEqual(
+      found.files,
+      [
+        { path: 'hidden.txt', lines: [[1, 'actuacion hidden by an attribute']] },
+        { path: 'src/Detalle.kt', lines: [[3, 'fun actuacion() = 1']] },
+        { path: 'src/[id]/page.tsx', lines: [[1, 'route actuacion']] },
+        { path: 'src/ñandú.kt', lines: [[1, 'val x = actuacion() // «acción»']] },
+      ],
+      'committed lines only, whatever the attributes, the working tree and the local settings say',
+    );
+    assert.equal(found.fileCount, 4);
+    assert.deepEqual(found.leftOut, ['.isswf/initiatives', '.factory/initiatives']);
+    assert.deepEqual(paths(await at('«acción»')), ['src/ñandú.kt'], 'a text with non-ASCII characters');
+    assert.deepEqual((await at('detalle')).names, ['src/Detalle.kt'], 'a file name is found without regard to case');
+    assert.deepEqual((await at('src/[id]/')).names, ['src/[id]/page.tsx'], 'a folder name lists its files');
+    assert.deepEqual((await at('actuacion.*')).files, [], 'the text is fixed, not a pattern');
+    assert.deepEqual((await at('--files')).files, [], 'a text that looks like an option is a text');
+
+    for (const path of ['src/[id]', 'src/[id]/', 'src/[id]/page.tsx'])
+      assert.deepEqual(
+        paths(await at('actuacion', path)),
+        ['src/[id]/page.tsx'],
+        `${path} narrows the search literally`,
+      );
+    const records = await at('actuacion', '.isswf');
+    assert.deepEqual(paths(records), ['.isswf/initiatives/I0001/plan.md'], 'a path reaches the records');
+    assert.deepEqual(records.leftOut, []);
+
+    assert.deepEqual(paths(await at('retirado', undefined, 'base')), ['old.txt']);
+    const none = await at('retirado');
+    assert.deepEqual([none.status, none.fileCount, none.files, none.names], ['ok', 0, [], []]);
+    assert.equal((await at('actuacion', 'nowhere')).status, 'absent', 'a missing path is not a search without results');
+
+    const many = await at('repeated');
+    assert.deepEqual(many.files, [{ path: 'many.txt', lines: [1, 2, 3].map((n) => [n, 'repeated']), more: true }]);
+    const [[, clipped]] = (await at('needle')).files[0].lines;
+    assert.ok(clipped.length <= 202 && clipped.includes('needle'), 'a long line is cut around the text');
+    assert.match(clipped, /^….*…$/u);
+    const wide = await at('wide use');
+    assert.equal(wide.fileCount, 60);
+    assert.equal(wide.files.flatMap(({ lines }) => lines).length, 40);
+    assert.equal(wide.files.length + wide.filesNotShown, 60, 'every matched file is shown or counted');
+    assert.ok(
+      wide.files.some(({ lines, more }) => lines.length === 0 && more),
+      'later files are named without lines',
+    );
+    const named = await at('caso-');
+    assert.deepEqual([named.names.length, named.namesNotShown], [30, 30]);
+    const every = [found, many, wide, named].map((result) => Buffer.byteLength(JSON.stringify(result)));
+    assert.ok(Math.max(...every) < 16000, `a result stays small: ${every}`);
+
+    for (const text of ['', ' ', 'a', ' a ', 'two\nlines', 'nul\0', 'x'.repeat(201), 7])
+      assert.equal((await at(text)).reason, 'invalid-search-text', JSON.stringify(text));
+    for (const path of ['', '.', '..', '/etc', 'C:/x', 'src\\x', 'src/../src', ':(top)src'])
+      assert.equal((await at('actuacion', path)).reason, 'invalid-search-path', path);
+    assert.equal((await at('actuacion', undefined, 'HEAD')).reason, 'invalid-search-slot');
+    const lost = await at('actuacion', undefined, 'candidate', { ...bound, candidateSha: 'f'.repeat(40) });
+    assert.equal(lost.status, 'error', 'a Git failure is not a search without results');
+
+    const viaCli = invoke(bound, ['search', 'candidate', 'actuacion', 'src/Detalle.kt']);
+    assert.deepEqual([viaCli.status, paths(viaCli.output)], [0, ['src/Detalle.kt']]);
+    const wrongCount = invoke(bound, ['search', 'candidate']);
+    assert.deepEqual([wrongCount.status, wrongCount.output.operation], [2, 'search']);
+
+    // A file Git cannot read, as in a partial clone: `git grep` names it on stderr only and exits as if it did not match.
+    const blob = run('rev-parse', `${searched}:hidden.txt`);
+    const object = join(repo, '.git/objects', blob.slice(0, 2), blob.slice(2));
+    await chmod(object, 0o600);
+    await rm(object);
+    for (const text of ['actuacion', 'hidden by an attribute']) {
+      const { status, reason } = await at(text);
+      assert.deepEqual(
+        [status, reason],
+        ['error', 'search-file-unreadable'],
+        `${text}: an unread file is not a file without the text`,
+      );
+    }
+    assert.deepEqual(
+      paths(await at('actuacion', 'src/Detalle.kt')),
+      ['src/Detalle.kt'],
+      'a path without that file still answers',
+    );
+  }
   assert.deepEqual(
     await Promise.all(protectedFiles.map((path) => readFile(join(root, path)))),
     before,
@@ -385,7 +523,13 @@ try {
     JSON.stringify({
       status: 'PASS',
       platform: process.platform,
-      cases: ['exact committed bytes', 'empty versus absent', 'any tracked regular file', 'refused and absent paths'],
+      cases: [
+        'exact committed bytes',
+        'empty versus absent',
+        'any tracked regular file',
+        'refused and absent paths',
+        'bounded search',
+      ],
     }),
   );
 } finally {

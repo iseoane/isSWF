@@ -1,6 +1,13 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { captureBinding, checkArguments, contentPartAdvice, invokeEvidence } from './git-evidence-invoke.mjs';
+import {
+  captureBinding,
+  checkArguments,
+  contentPartAdvice,
+  invokeEvidence,
+  searchDescription,
+  searchParameters,
+} from './git-evidence-invoke.mjs';
 
 const cli = join(dirname(fileURLToPath(import.meta.url)), 'git-evidence.mjs');
 // Pi takes a tool's parameters as a JSON Schema object; writing it out keeps this file free of `@earendil-works/pi-ai`, which a checkout without `node_modules` cannot resolve.
@@ -9,7 +16,12 @@ const noArguments = { type: 'object', properties: {}, additionalProperties: fals
 export default function (pi) {
   const capture = (operation) =>
     captureBinding(process.env.PI_SUBAGENT_EXTENSION_BINDINGS, operation, 'trusted Pi launch binding is missing');
-  const bindings = { identity: capture('identity'), diff: capture('diff'), content: capture('content') };
+  const bindings = {
+    identity: capture('identity'),
+    diff: capture('diff'),
+    content: capture('content'),
+    search: capture('search'),
+  };
   const run = (operation, unavailable, params = {}) => {
     checkArguments(operation, params);
     const captured = bindings[operation];
@@ -45,6 +57,16 @@ export default function (pi) {
     },
     async execute(_toolCallId, params) {
       return run('content', 'Committed content unavailable', params);
+    },
+  });
+
+  pi.registerTool({
+    name: 'isswf_git_search',
+    label: 'Bound committed search',
+    description: searchDescription,
+    parameters: searchParameters,
+    async execute(_toolCallId, params) {
+      return run('search', 'Committed search unavailable', params);
     },
   });
 

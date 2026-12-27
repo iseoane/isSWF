@@ -725,12 +725,12 @@ async function longFileProblems(project) {
     timeoutMs: 5000,
     outputBytes: 65536,
   };
-  const read = (ranges) => {
-    const frames = ranges.map((range, id) => ({
+  const call = (name, requests) => {
+    const frames = requests.map((request, id) => ({
       jsonrpc: '2.0',
       id,
       method: 'tools/call',
-      params: { name: 'content', arguments: { slot: 'candidate', path, ...range } },
+      params: { name, arguments: { slot: 'candidate', ...request } },
     }));
     const { stdout } = spawnSync(process.execPath, [join(source, 'tools/git-evidence-mcp.mjs')], {
       input: frames.map((frame) => `${JSON.stringify(frame)}\n`).join(''),
@@ -746,6 +746,16 @@ async function longFileProblems(project) {
       .split('\n')
       .map((line) => JSON.parse(line).result);
   };
+  const read = (ranges) =>
+    call(
+      'content',
+      ranges.map((range) => ({ path, ...range })),
+    );
+  // The reviewer that does not know the path finds it by a text of the file and by a part of its name.
+  const found = call('search', [{ text: 'cantidad;número' }, { text: 'AÑO 1' }]).map(
+    ({ content }) => content[1]?.text ?? '',
+  );
+  if (!found.every((view) => view.includes(path))) return [`${project.name}: a search does not find the long file`];
   const refusal = read([{}])[0]
     .content.map((block) => block.text)
     .join('\n');
