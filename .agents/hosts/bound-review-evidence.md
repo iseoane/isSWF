@@ -10,17 +10,24 @@ Every namespace holds `version: 1`, the canonical `repository`, the full `baseSh
 
 - **Identity (`isswf.git-evidence/1`).** The tool takes no arguments and returns the bound repository, base and candidate commits, the observed HEAD and bounded identity errors.
 - **Diff (`isswf.git-evidence.diff/1`).** The tool returns the exact committed patch between base and candidate with byte count and SHA-256, where a changed binary file has its full blob names but not its contents; whole or per chunk, the model-visible result carries the verified metadata (offsets, byte counts, SHA-256 digests, encodings) beside the exact UTF-8 text when the bytes decode, and only bytes that do not decode stay base64-only. The binding allows at most 192,000 raw patch bytes and a separate 256 KiB encoded response. How the patch is delivered (whole or in chunks) is host-specific.
-- **Content (`isswf.git-evidence.content/1`).** The binding names no paths; its `outputBytes` is the raw content limit (at most 65,536 bytes; the Claude server also refuses a result over the display limits in its host guide). The rules below apply.
+- **Content (`isswf.git-evidence.content/1`).** The binding names no paths; its `outputBytes` is the raw content limit (at most 65,536 bytes; the Claude server also refuses a result over the display limits in its host guide). The search tool uses this binding too, because it reaches the same files. The rules below apply.
 
 ### Content paths and ranges
 
-- **Readable files.** The content tool serves any regular file tracked at the bound base or candidate commit, whether or not the change, the brief or the handoff names it. That includes a secret a project committed by mistake. It lists and searches nothing. An untracked or ignored file, or a file that exists only in the working tree or in another commit, is `status: absent`.
+- **Readable files.** The content tool serves any regular file tracked at the bound base or candidate commit, whether or not the change, the brief or the handoff names it. That includes a secret a project committed by mistake. The search tool finds its path. An untracked or ignored file, or a file that exists only in the working tree or in another commit, is `status: absent`.
 - **Path limits.** A path is relative to the repository, uses `/` and is at most 1,024 UTF-8 bytes. Absolute, drive, UNC, backslash and traversal paths and pathspec magic are refused as `invalid-content-path`. The lookup is literal: `app/[id]/page.tsx` names that file, and `*` or `?` never matches another name.
 - **Selection.** The model selects a path and the `base` or `candidate` slot, plus an optional byte `offset` and `length` given together.
 - **Ranges.** A range reads part of a blob too large to return whole (blobs up to 64 MiB; `length` at most `outputBytes`). The result adds `range`, the whole blob's `blobBytes` and `blobSha256`, and the length and digest of the returned slice. A refusal for size says to read the file in parts, and a `length` of 24,000 bytes always fits. A range past the end is shortened to the blob; an offset at or after its end is refused as `content-range-out-of-bounds`. A slice that cuts a multi-byte UTF-8 character is returned base64-only.
 - **Result.** The tool returns the selected commit/path and the exact blob bytes with byte count and SHA-256; the model-visible result carries that metadata and the exact UTF-8 view when the bytes decode, and stays base64-only otherwise. An absent path is `status: absent`; a present empty blob is `status: ok` with zero bytes and the empty-byte digest.
 - **Entry types.** Only regular 100644/100755 blobs are returned; symlinks, submodules, trees and other entry types are refused. No content is obtained from the working tree.
 - **CLI cap.** The complete CLI response is capped at 96 KiB. Each host adds its own display cap; see its guide.
+
+### Search
+
+- **Request.** The model gives the `base` or `candidate` slot, a fixed `text` and an optional `path`, a file or folder. The text is one line of at most 200 UTF-8 bytes with at least two characters, and is never a pattern. An invalid one is refused as `invalid-search-text` or `invalid-search-path`.
+- **Result.** It returns the files whose path holds the text, without regard to case, and the lines that hold it exactly. A search that finds nothing is `status: ok`; a `path` that the commit does not have is `status: absent`; a timeout or any other Git failure is an error, never an empty result.
+- **Limits.** At most 30 names, 40 lines, 3 lines per file and 200 characters per line, in about 12,000 bytes. After the last line, matched files are named without lines. The result says how many files matched and how many names and files it does not show.
+- **What it covers.** Every file of the commit, whatever Git attributes or the working tree say. Text in another encoding than UTF-8 is not found by its non-ASCII characters. Without `path` it leaves out `.isswf/initiatives` and `.factory/initiatives`, and `leftOut` names them.
 
 ### Canonical repository and Git executable
 
@@ -39,7 +46,7 @@ The public CLI requires complete binding JSON and stdin EOF within 2 seconds, wi
 
 Both hosts use one verifier. Before returning anything it checks:
 
-- provenance for every operation: repository, base and candidate commits and binding digest; plus the Git executable for identity, and the commit and path for content;
+- provenance for every operation: repository, base and candidate commits and binding digest; plus the Git executable for identity, the commit and path for content, and the commit, text and path for search;
 - canonical base64, byte count and SHA-256 for diff and content.
 
 A refusal may omit provenance fields but must not contradict the binding. The verifier exposes an exact UTF-8 view (fatal decoding, preserving BOM and line endings) only when the bytes decode; otherwise the evidence stays base64-only. On Pi the result details also keep the verified base64 bytes for a native consumer. The invoker performs decoding and digest checks; do not attribute those computations to a reviewer that has no execution tool. A coordinator-supplied result or a synthetic fixture does not prove that the reviewer invoked a tool.

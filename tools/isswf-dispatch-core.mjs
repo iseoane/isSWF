@@ -253,7 +253,7 @@ async function claudeWorkerArgv({ factoryRoot, adapterBin, checkout, branch, pla
   const target = platform === 'win32' ? ['--windows'] : [];
   return [process.execPath, files[0], adapterBin, '--checkout', checkout, '--branch', branch, ...target];
 }
-const EVIDENCE_TOOLS = ['identity', 'diff', 'content'];
+const EVIDENCE_TOOLS = ['identity', 'diff', 'content', 'search'];
 // OpenCode names an MCP server's tool `<server>_<tool>`.
 const OPENCODE_EVIDENCE_TOOLS = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence_${tool}`);
 const EVIDENCE_TOOL_TITLES = EVIDENCE_TOOLS.map((tool) => `isswf_git_evidence: ${tool}`);
@@ -275,7 +275,7 @@ const EVIDENCE_ROUTES = {
       ],
     };
     await writeFile(configPath, `${JSON.stringify(config, null, 2)}\n`, { mode: PRIVATE_FILE });
-    // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the three bound evidence tools are approved and every other request stays denied.
+    // The reviewer's deny-all mode refuses MCP calls too (live probe, J006); acpx matches an approve rule on the permission title, so only the four bound evidence tools are approved and every other request stays denied.
     // A bound reviewer also reads the handoff files the guard verified, so their Read approvals are in the one policy with the evidence tools,
     // and the Read allowlist covers the ranged reads no exact policy rule titles.
     // Claude Code defers MCP tools behind ToolSearch, and the read-only notice denies ToolSearch, so a reviewer read the missing tools as denied and skipped the bound diff (I0117 J006 V002, I0114 J003 V003).

@@ -391,7 +391,7 @@ try {
         value,
         async (client) => {
           const listed = await client.request('tools/list');
-          assert.equal(listed.result.tools.length, 3, `${label}: tools stay listed`);
+          assert.equal(listed.result.tools.length, 4, `${label}: tools stay listed`);
           const results = [
             await client.call('identity', {}),
             await client.call('diff', {}),
@@ -593,7 +593,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       await new Promise((done) => setTimeout(done, 400));
       assert.deepEqual(split.unsolicited, []);
       split.child.stdin.write(text.slice(10) + '\r\n');
-      assert.equal((await reply).result.tools.length, 3, 'CRLF-terminated frames are accepted');
+      assert.equal((await reply).result.tools.length, 4, 'CRLF-terminated frames are accepted');
     } finally {
       await split.close();
     }
@@ -642,7 +642,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       const parse = new Promise((done) => malformed.pending.set(null, done));
       malformed.child.stdin.write('{broken\n');
       assert.equal((await parse).error.code, -32700);
-      assert.equal((await malformed.request('tools/list')).result.tools.length, 3);
+      assert.equal((await malformed.request('tools/list')).result.tools.length, 4);
     } finally {
       await malformed.close();
     }

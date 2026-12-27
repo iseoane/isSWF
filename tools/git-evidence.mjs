@@ -117,7 +117,8 @@ export function runGit(binding, args, deadline, maxBuffer = 8192, extraEnv = {})
   });
   if (result.error?.code === 'ETIMEDOUT') throw Error('git-timeout');
   if (result.error?.code === 'ENOBUFS') throw Error('git-output-limit');
-  if (result.error || result.status !== 0) throw Error('git-identity-command-failed');
+  if (result.error || result.status !== 0)
+    throw Object.assign(Error('git-identity-command-failed'), { exitCode: result.status });
   return result.stdout;
 }
 
@@ -246,6 +247,20 @@ export function validateContentBinding(value) {
 const maxRangedBlobBytes = 64 * 1024 * 1024;
 const rangeBound = (value) => Number.isSafeInteger(value) && value >= 0;
 
+// The bound commit of a slot, once the repository is one the evidence tools support and holds that commit.
+async function boundCommit(binding, slot, deadline) {
+  await assertSupportedRepository(binding, deadline);
+  const expectedFormat = binding.baseSha.length === 64 ? 'sha256' : 'sha1';
+  const objectFormat = runGit(binding, ['rev-parse', '--show-object-format'], deadline).toString('ascii').trim();
+  if (objectFormat !== expectedFormat) throw Error('commit-format-mismatch');
+  const commitSha = slot === 'base' ? binding.baseSha : binding.candidateSha;
+  const resolved = runGit(binding, ['rev-parse', '--verify', `${commitSha}^{commit}`], deadline)
+    .toString('ascii')
+    .trim();
+  if (resolved !== commitSha) throw Error('content-commit-identity-mismatch');
+  return commitSha;
+}
+
 export async function content(input, slot, path, range) {
   let binding;
   try {
@@ -263,15 +278,7 @@ export async function content(input, slot, path, range) {
     )
       throw Error('invalid-content-range');
     const deadline = Date.now() + binding.timeoutMs;
-    await assertSupportedRepository(binding, deadline);
-    const expectedFormat = binding.baseSha.length === 64 ? 'sha256' : 'sha1';
-    const objectFormat = runGit(binding, ['rev-parse', '--show-object-format'], deadline).toString('ascii').trim();
-    if (objectFormat !== expectedFormat) throw Error('commit-format-mismatch');
-    const commitSha = slot === 'base' ? binding.baseSha : binding.candidateSha;
-    const resolved = runGit(binding, ['rev-parse', '--verify', `${commitSha}^{commit}`], deadline)
-      .toString('ascii')
-      .trim();
-    if (resolved !== commitSha) throw Error('content-commit-identity-mismatch');
+    const commitSha = await boundCommit(binding, slot, deadline);
     const treeEntry = runGit(
       binding,
       ['ls-tree', '-z', '--full-tree', commitSha, '--', `:(literal)${path}`],
@@ -350,6 +357,154 @@ export async function content(input, slot, path, range) {
     )
       result.bindingSha256 = digest(input);
     return boundedResult(result, binding?.outputBytes ?? 512);
+  }
+}
+
+// The records of isSWF's own initiatives, which can outnumber the project's files and sort before them.
+const RECORD_FOLDERS = ['.isswf/initiatives', '.factory/initiatives'];
+// What one search returns at most. The entry sizes are the UTF-8 bytes of their JSON.
+const SEARCH_LIMITS = { names: 30, nameBytes: 4000, lines: 40, linesPerFile: 3, lineChars: 200, fileBytes: 8000 };
+const SEARCH_BUFFER = 32 * 1024 * 1024;
+
+// A fixed text of one line, with at least two characters besides the spaces around them.
+const searchText = (value) =>
+  typeof value === 'string' &&
+  value.trim().length > 1 &&
+  Buffer.byteLength(value, 'utf8') <= 200 &&
+  !/\p{Cc}/u.test(value);
+
+// The line without its indentation, cut around the text when it is long.
+function shownLine(line, text) {
+  const clean = line.replace(/\p{Cc}/gu, ' ').trim();
+  if (clean.length <= SEARCH_LIMITS.lineChars) return clean;
+  const start = Math.max(0, Math.min(clean.indexOf(text) - 60, clean.length - SEARCH_LIMITS.lineChars));
+  const end = start + Math.max(SEARCH_LIMITS.lineChars, text.length);
+  return `${start > 0 ? '…' : ''}${clean.slice(start, end).toWellFormed()}${end < clean.length ? '…' : ''}`;
+}
+
+// The first entries that fit in `limit` bytes.
+function fitting(entries, limit) {
+  let bytes = 0;
+  const over = entries.findIndex((entry) => (bytes += wireBytes(entry)) > limit);
+  return over < 0 ? entries : entries.slice(0, over);
+}
+
+// The matched lines of the commit by file, as a Map of path to `[line number, text]` pairs, with one line more per file than a result shows.
+function matchedLines(binding, commitSha, text, pathspecs, deadline) {
+  let output;
+  try {
+    output = runGit(
+      binding,
+      [
+        'grep',
+        // `-a` searches every file: without it, an attribute of the working tree can leave a file out and nothing says so.
+        '-a',
+        '-n',
+        '-z',
+        '-F',
+        '--full-name',
+        '--no-color',
+        '--no-column',
+        '--no-recurse-submodules',
+        `--max-count=${SEARCH_LIMITS.linesPerFile + 1}`,
+        '-e',
+        text,
+        commitSha,
+        '--',
+        ...pathspecs,
+      ],
+      deadline,
+      SEARCH_BUFFER,
+    );
+  } catch (error) {
+    if (error.exitCode === 1) return new Map();
+    throw error;
+  }
+  const files = new Map();
+  for (const row of output.toString('utf8').split('\n')) {
+    const [, path, number, line] = /^[0-9a-f]+:([^\0]+)\0(\d+)\0(.*)$/su.exec(row) ?? [];
+    if (path === undefined) continue;
+    if (!files.has(path)) files.set(path, []);
+    files.get(path).push([Number(number), line]);
+  }
+  return files;
+}
+
+/**
+ * The files of the bound commit whose path holds `text`, without regard to case, and the lines that hold it exactly. `path` narrows both to a
+ * file or folder; without it the records of `RECORD_FOLDERS` are left out, and `leftOut` names them. A search that finds nothing is `ok`, a
+ * `path` the commit does not have is `absent`, and any failure of Git is an error. `fileCount`, `namesNotShown`, `filesNotShown` and `more` tell what the
+ * limits cut.
+ */
+export async function search(input, slot, text, path) {
+  let binding;
+  try {
+    binding = validateContentBinding(input);
+    if (!['base', 'candidate'].includes(slot)) throw Error('invalid-search-slot');
+    if (!searchText(text)) throw Error('invalid-search-text');
+    const scope = typeof path === 'string' ? path.replace(/\/$/u, '') : path;
+    if (scope !== undefined && !contentPath(scope)) throw Error('invalid-search-path');
+    const deadline = Date.now() + binding.timeoutMs;
+    const commitSha = await boundCommit(binding, slot, deadline);
+    const provenance = {
+      version: 1,
+      operation: 'search',
+      repository: binding.repository,
+      baseSha: binding.baseSha,
+      candidateSha: binding.candidateSha,
+      commitSha,
+      text,
+      ...(path === undefined ? {} : { path }),
+      bindingSha256: digest(binding),
+    };
+    const listed = runGit(
+      binding,
+      ['ls-tree', '-r', '-z', '--name-only', '--full-tree', commitSha, ...(scope ? ['--', `:(literal)${scope}`] : [])],
+      deadline,
+      SEARCH_BUFFER,
+    )
+      .toString('utf8')
+      .split('\0')
+      .filter(Boolean);
+    if (scope && !listed.length) return { ...provenance, status: 'absent' };
+    const leftOut = scope ? [] : RECORD_FOLDERS;
+    const wanted = text.toLowerCase();
+    const named = listed.filter(
+      (name) => name.toLowerCase().includes(wanted) && !leftOut.some((folder) => name.startsWith(`${folder}/`)),
+    );
+    const matched = matchedLines(
+      binding,
+      commitSha,
+      text,
+      scope ? [`:(top,literal)${scope}`] : leftOut.map((folder) => `:(top,literal,exclude)${folder}`),
+      deadline,
+    );
+    let room = SEARCH_LIMITS.lines;
+    const files = [...matched].map(([file, found]) => {
+      const lines = found
+        .slice(0, Math.min(SEARCH_LIMITS.linesPerFile, room))
+        .map(([number, line]) => [number, shownLine(line, text)]);
+      room -= lines.length;
+      return { path: file, lines, ...(lines.length < found.length && { more: true }) };
+    });
+    const names = fitting(named.slice(0, SEARCH_LIMITS.names), SEARCH_LIMITS.nameBytes);
+    const shown = fitting(files, SEARCH_LIMITS.fileBytes);
+    return {
+      ...provenance,
+      status: 'ok',
+      leftOut,
+      names,
+      namesNotShown: named.length - names.length,
+      files: shown,
+      fileCount: files.length,
+      filesNotShown: files.length - shown.length,
+    };
+  } catch (error) {
+    const reason = error?.message === 'git-output-limit' ? 'search-output-limit' : error?.message;
+    return boundedResult(
+      failure(typeof reason === 'string' ? reason.slice(0, 160) : 'search-refused', binding, 'search'),
+      binding?.outputBytes ?? 512,
+    );
   }
 }
 
@@ -469,13 +624,10 @@ export async function identity(input) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argumentCounts = { identity: [0], diff: [0], content: [2, 4], search: [2, 3] };
   try {
     const operation = process.argv[2];
-    if (
-      !['identity', 'diff', 'content'].includes(operation) ||
-      (operation === 'content' ? ![5, 7].includes(process.argv.length) : process.argv.length !== 3)
-    )
-      throw Error('supported-operation-required');
+    if (!argumentCounts[operation]?.includes(process.argv.length - 3)) throw Error('supported-operation-required');
     const chunks = [];
     let size = 0;
     // The operation timeout is unavailable until JSON/EOF arrives, so input has its own fixed deadline.
@@ -500,14 +652,16 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
         ? await identity(binding)
         : operation === 'diff'
           ? await diff(binding)
-          : await content(
-              binding,
-              process.argv[3],
-              process.argv[4],
-              process.argv.length === 7
-                ? { offset: Number(process.argv[5]), length: Number(process.argv[6]) }
-                : undefined,
-            );
+          : operation === 'search'
+            ? await search(binding, process.argv[3], process.argv[4], process.argv[5])
+            : await content(
+                binding,
+                process.argv[3],
+                process.argv[4],
+                process.argv.length === 7
+                  ? { offset: Number(process.argv[5]), length: Number(process.argv[6]) }
+                  : undefined,
+              );
     process.stdout.write(JSON.stringify(result) + '\n');
     if (result.status === 'error') process.exitCode = 2;
   } catch (error) {
@@ -517,7 +671,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
           failure(
             error.message.slice(0, 160),
             null,
-            process.argv[2] === 'diff' ? 'diff' : process.argv[2] === 'content' ? 'content' : 'identity',
+            Object.hasOwn(argumentCounts, process.argv[2]) ? process.argv[2] : 'identity',
           ),
         ),
       ) + '\n',

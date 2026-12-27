@@ -8,6 +8,8 @@ import {
   diffChunkParameters,
   invokeEvidence,
   readInParts,
+  searchDescription,
+  searchParameters,
 } from './git-evidence-invoke.mjs';
 
 // Thin stdio MCP server for the Claude reviewer route. The launching process supplies the trusted binding in
@@ -22,7 +24,7 @@ const supplied = ['', '${ISSWF_GIT_EVIDENCE_BINDINGS}', '${ISSWF_GIT_EVIDENCE_BI
   ? undefined
   : raw;
 const bindings = Object.fromEntries(
-  ['identity', 'diff', 'content'].map((operation) => [
+  ['identity', 'diff', 'content', 'search'].map((operation) => [
     operation,
     captureBinding(supplied, operation, supplied === undefined ? notBound : 'trusted launch binding is missing'),
   ]),
@@ -67,11 +69,13 @@ const tools = [
       additionalProperties: false,
     },
   },
+  { name: 'search', description: searchDescription, inputSchema: searchParameters },
 ];
 const unavailable = {
   identity: 'Identity evidence unavailable',
   diff: 'Diff evidence unavailable',
   content: 'Committed content unavailable',
+  search: 'Committed search unavailable',
 };
 
 function callTool(name, args) {

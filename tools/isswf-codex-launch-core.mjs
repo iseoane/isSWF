@@ -112,7 +112,7 @@ const sessionHook = (hooks) => {
 
 /**
  * The evidence server table of a bound reviewer. `default_tools_approval_mode` lets the tool calls through (`codex exec` cannot ask for approval, probed on Codex 0.178.0);
- * `enabled_tools` names the three evidence tools, a key of Codex's server table that only the bundled binary's strings show (no source states its meaning), so the hook is the boundary.
+ * `enabled_tools` names the four evidence tools, a key of Codex's server table that only the bundled binary's strings show (no source states its meaning), so the hook is the boundary.
  */
 const evidenceServer = ({ bindings, evidenceTools, factoryRoot }) => ({
   command: process.execPath,
