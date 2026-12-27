@@ -669,6 +669,25 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
   return { written: true };
 }
 
+/**
+ * Keeps the report of a tier run in the checkout's own Git directory, which linked worktrees do not share, so runs in two of them do not replace each other's.
+ * A run with a failed check has a file of its own: a repeat that passes would otherwise erase the only trace of an intermittent failure.
+ * Nothing reads the file as a pass, and a fault only warns.
+ */
+function saveReport({ gitDir, report, tier }, warn) {
+  const failed = report.results.some((result) => FAILURES.has(result.status));
+  try {
+    if (!gitDir) throw Error('git could not name the Git directory');
+    const directory = join(gitDir, 'isswf', 'tier-reports');
+    mkdirSync(directory, { recursive: true });
+    const path = join(directory, `${tier}${failed ? '-failed' : ''}.json`);
+    writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
+    if (failed) warn(`the report of this run is saved in ${path}`);
+  } catch (error) {
+    warn(`could not save the report of this run: ${error.message}`);
+  }
+}
+
 /** The initiative's record directory, or a refusal when it is missing or the tree outside the initiatives is not clean at the verified head. */
 function closeRecordTarget(options, project, state) {
   const directory = `${state}/initiatives/${options.record}`;
@@ -838,7 +857,7 @@ async function verify(options, warn) {
     },
     (check) => check.exclusive === true && willRun(check),
   ).finally(() => counts?.remove());
-  const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  const [gitDir, head] = gitText(project, ['rev-parse', '--absolute-git-dir', 'HEAD^{commit}'])?.split(/\r?\n/u) ?? [];
   const moved =
     head === candidate
       ? undefined
@@ -879,7 +898,7 @@ async function verify(options, warn) {
   // Checks that passed without a stamp are not a pass: the integration gate refuses the head, so the run says so in its code and exit status. A failed check keeps its own exit 1.
   const unwritten = stamp?.written === false ? stamp.reason : recordPath !== undefined && !refused ? moved : undefined;
   const lost = unwritten !== undefined && !results.some((result) => FAILURES.has(result.status));
-  return {
+  const report = {
     ok: !refused && !lost,
     ...(refused
       ? {
@@ -900,6 +919,9 @@ async function verify(options, warn) {
     stale,
     results,
   };
+  if (options.tier !== undefined && options.only === undefined)
+    saveReport({ gitDir, report, tier: options.tier }, warn);
+  return report;
 }
 
 const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
