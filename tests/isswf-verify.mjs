@@ -959,7 +959,7 @@ writeFileSync('seen.json', JSON.stringify({ path: path ?? null, list, logs, opti
   assert.deepEqual(saved(keptGit, 'job-failed.json'), keptFailure.out);
   assert.match(saved(keptGit, 'job-failed.json').results[0].stderrTail, /not ok 1 - lost test/u);
   assert.equal(saved(keptGit, 'job.json'), undefined);
-  assert.match(keptFailure.stderr, /isswf\/tier-reports\/job-failed\.json/u, 'the run says where its report is');
+  assert.match(keptFailure.stderr, /isswf[\\/]tier-reports[\\/]job-failed\.json/u, 'the run says where its report is');
   rmSync(failing);
   const keptPass = await keptRun(kept.repo, '--tier', 'job', '--no-stamp');
   assert.deepEqual([keptPass.status, keptPass.stderr], [0, '']);

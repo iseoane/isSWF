@@ -669,6 +669,26 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
   return { written: true };
 }
 
+/**
+ * Keeps the report of a tier run in the checkout's own Git directory, which linked worktrees do not share, so runs in two of them do not replace each other's.
+ * A run with a failed check has a file of its own: a repeat that passes would otherwise erase the only trace of an intermittent failure.
+ * Nothing reads the file as a pass, and a fault only warns.
+ */
+function saveReport({ project, report, tier }, warn) {
+  const failed = report.results.some((result) => FAILURES.has(result.status));
+  try {
+    const gitDir = gitText(project, ['rev-parse', '--absolute-git-dir']);
+    if (gitDir === undefined) throw Error('git could not name the Git directory');
+    const directory = join(gitDir, 'isswf', 'tier-reports');
+    mkdirSync(directory, { recursive: true });
+    const path = join(directory, `${tier}${failed ? '-failed' : ''}.json`);
+    writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
+    if (failed) warn(`the report of this run is saved in ${path}`);
+  } catch (error) {
+    warn(`could not save the report of this run: ${error.message}`);
+  }
+}
+
 /** The initiative's record directory, or a refusal when it is missing or the tree outside the initiatives is not clean at the verified head. */
 function closeRecordTarget(options, project, state) {
   const directory = `${state}/initiatives/${options.record}`;
@@ -926,6 +946,8 @@ export async function cliResult(argv, { warn: emit } = {}) {
       return outcome(0, renderTable(readFiles(readApproved(options)).approved.checks));
     }
     const report = await verify(options, warn);
+    if (options.tier !== undefined && options.only === undefined && report.results.length)
+      saveReport({ project: options.project, report, tier: options.tier }, warn);
     // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone, 3 for passing checks whose stamp was withheld.
     const unrun = report.record === undefined ? [] : report.results.filter((result) => result.status === 'not run');
     if (unrun.length)

@@ -489,9 +489,12 @@ async function attemptInProgressProblems(kind, full) {
     const deny = await decide(command, { cwd: project.dir });
     if (!deny?.includes('A001.md')) problems.push(`${project.name}: did not refuse \`${command}\`: ${deny}`);
   }
-  const tier = (name = 'job') => {
+  const tier = async (name = 'job') => {
     const args = [join(source, 'tools/isswf-verify.mjs'), '--project', project.dir, '--tier', name];
     const result = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 60000 });
+    const copy = join(project.dir, '.git/isswf/tier-reports', `${name}.json`);
+    if ((await readFile(copy, 'utf8').catch(() => undefined)) !== result.stdout)
+      problems.push(`${project.name}: the ${name} tier did not keep its report`);
     return JSON.parse(result.stdout).stamp?.written;
   };
   const stamped = (label, expected, written) => {
@@ -499,19 +502,19 @@ async function attemptInProgressProblems(kind, full) {
   };
   git(project.dir, 'add', 'src');
   git(project.dir, 'commit', '-qm', 'code');
-  stamped('the attempt in progress', true, tier());
-  stamped('the attempt in progress in the initiative tier', false, tier('initiative'));
+  stamped('the attempt in progress', true, await tier());
+  stamped('the attempt in progress in the initiative tier', false, await tier('initiative'));
   if (!full) return problems;
   for (const other of ['notes.txt', `${jobDir}/A002.md`, `${jobDir}/V001.md`, `${jobDir}/notes.md`]) {
     await write(project.dir, { [other]: 'x\n' });
-    stamped(`the attempt and an untracked ${other}`, false, tier());
+    stamped(`the attempt and an untracked ${other}`, false, await tier());
     await rm(join(project.dir, other));
   }
   git(project.dir, 'add', attempt);
-  stamped('a staged attempt', false, tier());
+  stamped('a staged attempt', false, await tier());
   git(project.dir, 'reset', '-q');
   await write(project.dir, { 'src/new.txt': 'changed\n' });
-  stamped('the attempt and a tracked change', false, tier());
+  stamped('the attempt and a tracked change', false, await tier());
   return problems;
 }
 
