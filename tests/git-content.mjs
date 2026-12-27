@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -489,6 +489,17 @@ try {
     assert.deepEqual([viaCli.status, paths(viaCli.output)], [0, ['src/Detalle.kt']]);
     const wrongCount = invoke(bound, ['search', 'candidate']);
     assert.deepEqual([wrongCount.status, wrongCount.output.operation], [2, 'search']);
+
+    // A file Git cannot read, as in a partial clone: `git grep` names it on stderr only and exits as if it did not match.
+    const blob = run('rev-parse', `${searched}:hidden.txt`);
+    const object = join(repo, '.git/objects', blob.slice(0, 2), blob.slice(2));
+    await chmod(object, 0o600);
+    await rm(object);
+    for (const text of ['actuacion', 'hidden by an attribute']) {
+      const { status, reason } = await at(text);
+      assert.deepEqual([status, reason], ['error', 'search-file-unreadable'], `${text}: an unread file is not a file without the text`);
+    }
+    assert.deepEqual(paths(await at('actuacion', 'src/Detalle.kt')), ['src/Detalle.kt'], 'a path without that file still answers');
   }
   assert.deepEqual(
     await Promise.all(protectedFiles.map((path) => readFile(join(root, path)))),
