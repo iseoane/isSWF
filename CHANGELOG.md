@@ -5,6 +5,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 ## Unreleased
 
 - A reviewer with bound evidence can search the commit it reviews. The new `search` tool takes a fixed text and returns the files whose path holds it and the lines that hold it, in a short result that says what it leaves out. Before, the reviewer had to guess the path of a file and could not check where else a name or a text was used.
+- The consumer list of a review no longer fills with the variables of a changed shell script. It holds the functions and exported variables of the script; when another variable changes, the list names the file in `unnamed` so the reviewer checks it by hand. Before, common names such as `version` matched unrelated files.
 - The record check reads `isswf-e2e` whole in the "Selected methods and required evidence" field of a brief. Before, it asked for an entry for `isswf-e`, which does not exist, and refused a correct attempt record.
 - A tier run of `isswf-verify` also keeps its report in the Git directory of its checkout, so you can still read which check and test failed when the output is lost. A later run without failures does not replace the report of a failed one, and a failed run says where its report is. When the output is lost, the worker reads that report before it runs the tier again.
 

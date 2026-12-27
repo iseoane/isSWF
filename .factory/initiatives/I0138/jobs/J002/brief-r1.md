@@ -80,9 +80,9 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): c48e84e9455c0c7061af6aeaa4e0a83d83922b1e, examined; the job branch starts from the tip of `initiative/I0138` after J001, which does not touch these functions.
+- Target codebase base (full Git SHA): aaa856f0244550d86e57fe1173c99a6d8dd9c172
 - Referenced input paths: `.factory/initiatives/I0138/plan.md`
-- Grounding or prior evidence: issue #133, reproduced on 2026-12-27 with its exact output.
+- Grounding or prior evidence: the code was read at c48e84e9455c0c7061af6aeaa4e0a83d83922b1e; J001 does not touch these functions. Issue #133, reproduced on 2026-12-27 with its exact output.
 - Pending decisions: None.
 
 ## Dependencies and ownership
