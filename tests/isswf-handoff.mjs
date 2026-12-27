@@ -137,7 +137,7 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
       'size',
       'main',
     ],
-    ['a.sh', ['render() {', 'LIMIT=5'], 'render', 'LIMIT'],
+    ['a.sh', ['render() {', 'LIMIT=5'], 'render'],
   ]) {
     const { symbols } = namesOf(path, text);
     assert.deepEqual([...symbols].sort(), [...expected].sort(), `${path}: the declared names`);

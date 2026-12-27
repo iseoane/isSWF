@@ -476,6 +476,23 @@ function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
   return { doubt: true };
 }
 
+// A shell script assigns most of its names for itself, so the words of its language say nothing about which ones another file can use.
+const SHELL_PATH = /\.(?:ba|z|k|da)?sh$/iu;
+// A function with either syntax, and a variable that `export`, `declare -x` or `typeset -x` gives to other programs.
+const SHELL_NAME =
+  /^(?:function\s+([A-Za-z_][\w-]{2,})\s*(?:\(\s*\)\s*)?(?:\{|$)|([A-Za-z_][\w-]{2,})\s*\(\s*\)|(?:export|(?:declare|typeset)\s+-\w*x\w*)\s+([A-Za-z_]\w{2,})(?:=|\s*$))/u;
+const SHELL_ASSIGNMENT = /^(?:(?:readonly|declare|typeset)\s+(?:-\w+\s+)*)?[A-Za-z_]\w*\+?=/u;
+
+/**
+ * What `declaredName` gives, for a line of a shell file. Any other assignment is in doubt: only a script that sources the file can use the variable,
+ * and its name is often a common word that matches unrelated files.
+ */
+function shellName(line) {
+  const name = SHELL_NAME.exec(line)?.slice(1).find(Boolean);
+  if (name) return { name, known: true };
+  return SHELL_ASSIGNMENT.test(line) ? { doubt: true } : {};
+}
+
 // The new path of a `diff --git` line. Git puts a path with non-ASCII characters in quotes, with an octal escape for each byte.
 function newPathOf(line) {
   const quoted = / "b\/(.+)"$/u.exec(line)?.[1];
@@ -529,7 +546,9 @@ export function changedSymbols(diffText, lines = []) {
   const derived = new Set();
   const unnamed = new Set();
   for (const { path, texts, changed } of changes) {
-    const found = texts.map((text) => declaredName(text, vocabularies.get(extensionOf(path))));
+    const found = texts.map((text) =>
+      SHELL_PATH.test(path) ? shellName(text) : declaredName(text, vocabularies.get(extensionOf(path))),
+    );
     for (const entry of found) if (entry.name) (entry.known ? known : derived).add(entry.name);
     if (changed && (found.some(({ doubt }) => doubt) || !found.some(({ name }) => name))) unnamed.add(path);
   }
