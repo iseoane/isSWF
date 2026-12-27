@@ -674,11 +674,10 @@ function writeStamp({ project, candidate, base, tier, costs, selected, unselecte
  * A run with a failed check has a file of its own: a repeat that passes would otherwise erase the only trace of an intermittent failure.
  * Nothing reads the file as a pass, and a fault only warns.
  */
-function saveReport({ project, report, tier }, warn) {
+function saveReport({ gitDir, report, tier }, warn) {
   const failed = report.results.some((result) => FAILURES.has(result.status));
   try {
-    const gitDir = gitText(project, ['rev-parse', '--absolute-git-dir']);
-    if (gitDir === undefined) throw Error('git could not name the Git directory');
+    if (!gitDir) throw Error('git could not name the Git directory');
     const directory = join(gitDir, 'isswf', 'tier-reports');
     mkdirSync(directory, { recursive: true });
     const path = join(directory, `${tier}${failed ? '-failed' : ''}.json`);
@@ -858,7 +857,7 @@ async function verify(options, warn) {
     },
     (check) => check.exclusive === true && willRun(check),
   ).finally(() => counts?.remove());
-  const head = gitText(project, ['rev-parse', '--verify', 'HEAD^{commit}']);
+  const [gitDir, head] = gitText(project, ['rev-parse', '--absolute-git-dir', 'HEAD^{commit}'])?.split(/\r?\n/u) ?? [];
   const moved =
     head === candidate
       ? undefined
@@ -899,7 +898,7 @@ async function verify(options, warn) {
   // Checks that passed without a stamp are not a pass: the integration gate refuses the head, so the run says so in its code and exit status. A failed check keeps its own exit 1.
   const unwritten = stamp?.written === false ? stamp.reason : recordPath !== undefined && !refused ? moved : undefined;
   const lost = unwritten !== undefined && !results.some((result) => FAILURES.has(result.status));
-  return {
+  const report = {
     ok: !refused && !lost,
     ...(refused
       ? {
@@ -920,6 +919,9 @@ async function verify(options, warn) {
     stale,
     results,
   };
+  if (options.tier !== undefined && options.only === undefined)
+    saveReport({ gitDir, report, tier: options.tier }, warn);
+  return report;
 }
 
 const FAILURES = new Set(['failed', 'timeout', 'refused', 'unavailable']);
@@ -946,8 +948,6 @@ export async function cliResult(argv, { warn: emit } = {}) {
       return outcome(0, renderTable(readFiles(readApproved(options)).approved.checks));
     }
     const report = await verify(options, warn);
-    if (options.tier !== undefined && options.only === undefined && report.results.length)
-      saveReport({ project: options.project, report, tier: options.tier }, warn);
     // 1 for a failed check, or for a recorded check that did not run (the close gate refuses that record), 2 for staleness alone, 3 for passing checks whose stamp was withheld.
     const unrun = report.record === undefined ? [] : report.results.filter((result) => result.status === 'not run');
     if (unrun.length)
