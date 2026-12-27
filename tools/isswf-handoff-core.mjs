@@ -476,6 +476,28 @@ function declaredName(line, { isWord, isNoName, isUnsure, startsImport }) {
   return { doubt: true };
 }
 
+// A shell script assigns most of its names for itself, so the words of its language say nothing about which ones another file can use.
+const SHELL_PATH = /\.(?:ba|z|k|da)?sh$/iu;
+// A function with either syntax and a body, a comment or the end of the line behind it: a call such as `render();` in a here-document is none.
+const SHELL_FUNCTION =
+  /^(?:function\s+(?:[\w-]+::)*([A-Za-z_][\w-]{2,})\s*(?:\(\s*\)\s*(?:[({#]|$)|[{#]|$)|(?:[\w-]+::)*([A-Za-z_][\w-]{2,})\s*\(\s*\)\s*(?:[({#]|$))/u;
+// A variable or function given to other programs, and the rest of the line, which can hold more of them.
+const SHELL_EXPORT =
+  /^(?:export(?:\s+-f)?|(?:declare|typeset)\s+-\w*x\w*)\s+([A-Za-z_][\w-]{2,})\s*(?:\+?=(.*)|[;#].*|$)/u;
+const SHELL_DECLARATION = /^(?:(?:function|export|readonly|declare|typeset)\s|[A-Za-z_]\w*(?:\[[^\]]*\])?\+?=)/u;
+
+/**
+ * What `declaredName` gives, for a line of a shell file. Any other assignment or declaration is in doubt: a script that sources the file can use the
+ * variable, but its name is often a common word that matches unrelated files.
+ */
+function shellName(line) {
+  const [, first, second] = SHELL_FUNCTION.exec(line) ?? [];
+  if (first ?? second) return { name: first ?? second, known: true };
+  const [, exported, rest = ''] = SHELL_EXPORT.exec(line) ?? [];
+  if (exported) return { name: exported, known: true, doubt: /\s[A-Za-z_]\w*=/u.test(rest) };
+  return SHELL_DECLARATION.test(line) ? { doubt: true } : {};
+}
+
 // The new path of a `diff --git` line. Git puts a path with non-ASCII characters in quotes, with an octal escape for each byte.
 function newPathOf(line) {
   const quoted = / "b\/(.+)"$/u.exec(line)?.[1];
@@ -495,7 +517,7 @@ function newPathOf(line) {
 /**
  * The names of the symbols a unified diff changes, whether the limit cut the list, and in `unnamed` (absent when empty) the changed code files
  * whose names are missing or in doubt. A symbol is a top-level declaration on an added or removed line, or the enclosing declaration a hunk
- * header names, in a code file. The names `DECLARATION` gives come first, in first-seen order, so the limit cuts the others.
+ * header names, in a code file. The names `DECLARATION` and `shellName` give come first, in first-seen order, so the limit cuts the others.
  * `lines` holds unindented lines of the candidate as `[{ path, text }]`; they and the diff's own lines teach the words of each language.
  */
 export function changedSymbols(diffText, lines = []) {
@@ -529,7 +551,9 @@ export function changedSymbols(diffText, lines = []) {
   const derived = new Set();
   const unnamed = new Set();
   for (const { path, texts, changed } of changes) {
-    const found = texts.map((text) => declaredName(text, vocabularies.get(extensionOf(path))));
+    const found = texts.map((text) =>
+      SHELL_PATH.test(path) ? shellName(text) : declaredName(text, vocabularies.get(extensionOf(path))),
+    );
     for (const entry of found) if (entry.name) (entry.known ? known : derived).add(entry.name);
     if (changed && (found.some(({ doubt }) => doubt) || !found.some(({ name }) => name))) unnamed.add(path);
   }

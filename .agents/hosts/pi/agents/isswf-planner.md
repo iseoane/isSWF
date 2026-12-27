@@ -1,7 +1,7 @@
 ---
 name: isswf-planner
 description: Follow the shared isSWF planner profile for an authorized Pi assignment.
-tools: read, grep, find, ls, isswf_git_identity, isswf_git_diff, isswf_git_content
+tools: read, grep, find, ls, isswf_git_identity, isswf_git_diff, isswf_git_content, isswf_git_search
 subagentOnlyExtensions: ../../../../tools/git-evidence-pi-extension.mjs
 ---
 

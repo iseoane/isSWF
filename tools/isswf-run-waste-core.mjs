@@ -49,7 +49,7 @@ function causeOf({ message, terminal, ending, exited }) {
     return 'guard refusal';
   if (/^No such tool available|^Tool "?[^\s"]+"? not found$/u.test(text)) return 'no such tool';
   if (
-    /^InputValidationError|^Validation failed for tool "[^"\n]+":|^This (?:identity|content|diff) tool (?:accepts|arguments must)|^The diff chunk (?:must be|is out of range)|^The content offset must be/u.test(
+    /^InputValidationError|^Validation failed for tool "[^"\n]+":|^This (?:identity|content|diff|search) tool (?:accepts|arguments must)|^The diff chunk (?:must be|is out of range)|^The content offset must be/u.test(
       text,
     )
   )

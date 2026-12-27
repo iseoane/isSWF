@@ -11,7 +11,7 @@ This skill covers the review handoff. A later session-handoff mode would be anot
 
 ## 1. Generate the review handoff
 
-Use this before every `isswf dispatch` of the `isswf-reviewer` role, on either host. The dispatch guard asks every reviewer call for the handoff lines, so a bound launch carries them too (generate them with `--host claude` or `--host pi`); the reviewer then also uses the bound `identity`, `diff` and `content` evidence. A direct `Agent` or `subagent` call to the reviewer is refused.
+Use this before every `isswf dispatch` of the `isswf-reviewer` role, on either host. The dispatch guard asks every reviewer call for the handoff lines, so a bound launch carries them too (generate them with `--host claude` or `--host pi`); the reviewer then also uses the bound `identity`, `diff`, `content` and `search` evidence. A direct `Agent` or `subagent` call to the reviewer is refused.
 
 Required inputs, each from the brief or the writer's report: initiative, job, the absolute project path, the brief path, and the checkpoint, base and candidate commits. The preferred command below accepts an unambiguous short SHA for those three values and records the full SHA; the manual `review` route needs full 40-hex values. `--checkpoint` and `--candidate` are required. `--base` is required unless the job has an earlier review, whose candidate then becomes the base. If a required input is missing, stop and ask for it. The job must be `in-progress`, the brief must exist, and the candidate must descend from the base.
 

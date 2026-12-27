@@ -14,7 +14,7 @@ import {
 } from './git-evidence.mjs';
 import { locateGit } from './trusted-git.mjs';
 
-// The binding limits of the reviewer's three evidence tools: the identity envelope, the raw patch and the raw content bytes, each
+// The binding limits of the reviewer's evidence tools: the identity envelope, the raw patch and the raw content bytes, whose binding a search also uses, each
 // inside the maximum its validator accepts.
 const REVIEW_LIMITS = { identity: 4096, diff: 192000, content: 65536 };
 const REVIEW_TIMEOUT_MS = 5000;

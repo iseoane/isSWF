@@ -5,13 +5,13 @@
 // The launch passes `--checkout <absolute path>` and `--branch <name>`, the assignment of the task, as the Pi extension reads it from the `checkout:` and `branch:` lines:
 // the record guard and the branch guard compare against it. Each hook call is a new process, so the expected-branch store starts empty and the assignment decides a commit.
 // `--read-only` replaces the assignment for a role that has none: the sandbox is read-only, so every `apply_patch` is denied and the shell goes through the same command guard with no assignment;
-// `--evidence` (read-only only) also allows the three tools of the bound evidence server, which Codex names `mcp__<server>__<tool>`. Any other tool is denied.
+// `--evidence` (read-only only) also allows the four tools of the bound evidence server, which Codex names `mcp__<server>__<tool>`. Any other tool is denied.
 // The integration gate's observe-mode note cannot reach a Codex result from a PreToolUse hook and is dropped.
 import { isAbsolute } from 'node:path';
 import { patchDeny } from './isswf-patch-guard-core.mjs';
 import { shellCallDecision } from './isswf-shell-guard.mjs';
 
-const EVIDENCE_TOOLS = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+const EVIDENCE_TOOLS = ['identity', 'diff', 'content', 'search'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
 const MAX_EVENT_BYTES = 4 * 1024 * 1024;
 
 async function readEvent() {

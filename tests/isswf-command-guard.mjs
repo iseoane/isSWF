@@ -1458,10 +1458,10 @@ assert.match(
       );
       assert.notEqual(output.permissionDecisionReason, '', label);
     }
-    // A read-only role's hook (`--read-only`, no assignment): every apply_patch is denied, a shell call goes through the command guard, and the three bound evidence tools
+    // A read-only role's hook (`--read-only`, no assignment): every apply_patch is denied, a shell call goes through the command guard, and the four bound evidence tools
     // are allowed only when the launch bound them (`--evidence`); any other tool is denied.
     {
-      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
+      const evidenceTools = ['identity', 'diff', 'content', 'search'].map((tool) => `mcp__isswf_git_evidence__${tool}`);
       const readOnly = (input, flags = ['--read-only']) => hook(input, flags);
       const refused = (result, label) => {
         assert.equal(result.status, 0, `${label}: ${result.stderr}`);
@@ -1776,11 +1776,11 @@ assert.match(
     }
 
     // `--read-only` is the mode of a reviewer, researcher or planner, which has no assigned checkout or branch: it allows the four read tools and, with `--evidence`,
-    // exactly the three tools OpenCode names for the bound evidence server (`isswf_git_evidence_<tool>`); every other tool is denied, a shell, a write and Code Mode's `execute` included.
+    // exactly the four tools OpenCode names for the bound evidence server (`isswf_git_evidence_<tool>`); every other tool is denied, a shell, a write and Code Mode's `execute` included.
     {
       const readOnly = ['--read-only', '--checkout', checkout];
       const bound = ['--read-only', '--evidence', '--checkout', checkout];
-      const evidenceTools = ['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`);
+      const evidenceTools = ['identity', 'diff', 'content', 'search'].map((tool) => `isswf_git_evidence_${tool}`);
       for (const tool of ['read', 'glob', 'grep', 'skill'])
         for (const args of [readOnly, bound])
           allowedCall(hook(call(tool, { path: checkout }), args), `${tool} is allowed (${args.join(' ')})`);

@@ -1420,6 +1420,23 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: a tier run keeps a copy of its report in the Git directory of its checkout",
       "since": "I0137/J001"
+    },
+    {
+      "phrase": "It lists and searches nothing",
+      "reason": "the bound search tool finds files and lines of the reviewed commit",
+      "since": "I0138/J001"
+    },
+    {
+      "phrase": "the same three tools, read-only",
+      "scope": "docs/**",
+      "reason": "the evidence tools are four: identity, diff, content and search",
+      "since": "I0138/J001"
+    },
+    {
+      "phrase": "las mismas tres herramientas, solo de lectura",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the evidence tools are four",
+      "since": "I0138/J001"
     }
   ]
 }

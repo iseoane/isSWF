@@ -137,7 +137,7 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
       'size',
       'main',
     ],
-    ['a.sh', ['render() {', 'LIMIT=5'], 'render', 'LIMIT'],
+    ['a.sh', ['render() {', 'LIMIT=5'], 'render'],
   ]) {
     const { symbols } = namesOf(path, text);
     assert.deepEqual([...symbols].sort(), [...expected].sort(), `${path}: the declared names`);
@@ -258,6 +258,76 @@ const { visualCaptures } = await import(pathToFileURL(join(source, 'tools/isswf-
     { ...names(), unnamed: ['src/a.java'] },
     'a word that nothing taught leaves more than one candidate',
   );
+  // A shell file: only functions and exported variables are names for another file (issue #133).
+  assert.deepEqual(
+    namesOf('run.sh', [
+      'version=$1',
+      'state=0',
+      'clean_up() {',
+      '  state=1',
+      '}',
+      "python3 - <<'P'",
+      'import sys',
+      'total = 0',
+      'P',
+    ]),
+    { ...names('clean_up'), unnamed: ['run.sh'] },
+    'a variable and a line of a here-document are no names, and the file is reported',
+  );
+  for (const [line, name] of [
+    ['clean_up() {', 'clean_up'],
+    ['clean-up () {', 'clean-up'],
+    ['build ()', 'build'],
+    ['function deploy {', 'deploy'],
+    ['function deploy() {', 'deploy'],
+    ['export API_URL=https://example.invalid', 'API_URL'],
+    ['export API_URL', 'API_URL'],
+    ['declare -x API_URL=1', 'API_URL'],
+  ])
+    for (const extension of ['sh', 'bash', 'zsh', 'ksh', 'dash'])
+      assert.deepEqual(namesOf(`bin/x.${extension}`, [line]), names(name), `${line} in a .${extension} file`);
+  // Beside another name of the file: a declaration gives its name or reports the file, and is never lost in silence.
+  const beside = (line) => namesOf('x.sh', ['build() {', line]);
+  for (const [line, name] of [
+    ['function deploy() (', 'deploy'],
+    ['deploy() (', 'deploy'],
+    ['function deploy() # note', 'deploy'],
+    ['function pkg::deploy {', 'deploy'],
+    ['pkg::deploy() {', 'deploy'],
+    ['export API_URL;', 'API_URL'],
+    ['export API_URL # note', 'API_URL'],
+    ['export API_URL+=/v1', 'API_URL'],
+    ['export -f deploy', 'deploy'],
+  ])
+    assert.deepEqual(beside(line), names('build', name), line);
+  assert.deepEqual(beside('export API_URL=1 API_KEY=2'), { ...names('build', 'API_URL'), unnamed: ['x.sh'] });
+  for (const line of [
+    'export API_URL API_KEY',
+    'export CC=gcc',
+    'readonly LIMIT',
+    'readonly LIMIT=3',
+    'declare -A table',
+    'items[0]=x',
+    'function a.b {',
+  ])
+    assert.deepEqual(beside(line), { ...names('build'), unnamed: ['x.sh'] }, `${line} reports the file`);
+  for (const line of ['connect().close()', 'render();', 'main(1)', 'print("a()")'])
+    assert.deepEqual(beside(line), names('build'), `${line} is a call`);
+  for (const line of [
+    'readonly LIMIT=3',
+    'export const limit = 1',
+    'export default run',
+    'class Cart:',
+    'def total(x):',
+  ])
+    assert.deepEqual(namesOf('x.sh', ['build() {', line]).symbols, ['build'], `${line} gives no name in a shell file`);
+  assert.deepEqual(
+    namesOf('x.sh', ['build() {', 'echo "done"', 'if [ -f x ]; then']),
+    names('build'),
+    'a command does not report the file',
+  );
+  assert.deepEqual(namesOf('x.py', ['state = 0']), names('state'), 'another language keeps its variables');
+
   // In doubt no name is guessed, and the file is reported although another of its names is known.
   assert.deepEqual(namesOf('src/a.xyz', ['widget Alpha Beta {', 'def total(x)']), {
     ...names('total'),

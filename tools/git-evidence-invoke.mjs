@@ -9,8 +9,15 @@ const bindingNamespaces = Object.freeze({
   identity: 'isswf.git-evidence/1',
   diff: 'isswf.git-evidence.diff/1',
   content: 'isswf.git-evidence.content/1',
+  // A search reaches the files `content` reads, so it needs no binding of its own.
+  search: 'isswf.git-evidence.content/1',
 });
-const validators = { identity: validateBinding, diff: validateDiffBinding, content: validateContentBinding };
+const validators = {
+  identity: validateBinding,
+  diff: validateDiffBinding,
+  content: validateContentBinding,
+  search: validateContentBinding,
+};
 
 const freeze = (value) => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -46,6 +53,20 @@ const contentPartBytes = 24000;
 export const contentPartAdvice = `a \`length\` of ${contentPartBytes} bytes always fits`;
 export const readInParts = `Read the file in parts with \`offset\` and \`length\` (${contentPartAdvice}).`;
 
+export const searchDescription =
+  'Search one commit for a fixed text (no pattern): the coordinator-bound base or candidate. Returns the files whose path holds the text, without regard to case, and the lines that hold it exactly, so a folder or part of a file name finds files too. Use it to find where something is defined, used or mentioned instead of guessing a path; then read the file with the content tool. An optional `path` narrows the search to one file or folder. Without it, the initiative records of isSWF are left out. The result is short and says what it does not show: narrow the text or the path to see the rest.';
+export const searchParameters = Object.freeze({
+  type: 'object',
+  properties: {
+    slot: { type: 'string', enum: ['base', 'candidate'] },
+    text: { type: 'string' },
+    path: { type: 'string' },
+  },
+  required: ['slot', 'text'],
+  additionalProperties: false,
+});
+const narrowSearch = 'Narrow the search with a longer `text` or a `path`.';
+
 export const diffChunkParameters = Object.freeze({ chunk: Object.freeze({ type: 'integer', minimum: 1 }) });
 
 // Reject any argument shape the model-facing schema does not promise. Diff accepts `chunk` only when the host offers chunking.
@@ -62,6 +83,14 @@ export function checkArguments(operation, params, { chunked = false } = {}) {
     if (chunked && keys === 'chunk' && !(Number.isSafeInteger(params.chunk) && params.chunk >= 1))
       throw Error('The diff chunk must be a positive integer.');
   }
+  if (
+    operation === 'search' &&
+    (!['slot,text', 'path,slot,text'].includes(keys) ||
+      !['base', 'candidate'].includes(params.slot) ||
+      typeof params.text !== 'string' ||
+      (keys !== 'slot,text' && typeof params.path !== 'string'))
+  )
+    throw Error('This search tool accepts only a text, a base/candidate slot and an optional path.');
   if (operation === 'content') {
     if (
       !['path,slot', 'length,offset,path,slot'].includes(keys) ||
@@ -94,6 +123,7 @@ const specifications = {
     response: 98304,
     display: 196608,
   },
+  search: { label: 'Search', statuses: ['ok', 'absent', 'error'], maxBuffer: () => 100000, response: 98304 },
 };
 
 // Split verified patch bytes into fixed-size chunks that end on UTF-8 character boundaries whenever possible.
@@ -132,7 +162,7 @@ const modelVisible = (details, dataKeys) => {
 
 // Throws unless a successful result carries the bound provenance and the operation's own fields; a refusal may omit fields
 // (the CLI bounds its error output), but any field it reports that contradicts the binding also throws.
-function checkProvenance(operation, evidence, binding, { slot, path, offset, length }) {
+function checkProvenance(operation, evidence, binding, { slot, text, path, offset, length }) {
   const expected = {
     repository: binding.repository,
     baseSha: binding.baseSha,
@@ -140,8 +170,9 @@ function checkProvenance(operation, evidence, binding, { slot, path, offset, len
     bindingSha256: createHash('sha256').update(JSON.stringify(binding)).digest('hex'),
   };
   if (operation === 'identity') expected.gitExecutable = binding.gitExecutable;
-  if (operation === 'content')
+  if (operation === 'content' || operation === 'search')
     Object.assign(expected, { commitSha: slot === 'base' ? binding.baseSha : binding.candidateSha, path });
+  if (operation === 'search') expected.text = text;
   if (
     operation === 'content' &&
     evidence.status === 'ok' &&
@@ -160,12 +191,30 @@ function checkProvenance(operation, evidence, binding, { slot, path, offset, len
   if (!consistent) throw Error(`${specifications[operation].label} CLI returned mismatched bound provenance.`);
 }
 
+// The entries of a search as text, each path once with its lines below it; the metadata beside it keeps the rest.
+function searchView({ text, names, namesNotShown, files, fileCount, filesNotShown }) {
+  const cut = (count) => (count ? [`(${count} more not shown)`] : []);
+  return [
+    names.length ? `Files whose path holds "${text}":` : `No file has a path that holds "${text}".`,
+    ...names,
+    ...cut(namesNotShown),
+    '',
+    fileCount ? `Files with lines that hold "${text}" (${fileCount}):` : `No file has a line that holds "${text}".`,
+    ...files.flatMap(({ path, lines, more }) => [
+      path,
+      ...lines.map(([number, line]) => `  ${number}: ${line}`),
+      ...(more ? ['  (more lines)'] : []),
+    ]),
+    ...cut(filesNotShown),
+  ].join('\n');
+}
+
 /**
  * Run `operation` through the CLI at `cli` for the captured binding and verify the result.
  * Returns `{ content, details, isError? }` or throws a bounded Error. With `chunkBytes`, a verified diff is returned
  * as one numbered chunk (`chunk`, default 1) that repeats the whole-patch length and SHA-256.
  */
-export function invokeEvidence({ cli, operation, binding, slot, path, offset, length, chunk = 1, chunkBytes }) {
+export function invokeEvidence({ cli, operation, binding, slot, text, path, offset, length, chunk = 1, chunkBytes }) {
   const spec = specifications[operation];
   const result = spawnSync(
     process.execPath,
@@ -175,6 +224,7 @@ export function invokeEvidence({ cli, operation, binding, slot, path, offset, le
       ...(operation === 'content'
         ? [slot, path, ...(offset === undefined ? [] : [String(offset), String(length)])]
         : []),
+      ...(operation === 'search' ? [slot, text, ...(path === undefined ? [] : [path])] : []),
     ],
     {
       input: JSON.stringify(binding),
@@ -211,7 +261,7 @@ export function invokeEvidence({ cli, operation, binding, slot, path, offset, le
   const failed = !(
     result.status === 0 && (operation === 'identity' ? evidence.status === 'ok' : evidence.status !== 'error')
   );
-  checkProvenance(operation, evidence, binding, { slot, path, offset, length });
+  checkProvenance(operation, evidence, binding, { slot, text, path, offset, length });
   if (operation === 'identity')
     return {
       content: [{ type: 'text', text: JSON.stringify(evidence) }],
@@ -224,6 +274,16 @@ export function invokeEvidence({ cli, operation, binding, slot, path, offset, le
     throw Error(`${spec.label} CLI returned output beyond its response bound.`);
   const details = { ...evidence };
   const content = [{ type: 'text', text: serialized }];
+  if (operation === 'search') {
+    if (evidence.status === 'ok') {
+      content[0].text = modelVisible(details, ['names', 'files']);
+      content.push({ type: 'text', text: searchView(evidence) });
+    } else if (
+      ['search-output-limit', 'search-file-unreadable', 'git-timeout', 'identity-timeout'].includes(evidence.reason)
+    )
+      content.push({ type: 'text', text: narrowSearch });
+    return { content, details, ...(failed ? { isError: true } : {}) };
+  }
   if (evidence.status === 'ok') {
     const field = operation === 'diff' ? 'patch' : 'content';
     const encodingKey = operation === 'diff' ? 'patchEncoding' : 'contentEncoding';

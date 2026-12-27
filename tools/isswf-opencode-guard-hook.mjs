@@ -6,7 +6,7 @@
 // The launch passes `--checkout <absolute path>` and `--branch <name>`, the assignment of the task: the record guard and the branch guard compare against it.
 // Each call is a new process, so the expected-branch store starts empty and the assignment decides a commit.
 // `--read-only` replaces the assignment for a reviewer, researcher or planner, which has none: it allows `read`, `glob`, `grep` and `skill` and denies every other tool;
-// `--evidence` (read-only only) also allows the three tools of the bound evidence server, which OpenCode names `<server>_<tool>` when the server's `codemode` is false.
+// `--evidence` (read-only only) also allows the four tools of the bound evidence server, which OpenCode names `<server>_<tool>` when the server's `codemode` is false.
 // A read-only role's reads are narrowed by path, because OpenCode's `external_directory` can allow a directory but not a file: `--checkout <path>` (required), `--factory-root <path>` and each `--handoff-file <path>`.
 // A `read` (path from `input.path` or `input.filePath`), `glob` and `grep` (`input.path`) resolve against the call's directory and are allowed inside the checkout and under the factory root's `.agents/` and
 // `.factory/templates/`; a `read` is also allowed on exactly a handoff file. The comparison is by normalized path text and follows no symlink. A `glob` or `grep` with no path searches the checkout.
@@ -19,7 +19,7 @@ import { shellCallDecision } from './isswf-shell-guard.mjs';
 const PREFIX = 'isSWF OpenCode guard';
 const READ_TOOLS = new Set(['read', 'glob', 'grep', 'skill']);
 const PATH_TOOLS = new Set(['read', 'glob', 'grep']);
-const EVIDENCE_TOOLS = new Set(['identity', 'diff', 'content'].map((tool) => `isswf_git_evidence_${tool}`));
+const EVIDENCE_TOOLS = new Set(['identity', 'diff', 'content', 'search'].map((tool) => `isswf_git_evidence_${tool}`));
 const MAX_EVENT_BYTES = 4 * 1024 * 1024;
 
 async function readEvent() {
