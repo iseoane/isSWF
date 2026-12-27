@@ -5,7 +5,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 ## Unreleased
 
 - The record check reads `isswf-e2e` whole in the "Selected methods and required evidence" field of a brief. Before, it asked for an entry for `isswf-e`, which does not exist, and refused a correct attempt record.
-- A tier run of `isswf-verify` also keeps its report in the Git directory of its checkout, so you can still read which check and test failed when the output is lost. A later run without failures does not replace the report of a failed one, and a failed run says where its report is.
+- A tier run of `isswf-verify` also keeps its report in the Git directory of its checkout, so you can still read which check and test failed when the output is lost. A later run without failures does not replace the report of a failed one, and a failed run says where its report is. When the output is lost, the worker reads that report before it runs the tier again.
 
 ## 1.14.3 (2026-12-26)
 
