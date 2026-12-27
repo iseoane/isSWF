@@ -38,13 +38,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: S, one function and its tests; two correction cycles
 - Objective: The consumer list of a changed shell script holds only names that another file can use
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the failing test, then the change.
+- Next step: None.
 
 ### Acceptance
 
@@ -52,3 +52,9 @@ Integration: initiative-branch
 - Functions and exported variables of a shell script are still listed.
 - A shell file whose other assignments change is named in `unnamed`, so nothing is dropped in silence.
 - Other languages give the same names as before.
+
+### Evidence
+
+- Attempts [A001](jobs/J002/A001.md) and [A002](jobs/J002/A002.md); review [V001](jobs/J002/V001.md) failed and [V002](jobs/J002/V002.md) passes after the correction.
+- The initiative tier passed at ae282a8b1eb8132dcdfcd51ccb5a672ba5d7d21e (94 of 94).
+- Pull request #134 merged as e2c872858e24e6cb9791ef452a0b439087c19af2, with green CI on Linux and Windows at ae282a8b1eb8132dcdfcd51ccb5a672ba5d7d21e. `main` after the merge: [close-verification.json](close-verification.json).
