@@ -15,13 +15,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M, one operation, but it changes the launch and the guards of read-only roles together with the host profiles; three correction cycles
 - Objective: A reviewer with bound evidence finds a text or a file name in the exact commit it reviews, at a bounded cost
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Consume review V001 and integrate.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,6 +30,11 @@ Integration: initiative-branch
 - The answer depends only on the bound commit.
 - The methodology tells the reviewer to search before guessing a path, and the guides describe the tool in both languages.
 - A live bound Claude review calls the tool and gets an answer.
+
+### Evidence
+
+- V002 pass on c28f408a; live bound search status ok; job tier passed at 98cff615
+- merge risk: high (V002)
 
 ## J002
 
