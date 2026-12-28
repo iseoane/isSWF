@@ -456,6 +456,8 @@ assert.deepEqual(
   ['a:linux+win32'],
 );
 
+const noWindows = (test) => `${test}: the row declares win32 and no Windows job of a push or pull request runs it`;
+
 // The platform tests are split over several parallel jobs: a test counts on the platforms of the job that runs it, and a step dropped from every job is refused.
 const splitJob = (id, steps, matrix = '[ubuntu-latest, windows-latest]') => [
   `  ${id}:`,
@@ -507,7 +509,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   splitGaps(splitWorkflow({ review: ['node tests/handoff.mjs .'] })),
-  ['prepare: the row names a test that neither the workflow nor check-quality runs'],
+  [noWindows('prepare'), 'prepare: the row names a test that neither the workflow nor check-quality runs'],
   'a step dropped from every job is refused',
 );
 assert.deepEqual(
@@ -517,7 +519,7 @@ assert.deepEqual(
 );
 assert.deepEqual(
   splitGaps(splitWorkflow({ dispatch: [] })),
-  ['launcher: the row names a test that neither the workflow nor check-quality runs'],
+  [noWindows('launcher'), 'launcher: the row names a test that neither the workflow nor check-quality runs'],
   'a test removed from its job and added to none is refused',
 );
 assert.deepEqual(
@@ -623,6 +625,57 @@ assert.deepEqual(
   ['direct', 'inline'],
   'a nodeTask call inside an expression is a run',
 );
+
+// A row that declares win32 needs a Windows job of a push or pull request, or a written reason.
+const unrunOnWindows = {
+  checks: [...sound.checks, row('quality-only', ['linux', 'win32'])],
+  exemptions: { manual: 'builds a package' },
+};
+assert.deepEqual(gapsWith(unrunOnWindows), [noWindows('quality-only')], 'a test that only check-quality runs');
+assert.deepEqual(
+  gapsWith({ checks: [...sound.checks, row('manual', ['win32'])], exemptions: { 'quality-only': 'Linux only' } }),
+  [noWindows('manual')],
+  'a test that only a manual run runs',
+);
+assert.deepEqual(
+  gapsWith({ workflow: WORKFLOW.replace('windows-latest', 'ubuntu-latest') }).filter((gap) =>
+    gap.includes('declares win32'),
+  ),
+  [noWindows('both'), noWindows('win-only')],
+  'a test that only Linux jobs run',
+);
+assert.deepEqual(
+  gapsWith({ ...unrunOnWindows, windowsExemptions: { 'quality-only': 'needs a tool that Windows lacks' } }),
+  [],
+  'a listed test with a reason',
+);
+assert.deepEqual(gapsWith({ ...unrunOnWindows, windowsExemptions: { 'quality-only': ' ' } }), [
+  'quality-only: the Windows exemption needs a reason',
+]);
+for (const [test, checks] of [
+  ['ghost', sound.checks],
+  ['linux-only', [...sound.checks, row('linux-only', ['linux'])]],
+]) {
+  assert.deepEqual(
+    gapsWith({
+      checks,
+      windowsExemptions: { [test]: 'a reason' },
+      exemptions: { ...sound.exemptions, 'linux-only': 'x' },
+    }).filter((gap) => gap.includes('Windows exemption')),
+    [`${test}: the Windows exemption names a test with no row that declares win32`],
+  );
+}
+assert.deepEqual(gapsWith({ windowsExemptions: { both: 'a reason' } }), [
+  'both: the Windows exemption names a test that a Windows job runs',
+]);
+
+// A step that runs even after an earlier step failed is read as a step with no condition.
+const conditional = (condition) =>
+  workflowWith({ steps: ['      - name: step', `        if: ${condition}`, '        run: node tests/a.mjs .'] });
+assert.deepEqual(testsOf(conditional('${{ !cancelled() }}')), ['a:linux+win32']);
+for (const condition of ['${{ always() }}', '!cancelled()', "${{ !cancelled() && runner.os == 'Linux' }}"]) {
+  assert.throws(() => workflowTests(conditional(condition)), /line 9: unrecognised step condition/u, condition);
+}
 
 // The repository: the real workflow, check-quality and manifest, with the exemptions below.
 // Tests with no row, each named so that a new test is never exempt by accident.
