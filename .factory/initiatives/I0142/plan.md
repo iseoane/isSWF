@@ -9,6 +9,11 @@ Integration: initiative-branch
 - 2026-12-28: P1, P2 and P3 of `.factory/retrospectives/2026-12-28-i0139-i0140.md` in one small job. The operator answered "Ok a todas" to the message that proposed them, to discard P4, and to take I0141 and this job to `main` with green CI and without a release, I0141 first. That starts J001 once I0141 closes.
 
 - 2026-12-28: the size of P3. The retrospective named two tests that declare Windows and that no Windows job runs. Of the 94 rows that declare `win32`, about 47 tests are in that state. The coordinator asked whether to run them all on Windows in CI, in separate parallel jobs and after measuring their time, or to add the two and list the rest as known gaps. It recommended the first and said that real Windows failures would come to the operator before the job grows. The operator answered: "A".
+- Coordinator 2026-12-28: the first run of the 47 tests on Windows (run 52290626623). 45 passed and 2 failed, in four jobs of 73 to 528 seconds. `isswf-trace-reads` put a Windows path in JSON without escaping it, a fault of the test. `isswf-command-guard` showed a gap of a tool, written below as P1. The test now quotes the path, the tool does not change here, and the operator decides on P1.
+
+## Proposals
+
+- P1: on Windows, a `cd C:\repo` without quotes before `gh pr create` or `gh pr merge` leaves the guards without the directory, although they read it for `git push`. The integration gate then does not check that `gh pr create`, and a worker that is in another repository is refused. In PowerShell that path is valid. The change is in the reader of `gh` commands of `tools/isswf-integration-gate-core.mjs`.
 
 ## Before the start
 
@@ -26,7 +31,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then run the new Windows jobs on a `ci/` branch and read their times and failures.
+- Next step: Read the second run on Windows (52293654703), then prepare the independent review.
 
 ### Acceptance
 
