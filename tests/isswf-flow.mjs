@@ -391,6 +391,18 @@ try {
       [c2, c3, false],
     );
   });
+  await section('a job worktree takes the selection of the primary checkout', async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    s.commit('A001');
+    // The primary checkout changes its selection; the job branch still holds the file of its base.
+    await writeFile(
+      join(s.project, '.factory/dispatch-selection.json'),
+      JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf-reviewer': { model: 'm', effort: 'low' } } } }),
+    );
+    assert.equal(pair(stepOf(await s.flow({ project: s.wt }), 'review'), '--host'), 'claude');
+  });
   await section('F5 steps: correction, review rounds and the budget', async () => {
     const s = await scenario({ size: 'M' });
     const c1 = await codeCommit(s, '1\n');

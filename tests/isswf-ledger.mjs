@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -505,6 +505,328 @@ try {
     await mkdir(empty);
     const result = await cliResult(['ledger', '--project', empty]);
     assert.deepEqual([result.exitCode, result.out.code], [1, 'state-not-found']);
+  });
+
+  // The look at the models: `models` reads the records of a project of its own for each case.
+  const BRIEFS = (size, kind) => `# Job brief\n\n- Size: ${size}\n${kind ? `- Job kind: ${kind}\n` : ''}`;
+  const WORKER = '`sonnet`/`medium`';
+  const REVIEWER = '.agents/roles/reviewer.md, blob abc, requested `opus`/`medium`; observed unknown';
+  const FIXED = {
+    schemaVersion: 1,
+    agents: {
+      claude: {
+        'isswf-worker': { model: 'sonnet', effort: 'medium' },
+        'isswf-reviewer': { model: 'opus', effort: 'medium' },
+      },
+    },
+  };
+  const automaticWith = (table, fixed = FIXED) => ({ ...fixed, mode: 'automatic', automatic: table });
+  const AUTOMATIC = automaticWith({ S: {} });
+  let projects = 0;
+  async function looked(selection = AUTOMATIC) {
+    projects += 1;
+    const root = join(temp, `look-${projects}`);
+    let minute = 0;
+    let eol = '\n';
+    const write = async (path, content) => {
+      await mkdir(join(root, '.factory', path, '..'), { recursive: true });
+      await writeFile(join(root, '.factory', path), content.replaceAll('\n', eol));
+    };
+    await mkdir(join(root, '.factory'), { recursive: true });
+    if (selection !== null)
+      await write('dispatch-selection.json', typeof selection === 'string' ? selection : JSON.stringify(selection));
+    let count = 0;
+    const self = {
+      root,
+      write,
+      crlf: () => (eol = '\r\n'),
+      at: () =>
+        `2026-12-01T${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}:00Z`,
+      async job({
+        size = 'S',
+        kind,
+        attempts = [WORKER],
+        reviewer = REVIEWER,
+        verdict = 'pass',
+        attemptRuns = [],
+        reviewRuns = [],
+        when,
+      } = {}) {
+        count += 1;
+        minute += 1;
+        const dir = `initiatives/I0001/jobs/J${String(count).padStart(3, '0')}`;
+        await write(`${dir}/brief-r1.md`, BRIEFS(size, kind));
+        for (const [index, value] of attempts.entries()) {
+          const { model, round } = typeof value === 'string' ? { model: value } : value;
+          await write(
+            `${dir}/A00${index + 1}.md`,
+            `# attempt\n\n${round ? `- Review round: ${round}\n` : ''}${attemptRuns[index] ?? ''}- Requested model and effort: ${model}\n`,
+          );
+        }
+        await write(
+          `${dir}/V001.md`,
+          `# review\n\n${reviewRuns.join('')}- Reviewer profile, model, and effort: ${reviewer}\n- Review timestamp: ${when ?? self.at()} (UTC)\n\n## Aggregate\n\n- Aggregate verdict, copied verbatim from the reviewer's report header: ${verdict}\n`,
+        );
+      },
+      async jobs(total, passed, extra = {}) {
+        for (let index = 0; index < total; index += 1)
+          await self.job({ ...extra, verdict: index < passed ? 'pass' : 'fail' });
+      },
+      async models(...extra) {
+        const result = await cliResult(['models', '--project', root, ...extra]);
+        assert.equal(result.exitCode, 0, result.text);
+        return result.out;
+      },
+      async refused(...extra) {
+        const result = await cliResult(['models', '--project', root, ...extra]);
+        assert.equal(result.exitCode, 1, result.text);
+        return result.out;
+      },
+    };
+    return self;
+  }
+  const summary = (out) => out.groups.map(({ row, passed, failed, advice }) => [row, passed, failed, advice]);
+
+  for (const [total, passed, advice] of [
+    [9, 0, 'not-enough-data'],
+    [10, 4, 'stronger-worker'],
+    [10, 5, 'keep'],
+    [19, 19, 'keep'],
+    [20, 17, 'keep'],
+    [20, 18, 'cheaper-trial'],
+  ])
+    test(`models: ${passed} of ${total} passed advises ${advice}`, async () => {
+      const project = await looked();
+      await project.jobs(total, passed);
+      const out = await project.models('--all');
+      assert.deepEqual(summary(out), [['S', passed, total - passed, advice]]);
+      assert.equal(out.groups[0].share, Math.round((passed / total) * 100) / 100);
+    });
+
+  test('models: a group holds its latest 20 jobs', async () => {
+    const project = await looked();
+    await project.jobs(5, 0);
+    await project.jobs(20, 20);
+    assert.deepEqual(summary(await project.models('--all')), [['S', 20, 0, 'cheaper-trial']]);
+  });
+
+  test('models: every accepted form of the model is counted', async () => {
+    const project = await looked();
+    for (const attempt of [
+      '`sonnet`/`medium`',
+      '`sonnet`/`medium`, dispatch',
+      'sonnet, medium',
+      'Sonnet, medium (per brief).',
+      'requested sonnet, effort medium',
+      'Requested: sonnet, medium.',
+    ])
+      await project.job({ attempts: [attempt] });
+    for (const reviewer of [
+      'isswf-reviewer; requested opus, medium; observed unknown',
+      'isswf-reviewer. Requested: opus, medium. Observed: x',
+      'requested opus, effort medium',
+    ])
+      await project.job({ reviewer });
+    const out = await project.models('--all');
+    assert.deepEqual([out.unread, summary(out)], [0, [['S', 9, 0, 'not-enough-data']]]);
+    assert.deepEqual(
+      [out.groups[0].worker, out.groups[0].reviewer],
+      [
+        { model: 'sonnet', effort: 'medium' },
+        { model: 'opus', effort: 'medium' },
+      ],
+    );
+  });
+
+  test('models: two models, the coordinator and an inconclusive review are left out, free text is unread', async () => {
+    const project = await looked();
+    await project.job();
+    await project.job({ attempts: [WORKER, '`opus`/`medium`'] });
+    await project.job({ attempts: ['not applicable: the coordinator implements it inline.'] });
+    await project.job({ attempts: [WORKER, 'none, the coordinator writes the change.'] });
+    await project.job({ attempts: ["the coordinator's session; no worker call."] });
+    await project.job({ verdict: 'inconclusive' });
+    assert.equal((await project.models('--all')).unread, 0);
+    await project.job({ attempts: ['the selection-file default for the worker'] });
+    await project.job({ attempts: ['Claude Sonnet, medium'] });
+    await project.job({ reviewer: 'the reviewer of the selection file' });
+    await project.job({ size: 'S-M' });
+    await project.job({ when: 'yesterday' });
+    const out = await project.models('--all');
+    assert.deepEqual([out.unread, summary(out)], [5, [['S', 1, 0, 'not-enough-data']]]);
+  });
+
+  test('models: a correction after the first review does not change the model of the job', async () => {
+    const project = await looked();
+    await project.job({ attempts: [WORKER, { model: '`opus`/`medium`', round: 2 }] });
+    assert.deepEqual(summary(await project.models('--all')), [['S', 1, 0, 'not-enough-data']]);
+  });
+
+  test('models: hard jobs have their row only when the table has it', async () => {
+    const entry = { 'isswf-worker': { host: 'claude', model: 'sonnet', effort: 'medium' } };
+    const withRow = await looked(automaticWith({ hard: entry }));
+    await withRow.job({ size: 'M', kind: 'hard' });
+    await withRow.job({ size: 'M' });
+    assert.deepEqual(
+      (await withRow.models('--all')).groups.map((group) => group.row),
+      ['M', 'hard'],
+    );
+    const without = await looked(AUTOMATIC);
+    await without.job({ size: 'M', kind: 'hard' });
+    assert.deepEqual(
+      (await without.models('--all')).groups.map((group) => group.row),
+      ['M'],
+    );
+  });
+
+  test('models: after a change of the reviewer or of the table the jobs before it are in no group', async () => {
+    const project = await looked();
+    await project.jobs(3, 3);
+    const change = (value) => project.write('dispatch-selection.json', JSON.stringify(value));
+    await change({
+      ...AUTOMATIC,
+      agents: { claude: { ...FIXED.agents.claude, 'isswf-reviewer': { model: 'other', effort: 'medium' } } },
+    });
+    assert.deepEqual((await project.models('--all')).groups, []);
+    await change(automaticWith({ S: { 'isswf-worker': { host: 'claude', model: 'opus', effort: 'medium' } } }));
+    assert.deepEqual((await project.models('--all')).groups, []);
+    await change(automaticWith({ S: { 'isswf-worker': { host: 'claude', model: 'sonnet', effort: 'medium' } } }));
+    assert.deepEqual(summary(await project.models('--all')), [['S', 3, 0, 'not-enough-data']]);
+  });
+
+  test('models: without a row entry a fixed entry of any host is in use', async () => {
+    const project = await looked({
+      ...AUTOMATIC,
+      agents: { ...FIXED.agents, pi: { 'isswf-worker': { model: 'nan/own', effort: 'high' } } },
+    });
+    await project.job({ attempts: ['`nan/own`/`high`'] });
+    await project.job();
+    assert.deepEqual((await project.models('--all')).groups.map((group) => group.worker.model).sort(), [
+      'nan/own',
+      'sonnet',
+    ]);
+  });
+
+  test('models: it is due with 20 new jobs in automatic mode, and the line it prints is the one it reads', async () => {
+    const project = await looked();
+    await project.jobs(19, 19);
+    const early = await project.models();
+    assert.deepEqual([early.due, early.newJobs, early.needed, early.lastLook, early.groups], [false, 19, 20, null, []]);
+    await project.job();
+    const due = await project.models();
+    assert.deepEqual([due.mode, due.due, due.newJobs], ['automatic', true, 20]);
+    assert.deepEqual(summary(due), [['S', 20, 0, 'cheaper-trial']]);
+    assert.match(due.line, /^- Coordinator \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ: models looked at\.$/u);
+    await project.write('initiatives/I0002/plan.md', `# Plan\n\n## Decisions\n\n${due.line}\n\n## J001\n`);
+    const after = await project.models();
+    assert.deepEqual([after.due, after.newJobs, after.lastLook], [false, 0, due.line.split(' ')[2].slice(0, -1)]);
+    assert.equal(summary(await project.models('--all')).length, 1);
+  });
+
+  test('models: the latest look of any plan counts, and only the jobs after it are new', async () => {
+    const project = await looked();
+    await project.jobs(20, 20);
+    await project.write(
+      'initiatives/I0001/plan.md',
+      '# Plan\n\n## Decisions\n\n- Coordinator 2026-12-01T00:10:00Z: models looked at.\n',
+    );
+    await project.write(
+      'initiatives/I0002/plan.md',
+      '# Plan\n\n## Decisions\n\n- Coordinator 2026-11-01T00:00:00Z: models looked at.\n',
+    );
+    const out = await project.models();
+    assert.deepEqual([out.newJobs, out.lastLook], [10, '2026-12-01T00:10:00Z']);
+  });
+
+  test('models: a last look with a date that cannot be read is refused', async () => {
+    const project = await looked();
+    await project.write(
+      'initiatives/I0001/plan.md',
+      '# Plan\n\n## Decisions\n\n- Coordinator yesterday: models looked at.\n',
+    );
+    const out = await project.refused();
+    assert.equal(out.code, 'invalid-last-look');
+    assert.match(out.message, /I0001\/plan\.md.*yesterday/u);
+  });
+
+  test('models: fixed mode is never due and --all gives its groups', async () => {
+    const project = await looked(FIXED);
+    await project.jobs(20, 20);
+    const out = await project.models();
+    assert.deepEqual([out.mode, out.due, out.groups], ['fixed', false, []]);
+    assert.deepEqual(summary(await project.models('--all')), [['S', 20, 0, 'cheaper-trial']]);
+  });
+
+  for (const [name, selection, fault] of [
+    ['absent', null, /missing or is not valid JSON/u],
+    ['not JSON', '{', /missing or is not valid JSON/u],
+    ['with an unknown mode', { ...FIXED, mode: 'auto' }, /unknown mode "auto"/u],
+    ['without agents', { schemaVersion: 1 }, /agents object/u],
+  ])
+    test(`models: a selection file that is ${name} is named, with no advice`, async () => {
+      const project = await looked(selection);
+      const out = await project.refused('--all');
+      assert.equal(out.code, 'invalid-selection');
+      assert.match(out.message, fault);
+      assert.equal(out.groups, undefined);
+    });
+
+  test('models: cost is the mean over the jobs whose runs can all be read', async () => {
+    const project = await looked();
+    const run = async (name, costUsd) => {
+      const id = `00000000-0000-4000-8000-${name.padStart(12, '0')}`;
+      const dir = join(project.root, 'runs', name);
+      await mkdir(dir, { recursive: true });
+      await writeFile(
+        join(dir, 'result.json'),
+        JSON.stringify({
+          kind: 'isswf.dispatch',
+          dispatchId: id,
+          agent: 'claude',
+          status: 'finished',
+          usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, costUsd },
+        }),
+      );
+      return `- Run: dispatch id=${id} dir=${dir}\n`;
+    };
+    await project.job({ attemptRuns: [await run('1', 1)], reviewRuns: [await run('2', 0.5)] });
+    const second = await run('3', 2);
+    await project.job({
+      attempts: [WORKER, { model: WORKER, round: 2 }],
+      attemptRuns: [second, await run('4', 1)],
+      reviewRuns: [second, await run('5', 1.5)],
+    });
+    await project.job({ attemptRuns: [await run('6', 9)] });
+    await project.job({
+      attemptRuns: ['- Run: dispatch id=00000000-0000-4000-8000-000000000999 dir=/nowhere\n'],
+      reviewRuns: [await run('7', 9)],
+    });
+    assert.deepEqual((await project.models('--all')).groups[0].cost, { usd: 3, jobs: 2 });
+    const unknown = await looked();
+    await unknown.job();
+    assert.equal((await unknown.models('--all')).groups[0].cost, null);
+  });
+
+  test('models: records with CRLF line ends are read', async () => {
+    const project = await looked();
+    project.crlf();
+    await project.jobs(2, 1);
+    await project.write(
+      'initiatives/I0001/plan.md',
+      '# Plan\n\n## Decisions\n\n- Coordinator 2026-12-01T00:01:00Z: models looked at.\n',
+    );
+    const out = await project.models('--all');
+    assert.deepEqual([summary(out), out.newJobs], [[['S', 1, 1, 'not-enough-data']], 1]);
+  });
+
+  test('models writes nothing and takes no other option', async () => {
+    const project = await looked();
+    await project.job();
+    const before = await readFile(join(project.root, '.factory/initiatives/I0001/jobs/J001/V001.md'), 'utf8');
+    await project.models('--all');
+    assert.equal(await readFile(join(project.root, '.factory/initiatives/I0001/jobs/J001/V001.md'), 'utf8'), before);
+    assert.equal((await project.refused('--write')).code, 'usage');
+    assert.equal((await project.refused('--initiative', 'I0001')).code, 'usage');
   });
 
   const failures = [];
