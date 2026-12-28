@@ -18,6 +18,8 @@ Integration: initiative-branch
   - Reviewer, Opus medium against `gpt-6.2-sol` medium and high (retrospective 2026-12-13-i0094, P2, one frozen candidate): both efforts of `gpt-6.2-sol` found every case known from three rounds, medium in 133 s and high in 232 s; Opus medium took 273 s and missed some.
   - Reviewer, Opus low against medium (I0133, 2026-12-26): 5 of 8 defects against 6 of 8, and 1 of 6 against 5 of 6 in the repetitions, for about 11% more cost.
 - 2026-12-28: different models for worker and reviewer. The operator wrote: "Aunqje revisroe y worker mejor que no usen el mismo modelo no?". The coordinator agrees: a second model is less likely to share the blind spots of the first. The records do not measure this. It is a preference of the automatic table: it avoids the same model in both roles when the user has another approved one, and it says so when there is none. It conflicts with Opus medium as the worker of size M jobs, because the Claude reviewer is also Opus medium; in I0108 J023 the worker and the reviewer were both Opus, so its good result may be too favourable. The `codex` and `opencode` entries of this project also name one model for both roles.
+- 2026-12-28: the automatic table is looked at again. The operator proposed: "podríamos hacer que cada x retrospectivas si estamos en auto o antes de reconfigursr a auto, se revisen los modelos y effort del repo donde está por si necesita menos o más ¿como lo ves?". The coordinator agreed with four limits. It counts reviewed jobs and not retrospectives, because many retrospectives are skipped; about 20 jobs is the first figure, and J001 can correct it. It proposes and never changes the table alone. It says that there is not enough data when a group is small. It judges the worker only, because a reviewer that finds less can be a worse one; for the reviewer it only suggests an exam with known cases. It runs when an initiative closes, and when the user changes to automatic, and it reads records without a model call. Asked to add it as J003, the operator answered: "Dale! Todo aprobado y la retro haz una por todo cuando acabes la 140".
+- 2026-12-28: the same answer approves the proposed first table, which J001 can correct with its result. Size S: worker Sonnet medium, reviewer Opus medium. Size M or design-heavy: worker Opus medium and reviewer `gpt-6.2-sol` medium when the user has Codex, and otherwise the same as S. With one approved model only, both roles use it and the setup says so. Fixed models stay the default.
 
 ## Proposals
 
@@ -25,13 +27,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, a reading of existing records with a decision rule written before the result
 - Objective: Know whether small jobs done with less effort or a cheaper model pass their first review as often as now
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief after I0139 merges, because its base changes.
+- Next step: Count the recorded first reviews by the rule of the brief.
 
 ### Acceptance
 
@@ -40,6 +42,47 @@ Integration: initiative-branch
 - The count of failed first reviews agrees with the retrospective of 2026-12-26 for I0108 to I0134, or the difference is explained.
 - The result starts from the earlier comparisons in the Decisions and says which ones the new count supports, contradicts or cannot test.
 - The result states how many jobs each group has, what else changed between groups, and what the records cannot show.
+
+### Evidence
+
+None.
+
+## J002
+
+- Status: pending
+- Size: M, the setup, the selection file and the check before each launch, on every host
+- Objective: The user chooses in the setup between fixed models and an automatic choice by size and kind of job
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief when J001 ends.
+
+### Acceptance
+
+- The setup asks between fixed models, the default, and an automatic choice; a project that does not choose keeps its models.
+- In automatic mode a launch uses the model and effort of the table for the size and kind of the job, only among those that the user approved, and its record says which ones and why.
+- The setup says when one model serves worker and reviewer, and what that costs.
+- It works on Linux and Windows, on every host of the selection file, and in a project of another kind.
+
+### Evidence
+
+None.
+
+## J003
+
+- Status: pending
+- Size: S, one reading of the records with a proposal
+- Objective: The models and efforts of the worker are looked at again with the results of the project itself
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: Write the brief when J002 ends.
+
+### Acceptance
+
+- When an initiative closes in automatic mode and enough jobs were reviewed since the last look, and when the user changes to automatic, the coordinator gets a proposal from the records, without a model call.
+- It says that there is not enough data for a group below the minimum, and it changes nothing without the user.
+- For the reviewer it only suggests an exam with known cases.
 
 ### Evidence
 
