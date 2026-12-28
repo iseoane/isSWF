@@ -581,11 +581,13 @@ assert.deepEqual(
   // The host of the row decides: another host is refused with the one to use, and an Override line on the named host replaces the entry.
   refused(await claude(opus, automaticIo(sized('M', 'design'))), 'selection', '--agent pi', 'design');
   const piDesign = { agent: 'isswf-worker', model: `${PI_MODEL}:max`, task: dispatchPrompt() };
-  assert.deepEqual(
-    await validateDispatch({ host: 'pi', input: piDesign, io: automaticIo(sized('XS', 'design, a contract')) }),
-    { allow: true },
-    'a design job takes the design row whatever its size',
-  );
+  // The kind as people write it: with a reason, in the code marks or bold of the template, or with a capital.
+  for (const kind of ['design', 'design, a contract', '`design`', '**design**', 'Design.'])
+    assert.deepEqual(
+      await validateDispatch({ host: 'pi', input: piDesign, io: automaticIo(sized('XS', kind)) }),
+      { allow: true },
+      `a design job takes the design row whatever its size: ${kind}`,
+    );
   const replaced = { model: 'haiku', effort: 'low', prompt: dispatchPrompt('Override: model=haiku effort=low') };
   await ok('an Override line on another host', claudeCall(replaced), sized('M', 'design'));
   await ok('an Override line on the host of the row', claudeCall(replaced), sized('M'));

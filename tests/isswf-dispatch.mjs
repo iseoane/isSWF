@@ -2593,15 +2593,17 @@ else process.stdin.on('end', () => process.exit(7));
         for (const file of ['run.json', 'result.json'])
           assert.deepEqual(await recordOf(name, file), { row: undefined, ...expected }, `${name}: ${file}`);
       };
-      const entry = { host: 'pi', model: CODEX_MODEL, effort: 'high' };
-      const automatic = { M: { 'isswf-worker': entry } };
+      const rowOn = (host) => ({ M: { 'isswf-worker': { host, model: CODEX_MODEL, effort: 'high' } } });
+      const automatic = rowOn('pi');
       try {
-        await put(selectionFile, JSON.stringify({ ...selection, mode: 'automatic', automatic }));
-        await launched(
-          'automatic-row',
-          { model: CODEX_MODEL, effort: 'high', choice: 'automatic', row: 'M' },
-          { task: mediumTask() },
-        );
+        for (const agent of ['claude', 'codex', 'opencode', 'pi']) {
+          await put(selectionFile, JSON.stringify({ ...selection, mode: 'automatic', automatic: rowOn(agent) }));
+          await launched(
+            `automatic-row-${agent}`,
+            { model: CODEX_MODEL, effort: 'high', choice: 'automatic', row: 'M' },
+            { agent, task: mediumTask() },
+          );
+        }
         await launched('automatic-no-row', { model: PI_MODEL, effort: 'medium', choice: 'fixed' });
         const wrongHost = await run('automatic-other-host', 'ok', { agent: 'claude', task: mediumTask() }).catch(
           (error) => error,
