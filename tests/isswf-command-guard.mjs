@@ -1305,8 +1305,8 @@ assert.match(
       ['git status && gh pr view 1'],
       ['git push', plain],
       [`git -C ${plain} push`],
-      // Quoted, because the reader of `gh` commands takes a backslash outside quotes as an escape, as Bash does.
-      [`cd "${plain}" && git push && gh pr create --fill && gh pr merge 1`],
+      [`cd ${plain} && git push && gh pr create --fill && gh pr merge 1`],
+      [`cd "${plain}" && gh pr create --fill`],
     ])
       assert.equal((await decide(command, cwd)).deny, undefined, `allowed: ${command}`);
     // A session without an assignment keeps its behavior.
