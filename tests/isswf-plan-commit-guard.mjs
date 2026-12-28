@@ -52,10 +52,10 @@ try {
     // The guard over an index held in memory: one new brief, its plan and the surfaces file, in an initiative with no brief at HEAD.
     const root = '/project';
     const BRIEF_PATH = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
-    const inMemory = async ({ plan = planOf(section(assumed)), brief = briefOf(), surfacesFile }) => {
+    const inMemory = async ({ plan = planOf(section(assumed)), brief = briefOf(), surfacesFile, fault }) => {
       const index = {
         [BRIEF_PATH]: brief,
-        '.factory/initiatives/I0001/plan.md': plan,
+        ...(plan !== null && { '.factory/initiatives/I0001/plan.md': plan }),
         ...(surfacesFile !== undefined && { '.factory/visual-surfaces.json': surfacesFile }),
       };
       const out = (stdout, exitCode = 0) => ({ exitCode, stdout });
@@ -63,6 +63,7 @@ try {
         if (name === 'rev-parse') return args.includes('--show-toplevel') ? out(`${root}\n`) : out('', 1);
         if (name === 'diff') return out(`${BRIEF_PATH}\0`);
         if (name === 'ls-tree') return out('');
+        if (name === 'ls-files') return fault ? out('', 128) : out(args.at(-1) in index ? `${args.at(-1)}\n` : '');
         const path = args[0].slice(args[0].indexOf(':') + 1);
         return name === 'show' && args[0].startsWith(':') && path in index ? out(index[path]) : out('', 128);
       };
@@ -87,6 +88,8 @@ try {
     const header = (await inMemory({ plan: planOf() })).split('\n', 1)[0];
     if (!/this brief[^]*brief or the plan/u.test(await inMemory({ plan: planOf() })) || /record check/u.test(header))
       failures.push(`the header of a brief refusal: ${header}`);
+    await refused('a plan that the commit leaves out', { plan: null }, /does not hold [^ ]*plan\.md/u, ...forms);
+    await accepted('a failed lookup of the plan', { plan: null, fault: true });
     await refused('an empty section', { plan: planOf(section()) }, noSection);
     await refused('a section below the first job', { plan: `${good}\n${section(assumed)}` }, noSection);
     for (const [name, entry] of [
