@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-28: Origin and start of I0140. The operator asked for proposals 6 and 5 of `docs/es/future-actions.md`: "Prepara la iniciativa 6 y la 5 y las vas a ejecutar en ese orden". I0139 goes first. This start covers the merge into `main` on green CI and no release.
 - Coordinator 2026-12-28: the proposal itself asks to compare the recorded runs before anything is built, so J001 only reads records and makes no model call. J002 is added only if J001 supports it, and the operator approves the models and efforts of the table.
 - Coordinator 2026-12-28: a first look shows that the recent Claude workers ran almost all with `sonnet` at medium effort, so the records may hold no group to compare with. That the records cannot answer is a valid result of J001. The operator then decides whether to pay for a trial or to drop the proposal.
+- 2026-12-28: the user chooses in the setup. While I0139 ran, the operator wrote: "Para la 5, podríamos dejar que el usuario decida en el setup si auto o modelo fijados? Digo porwue con susceipcionescpequeñas ¿colo lo. Tenemos. En cuenta? Igual mejor que decida el usuario no?". The coordinator agreed. The setup asks between fixed models, which stays the default and gives a predictable use of a small subscription, and an automatic choice by size and kind of job, which uses only models and efforts that the user approved. J001 still runs first, because it tells what the automatic choice can hold. J002 takes the choice in the setup.
 
 ## J001
 
