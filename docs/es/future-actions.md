@@ -6,7 +6,7 @@ Son propuestas, no funcionalidades implementadas, un calendario de entrega ni pe
 
 ## Calidad de la revisión
 
-Detectar defectos escapados y medir frente a ellos los niveles de riesgo es ahora I0108 J017 y J020. Sigue abierto: volver a ejecutar el perfil del revisor sobre los casos confirmados cada vez que cambien su metodología, su modelo o su esfuerzo, y ejecutarlo sobre candidatos limpios conocidos para contar las falsas alarmas.
+Repetir el examen del revisor cada vez que cambien su metodología, su modelo o su esfuerzo. I0133 lo hizo con casos conocidos e I0135 con casos nuevos, con cuatro candidatos limpios y ninguna falsa alarma. Sus casos y sus reglas de puntuación se pueden volver a usar; nada inicia el examen por sí solo, y cada ronda cuesta llamadas de revisión que aprueba el operador.
 
 Probar la verificación formal con un invariante de alto riesgo, tras el modo de revisión empírico (I0033). Un candidato es «nunca cambiar el pin de un proyecto mientras haya una ejecución registrada activa» en el lanzador (`tools/isswf.mjs`), donde caídas, reintentos y recuperaciones pueden intercalarse en órdenes que los tests rara vez alcanzan. Un comprobador de modelos como TLC, el de TLA+, no lee el código: prueba todos los órdenes posibles de los pasos en un modelo pequeño y escrito del diseño, y devuelve la secuencia que rompe una regla. Un piloto acotado sería:
 
@@ -25,10 +25,6 @@ Ofrecer una asignación opcional de refactorización cuando los tests pasen, que
 ## Coste de cada ejecución
 
 Elegir el modelo y el esfuerzo del worker según el tamaño y el tipo del trabajo, en lugar de un valor fijo para cada rol. El brief ya indica los dos, así que bastaría una tabla en `dispatch-selection.json`, sin un modelo que clasifique la tarea. Antes de construirla, comparar las ejecuciones registradas: si los trabajos XS y S hechos con menos esfuerzo o con un modelo más barato pasan la primera revisión tantas veces como ahora. Un tamaño desconocido conserva el valor del rol, y `Override:` sigue mandando. Costes: más combinaciones que aprobar y medir, y un trabajo pequeño pero difícil empieza con menos de lo que necesita. Fuente: [docs/routing.md](https://github.com/infinitary-labs/infinitary-apps/blob/main/docs/routing.md) de Infinitary (a3225fb6), donde el tipo de trabajo fija un nivel mediante reglas, y el nivel fija el modelo y el esfuerzo.
-
-## Carpetas temporales
-
-Borrar las carpetas temporales de isSWF al cerrar una iniciativa, antes de empezar la siguiente. Los tests que terminan ya limpian lo suyo (I0127 J010), pero una ejecución que se mata o llega a su tiempo límite deja sus carpetas, y nada las recoge: el 2026-12-27 ocupaban 1,2 GB de `/tmp`, y un test falló por la cuota. Un comando que el cierre ejecute siempre borraría solo carpetas creadas por isSWF, antiguas y que ningún proceso use, e informaría de lo que ha borrado. Debe funcionar en Linux y Windows y no tocar nunca las carpetas de otros programas o sesiones.
 
 ## Trasladado a iniciativas
 

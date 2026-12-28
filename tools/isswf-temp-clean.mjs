@@ -1,7 +1,16 @@
 #!/usr/bin/env node
 // Removes the temporary folders that isSWF runs left behind when they were killed or reached their time limit, and prints one JSON
 // object that names each folder removed, kept or not removed. It reads no project.
-import { chmodSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 

@@ -31,7 +31,7 @@ const clean = (...args) => {
   const { status, stdout, stderr } = spawnSync(
     process.execPath,
     [join(source, 'tools/isswf-temp-clean.mjs'), ...args],
-    { encoding: 'utf8', env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp } },
+    { cwd: outside, encoding: 'utf8', env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp } },
   );
   return { status, stderr, report: stdout === '' ? undefined : JSON.parse(stdout) };
 };

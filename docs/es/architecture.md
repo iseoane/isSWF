@@ -33,6 +33,7 @@ Estas herramientas empaquetan la fábrica, gestionan la instalación de un proye
 | Reconstruir un índice de Codegraph desactualizado del checkout primario al activar el coordinador | `tools/isswf-codegraph-refresh.mjs` |
 | Leer una vez el estado del CI de un pull request para su cabeza exacta | `tools/isswf-ci-state-core.mjs`, `tools/isswf-ci-state.mjs` |
 | Esperar a registros de dispatch y archivos de resultado de nivel dentro de un tiempo límite | `tools/isswf-wait-core.mjs`, `tools/isswf-wait.mjs` |
+| Borrar las carpetas temporales antiguas que dejaron las ejecuciones interrumpidas | `tools/isswf-temp-clean.mjs` |
 | Decir qué flujo sigue un trabajo y cuál es su siguiente paso | `tools/isswf-flow.mjs`, `tools/isswf-flow-core.mjs` |
 | Integrar un trabajo revisado y derivar el estado de su ciclo de entrega | `tools/isswf-delivery-core.mjs`, `tools/isswf-integrate.mjs` |
 | Rechazar un comando de shell que espera al CI, adquiere paquetes o usa una vía de delegación retirada | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `tools/isswf-claude-guard-hook.mjs`, `hooks/register.tsx` |
