@@ -15,16 +15,18 @@ Integration: initiative-branch
 - 2026-12-28 asked: run every test that declares Windows in the Windows CI, or only the two of the retrospective with a list of the rest? Answer: "A"
 - 2026-12-28 assumed: more minutes of CI are acceptable, because the repository is public, but no job goes over its limit of 15 minutes.
 - 2026-12-28 assumed: a test that fails on Windows because of the test itself is corrected here; a defect of a tool goes to the operator first.
+- 2026-12-28 assumed: the new check reads the tests of `tests/`. The rows of the format, dead code, documentation, unrun tests and test budget checks stay as they are, because they read text and not the behavior of a platform.
+- 2026-12-28 assumed: the new Windows jobs become required, like the ones that exist.
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: M (three small changes in tests and one pattern, and about 47 more tests in the Windows CI)
 - Objective: The review replay, the record check and the CI coverage test stop giving three wrong or missing signals
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Measure the tests on Windows, and prepare the brief when I0141 closes.
+- Next step: Dispatch the worker, then run the new Windows jobs on a `ci/` branch and read their times and failures.
 
 ### Acceptance
 
