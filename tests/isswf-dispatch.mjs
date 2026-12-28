@@ -2596,7 +2596,8 @@ else process.stdin.on('end', () => process.exit(7));
       const rowOn = (host) => ({ M: { 'isswf-worker': { host, model: CODEX_MODEL, effort: 'high' } } });
       const automatic = rowOn('pi');
       try {
-        for (const agent of ['claude', 'codex', 'opencode', 'pi']) {
+        // The stand-in `opencode` is a POSIX script, so its launch does not run on native Windows.
+        for (const agent of ['claude', 'codex', ...(process.platform === 'win32' ? [] : ['opencode']), 'pi']) {
           await put(selectionFile, JSON.stringify({ ...selection, mode: 'automatic', automatic: rowOn(agent) }));
           await launched(
             `automatic-row-${agent}`,

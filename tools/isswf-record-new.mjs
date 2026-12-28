@@ -216,7 +216,7 @@ export async function createRecord(input) {
   checkSha(checkpoint, 'checkpoint');
   checkSha(base, 'base');
   checkSha(candidate, 'candidate', { optional: true });
-  if (typeof model !== 'string' || !/^[\w./:@+-]{1,100}$/u.test(model)) throw recordError('invalid-model');
+  if (typeof model !== 'string' || !/^[\w./:@+[\]-]{1,100}$/u.test(model)) throw recordError('invalid-model');
   if (typeof effort !== 'string' || !/^[A-Za-z][\w-]{0,30}$/u.test(effort)) throw recordError('invalid-effort');
   const runValue = recordedRun(run);
   if (round !== undefined && !/^[1-9]\d{0,2}$/u.test(round)) throw recordError('invalid-round');

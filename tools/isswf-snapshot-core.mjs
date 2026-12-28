@@ -110,7 +110,8 @@ const AGGREGATE_LINE = /^[-*][ \t]+Aggregate verdict, copied verbatim from the r
 export const reviewPassed = (text) => /^`?pass`?$/iu.test([...text.matchAll(AGGREGATE_LINE)].at(-1)?.[1].trim() ?? '');
 
 function isModelToken(token) {
-  const name = token.split(':')[0];
+  // A model may carry a variant in brackets, such as `opus[1m]`.
+  const name = token.split(':')[0].replace(/\[[\w.-]+\]$/, '');
   return (
     /^(opus|sonnet|haiku)$/i.test(name) ||
     (MODEL_NAME.test(name) && /\d/.test(name) && /^[\w./-]+$/.test(name) && !/\.(md|json|mjs)$/.test(name))
