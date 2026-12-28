@@ -262,11 +262,22 @@ function commitCommands(project, { isswf }) {
     },
   ];
   if (isswf)
-    staged.push({
-      guard: 'plan commit',
-      rule: 'plan commit guard',
-      files: { '.isswf/initiatives/I0001/plan.md': PLAN.replace('- Status: in-progress', '- Status: someday') },
-    });
+    staged.push(
+      {
+        guard: 'plan commit',
+        rule: 'plan commit guard',
+        files: { '.isswf/initiatives/I0001/plan.md': PLAN.replace('- Status: in-progress', '- Status: someday') },
+      },
+      // The first brief of another initiative, with CRLF, in a plan that lacks `## Before the start`.
+      {
+        guard: 'first brief',
+        rule: 'Before the start',
+        files: {
+          '.isswf/initiatives/I0002/plan.md': PLAN.replace('I0001', 'I0002').replace(/\n/gu, '\r\n'),
+          '.isswf/initiatives/I0002/jobs/J001/brief-r1.md': '# Job brief\r\n\r\n- Size: XS, wording.\r\n',
+        },
+      },
+    );
   return staged.map((item) => ({ ...item, command: 'git commit -m change' }));
 }
 
