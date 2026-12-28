@@ -52,7 +52,7 @@ The step ends when the prompt carries the `handoff`, `handoff-sha256` and `candi
 | `previous-candidate-not-ancestor` | The new candidate must descend from the previous one and differ from it. |
 | `out-inside-project`, `invalid-out` | Choose an absolute directory outside the project. |
 | `reviewer-selection-missing` | `dispatch-selection.json` has no model and effort for the reviewer on this host, or its automatic table has a wrong part; `detail` names it. |
-| `reviewer-host-differs` | In automatic mode the row of the job gives the reviewer to another host; prepare with `--host <expected>`. To stay on this host, for example because that subscription is used up, pass `--override` or a `--selection` file. |
+| `reviewer-host-differs` | In automatic mode the row of the job gives the reviewer to another host; run the command again with `--host <expected>`. To stay on this host, for example because that subscription is used up, the host needs a fixed entry: pass `--override` or a `--selection` file to `isswf-review-prepare`. `isswf-handoff review` has no option for it. |
 | `invalid-override` | `--override` is not `model=<m> effort=<e>` on one line; correct the input. |
 | `diff-too-large` | The diff is over 4 MiB, which the Claude hook cannot read. Review a smaller candidate range. |
 | `diff-empty`, `diff-failed` | The base and candidate do not differ, or Git could not produce the diff; inspect them. |
