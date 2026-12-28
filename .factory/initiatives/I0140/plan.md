@@ -124,13 +124,13 @@ None.
 
 ## J005
 
-- Status: pending
+- Status: in-progress
 - Size: S, one exam with cases that exist
 - Objective: Know how many of the known defects `sonnet` medium finds as a reviewer, compared with `opus` medium
-- Depends on: J004
-- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Depends on: None
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the brief with the set-up and the scoring rules of I0133.
+- Next step: The first pass of `sonnet` medium over the nine cases.
 
 ### Acceptance
 
