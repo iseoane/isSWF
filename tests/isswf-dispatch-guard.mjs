@@ -541,7 +541,7 @@ assert.deepEqual(
       'isswf-worker': { host: 'claude', model: 'opus', effort: 'medium' },
       'isswf-reviewer': { host: 'codex', model: 'other', effort: 'medium' },
     },
-    design: { 'isswf-worker': { host: 'pi', model: PI_MODEL, effort: 'max' } },
+    hard: { 'isswf-worker': { host: 'pi', model: PI_MODEL, effort: 'max' } },
   };
   const SELECTION = '/work/project/.factory/dispatch-selection.json';
   const PLANNER = { 'isswf-planner': { model: 'opus', effort: 'low' } };
@@ -564,11 +564,11 @@ assert.deepEqual(
     claudeCall({ subagent_type: 'isswf-planner', model: 'opus', effort: 'low' }),
     sized('M'),
   );
-  await ok('a design job without a design row takes the row of its size', opus, sized('M', 'design'), {
+  await ok('a hard job without a hard row takes the row of its size', opus, sized('M', 'hard'), {
     mode: 'automatic',
     automatic: { M: TABLE.M },
   });
-  await ok('an unfilled kind is no design job', opus, sized('M', '`<design | ordinary>`'));
+  await ok('an unfilled kind is no hard job', opus, sized('M', '`<hard | ordinary>`'));
   for (const choice of [
     { automatic: TABLE },
     { mode: 'fixed', automatic: TABLE },
@@ -579,17 +579,17 @@ assert.deepEqual(
   }
   refused(await claude(claudeCall(), automaticIo(sized('M'))), 'selection', 'sonnet', 'opus');
   // The host of the row decides: another host is refused with the one to use, and an Override line on the named host replaces the entry.
-  refused(await claude(opus, automaticIo(sized('M', 'design'))), 'selection', '--agent pi', 'design');
-  const piDesign = { agent: 'isswf-worker', model: `${PI_MODEL}:max`, task: dispatchPrompt() };
+  refused(await claude(opus, automaticIo(sized('M', 'hard'))), 'selection', '--agent pi', 'hard');
+  const piHard = { agent: 'isswf-worker', model: `${PI_MODEL}:max`, task: dispatchPrompt() };
   // The kind as people write it: with a reason, in the code marks or bold of the template, or with a capital.
-  for (const kind of ['design', 'design, a contract', '`design`', '**design**', 'Design.'])
+  for (const kind of ['hard', 'hard, a contract', '`hard`', '**hard**', 'Hard.'])
     assert.deepEqual(
-      await validateDispatch({ host: 'pi', input: piDesign, io: automaticIo(sized('XS', kind)) }),
+      await validateDispatch({ host: 'pi', input: piHard, io: automaticIo(sized('XS', kind)) }),
       { allow: true },
-      `a design job takes the design row whatever its size: ${kind}`,
+      `a hard job takes the hard row whatever its size: ${kind}`,
     );
   const replaced = { model: 'haiku', effort: 'low', prompt: dispatchPrompt('Override: model=haiku effort=low') };
-  await ok('an Override line on another host', claudeCall(replaced), sized('M', 'design'));
+  await ok('an Override line on another host', claudeCall(replaced), sized('M', 'hard'));
   await ok('an Override line on the host of the row', claudeCall(replaced), sized('M'));
 
   // A wrong table is refused with the part that is wrong, for every size and role: nothing falls back to the fixed entry.

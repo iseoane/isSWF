@@ -771,7 +771,7 @@ try {
   assert.match(incomplete.detail, /automatic\.M\.isswf-reviewer .*effort/u);
   await choose(
     Object.fromEntries(
-      ['XS', 'S', 'M', 'L', 'design'].map((row) => [
+      ['XS', 'S', 'M', 'L', 'hard'].map((row) => [
         row,
         { 'isswf-reviewer': { host: 'codex', model: 'm', effort: 'low' } },
       ]),

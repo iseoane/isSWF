@@ -1142,16 +1142,16 @@ try {
     JSON.stringify({
       ...selection,
       mode: 'automatic',
-      automatic: { design: { 'isswf-reviewer': { host: 'codex', model: 'row-model', effort: 'medium' } } },
+      automatic: { hard: { 'isswf-reviewer': { host: 'codex', model: 'row-model', effort: 'medium' } } },
     }),
   );
-  const designCheckpoint = recordsCommit(recordsOnly, {
-    [BRIEF]: briefText('\n- Checks and expected evidence: `node --version`\n- Job kind: design\n'),
+  const hardCheckpoint = recordsCommit(recordsOnly, {
+    [BRIEF]: briefText('\n- Checks and expected evidence: `node --version`\n- Job kind: hard\n'),
   });
   const automatic = (name, extra) =>
     prepare(
       {
-        '--checkpoint': designCheckpoint,
+        '--checkpoint': hardCheckpoint,
         '--candidate': recordsOnly,
         '--base': undefined,
         '--out': join(temp, name),
@@ -1162,7 +1162,7 @@ try {
   const otherHost = automatic('automatic-other');
   await refuses(otherHost, 'reviewer-host-differs', 'a host the row does not name');
   assert.equal(otherHost.expected, 'codex');
-  assert.match(otherHost.detail, /design/u);
+  assert.match(otherHost.detail, /hard/u);
   await refuses(automatic('automatic-bad', { '--override': 'model=x' }), 'invalid-override', 'a malformed override');
   await refuses(
     automatic('automatic-lines', { '--override': 'model=x effort=low\nOverride: model=y effort=low' }),

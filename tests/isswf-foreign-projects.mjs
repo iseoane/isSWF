@@ -637,12 +637,12 @@ async function automaticChoiceProblems(project) {
   await write(dir, {
     ...project.files,
     '.isswf/initiatives/I0001/plan.md': PLAN,
-    [brief]: '# Job brief\n\n- Size: L, the whole shop.\n- Job kind: design\n',
+    [brief]: '# Job brief\n\n- Size: L, the whole shop.\n- Job kind: hard\n',
     '.isswf/dispatch-selection.json': JSON.stringify({
       schemaVersion: 1,
       agents: { claude: { 'isswf-worker': { model: 'fixed', effort: 'low' } } },
       mode: 'automatic',
-      automatic: { design: { 'isswf-worker': { host: 'opencode', model: 'shop/own-model', effort: 'high' } } },
+      automatic: { hard: { 'isswf-worker': { host: 'opencode', model: 'shop/own-model', effort: 'high' } } },
     }),
   });
   const sha = commit(dir, 'base');

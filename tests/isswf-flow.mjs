@@ -358,13 +358,13 @@ try {
     const fixed = await readFile(selectionPath, 'utf8');
     const automatic = (choice) => writeFile(selectionPath, JSON.stringify({ ...JSON.parse(fixed), ...choice }));
     const reviewer = { host: 'codex', model: 'm', effort: 'low' };
-    const design = { mode: 'automatic', automatic: { design: { 'isswf-reviewer': reviewer } } };
-    await automatic(design);
+    const hard = { mode: 'automatic', automatic: { hard: { 'isswf-reviewer': reviewer } } };
+    await automatic(hard);
     assert.equal(pair(stepOf(await s.flow(), 'review'), '--host'), 'pi', 'a job without a row keeps the fixed host');
     const briefPath = join(s.wt, RECORDS, 'brief-r1.md');
     const ordinary = await readFile(briefPath, 'utf8');
-    await writeFile(briefPath, `${ordinary}\n- Job kind: design\n`);
-    s.commit('design brief');
+    await writeFile(briefPath, `${ordinary}\n- Job kind: hard\n`);
+    s.commit('hard brief');
     assert.equal(pair(stepOf(await s.flow(), 'review'), '--host'), 'codex');
     await automatic({ mode: 'auto' });
     assert.match(stepOf(await s.flow(), 'operator').question, /unknown mode "auto"/u);
