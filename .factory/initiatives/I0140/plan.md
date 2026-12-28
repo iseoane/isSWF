@@ -27,10 +27,13 @@ Integration: initiative-branch
 - 2026-12-28: a stronger worker only for hard jobs. `opus` medium as the worker of J002 cost 4.85 USD, against about 0.75 USD for `sonnet` medium on average in I0108. The operator wrote "Ostras mucho más caro" and then "Igual para los M+ más que para M- o M??". The coordinator agreed and proposed to mark those jobs in the brief and not with a new size. A job is `hard` when its result depends mainly on choosing a data shape, a contract or a boundary, or when it changes a guard, a permission or a launch together with a host or platform boundary. The row `hard` replaces `design` and the rows M and L of the first table; M and L jobs use the fixed models. Brief r2 of J002 has it.
 - Coordinator 2026-12-28: a `sonnet` medium worker makes the correction of J002, and its brief r2 adds that one call.
 - Coordinator 2026-12-28: J003 is M and not S, because it adds a command that the closing steps and the setup use. Its limits are the coordinator's: fewer than 10 jobs is not enough data; less than half passed suggests a stronger worker; 90% or more of 20 suggests a trial of a cheaper one. With them `sonnet` medium in this project would stay for S (81%) and would be questioned for M (48%). J003 also corrects what the last review of J002 left: the flow reads the selection of the primary checkout.
+- 2026-12-28: the three closing questions. The coordinator asked whether this repository stays with fixed models, whether to give `sonnet` the exam of the reviewer with the known defects of I0133, and whether P2 waits as a future action. The operator answered: "1 ok, 2 si, 3 arréglalo ya". So `.factory/dispatch-selection.json` stays as it is; the exam is J005; P2 is fixed now, in J004.
+- Coordinator 2026-12-28: J004 also corrects the Windows failure of pull request 137, because both are a few lines and the pull request waits for that correction.
 
 ## Proposals
 
 - P1: the setup also asks for a budget as pstack does, which lowers the effort of every role by a fixed number of steps. It serves a small subscription without measuring its allowance. Discarded by the operator on 2026-12-28 ("Ok"): it lowers the effort, and the effort changes the cost little.
+- P2: `isswf-record-new create` refuses a model whose name has a bracket, such as `opus[1m]`, although the selection file accepts it and `isswf dispatch` can launch it. A project that uses such a model cannot create its records with the command. Found by the review V002 of J003; it is older than I0140. Accepted by the operator on 2026-12-28 ("arréglalo ya"): J004.
 
 ## J001
 
@@ -80,19 +83,60 @@ None.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, one new reading of the records and two instructions that use it
 - Objective: The models and efforts of the worker are looked at again with the results of the project itself
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator corrects the group and the accepted forms on branch i0140-j003-a001, then the first review.
+- Next step: None.
 
 ### Acceptance
 
 - When an initiative closes in automatic mode and enough jobs were reviewed since the last look, and when the user changes to automatic, the coordinator gets a proposal from the records, without a model call.
 - It says that there is not enough data for a group below the minimum, and it changes nothing without the user.
 - For the reviewer it only suggests an exam with known cases.
+
+### Evidence
+
+None.
+- V001 and V002 pass (opus medium), job tier stamped at d839d512; merge risk: medium
+- merge risk: medium (V002)
+
+## J004
+
+- Status: in-progress
+- Size: XS, two patterns and one condition of a test
+- Objective: A record can name a model such as `opus[1m]`, and the launch test passes on Windows
+- Depends on: J002
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
+- Blocker: None.
+- Next step: The coordinator makes the corrections on branch i0140-j004-a001, then the review.
+
+### Acceptance
+
+- `isswf-record-new create` accepts a model with brackets, the initiatives pane shows it, and the command still refuses spaces, code marks and line ends.
+- The launch test of the automatic choice passes on Windows, where the stand-in of OpenCode cannot run.
+
+### Evidence
+
+None.
+
+## J005
+
+- Status: pending
+- Size: S, one exam with cases that exist
+- Objective: Know how many of the known defects `sonnet` medium finds as a reviewer, compared with `opus` medium
+- Depends on: J004
+- Brief: [brief-r1.md](jobs/J005/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: The coordinator writes the brief with the set-up and the scoring rules of I0133.
+
+### Acceptance
+
+- The nine valid cases of I0133 run with `sonnet` medium under the conditions of that exam, and each difference with them is stated.
+- The rule that decides what the result means is committed before the first run.
+- The result gives the defects found, the false blocks and the cost next to the ones of `opus` medium, and changes no selection.
 
 ### Evidence
 

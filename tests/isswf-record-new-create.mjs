@@ -136,6 +136,7 @@ try {
       ...attemptArgs,
       '--id': 'A002',
       '--role': 'researcher',
+      '--model': 'opus[1m]',
       '--checkpoint': base,
       '--brief': join(jobDir, 'brief-r1.md'),
     });
@@ -155,7 +156,7 @@ try {
         'Branch:': ' main',
         'Model configuration path and input Git SHA (full SHA):':
           ' .factory/dispatch-selection.json, not tracked at the checkpoint',
-        'Requested model and effort:': ' `sonnet`/`medium`',
+        'Requested model and effort:': ' `opus[1m]`/`medium`',
       }),
     );
 
@@ -180,12 +181,14 @@ try {
       ...reviewArgs,
       '--id': 'V002',
       '--round': '2',
+      '--model': 'opus[1m]',
       '--base': candidate,
       '--candidate': candidate,
     });
     assert.equal(review2.status, 0, JSON.stringify(review2));
     const second = await read('V002.md');
     assert.ok(second.includes('- Review round in this job, and prior review IDs: 2; prior reviews: V001\n'));
+    assert.ok(second.includes(', requested `opus[1m]`/`high`\n'), 'a review holds a model with brackets as given');
     assert.ok(
       second.includes(`consumed (path and revision), or absent: REVIEW.md, blob ${blob(candidate, 'REVIEW.md')}\n`),
       'REVIEW.md is read at the base',
@@ -226,6 +229,8 @@ try {
       ['sonnet', 'requested', 'medium', [{ host: 'pi', kind: 'session', id: piSession }]],
     );
     assert.equal(a001.role, 'worker');
+    for (const id of ['A002', 'V002'])
+      assert.equal(entries.find((entry) => entry.id === id).model, 'opus[1m]', `${id}: the model that the pane reads`);
 
     // Refusals leave no file behind.
     const before = (await readdir(jobDir)).sort();
@@ -252,7 +257,8 @@ try {
         await refuse({ ...next, [`--${flag}`]: bad }, `invalid-${flag}`);
       await refuse({ ...next, [`--${flag}`]: 'f'.repeat(40) }, 'commit-not-found', flag);
     }
-    await refuse({ ...next, '--model': 'two words' }, 'invalid-model');
+    for (const bad of ['two words', 'code`mark', 'line\nend', '', 'm'.repeat(101)])
+      await refuse({ ...next, '--model': bad }, 'invalid-model');
     await refuse({ ...next, '--effort': '' }, 'invalid-effort');
     await refuse({ ...next, '--run': 'claude agent=<id> note' }, 'invalid-run');
     await refuse({ ...next, '--round': '0' }, 'invalid-round');
