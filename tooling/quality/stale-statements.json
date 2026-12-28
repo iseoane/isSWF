@@ -1461,6 +1461,36 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: the selection file has entries for four hosts",
       "since": "I0140/J002"
+    },
+    {
+      "phrase": "\"acceptance is written\" cites no",
+      "reason": "the guard no longer checks that phrase; it holds the first brief of an initiative to Before the start",
+      "since": "I0141/J002"
+    },
+    {
+      "phrase": "decline \"acceptance is written\"",
+      "reason": "the guard no longer checks that phrase",
+      "since": "I0141/J002"
+    },
+    {
+      "phrase": "motivo sea \"acceptance is written\"",
+      "reason": "the guard no longer checks that phrase",
+      "since": "I0141/J002"
+    },
+    {
+      "phrase": "new features, user-visible behavior changes, concepts missing",
+      "reason": "the interview is proposed for large or unclear work, and a short message goes before the first brief",
+      "since": "I0141/J002"
+    },
+    {
+      "phrase": "funcionalidades nuevas, cambios de comportamiento visibles",
+      "reason": "the interview is proposed for large or unclear work",
+      "since": "I0141/J002"
+    },
+    {
+      "phrase": "The specification has gaps: a new feature",
+      "reason": "the interview trigger is large or unclear work, or the operator asking",
+      "since": "I0141/J002"
     }
   ]
 }

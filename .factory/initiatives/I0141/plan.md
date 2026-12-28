@@ -10,16 +10,26 @@ Integration: initiative-branch
 - Coordinator 2026-12-28: a first count agrees with the operator. Of the 231 briefs that name `isswf-interview`, all say "not selected". The most common reason, 47 times, is "acceptance is written; no product gap". I0108 already saw this on 2026-12-18 and made a guard that refuses that reason without an operator decision; the later briefs cite a decision and still decline.
 - Coordinator 2026-12-28: I0140 J002 is a case to study. Its brief declined the interview, and the operator then said without being asked that there is no Codex, that `opus` costs too much as a worker, and that only the hard M jobs may need it. One question about the subscriptions and one about the cost, asked first, would have changed the table and the worker of that job.
 - 2026-12-28: a guard. The operator added: "Quizás no tenemos ninguna guarda para que no se te pase" and "El comprobar si debe o no haber entrevista". There is one, and it is easy to pass: it refuses only the words "acceptance is written" without a cited decision, so another reason or any cited decision is enough. J001 therefore also says what a guard can check to decide whether an interview is due, for example a new feature or a visible change without questions put to the operator, or a brief that lists something the agent assumed, and what must stay a judgment.
+- 2026-12-28: the operator decides on the study. The coordinator asked four things: whether to build the change of the interview as the study proposes, whether to do one small job with P1, P2 and P3 of the retrospective of I0139 and I0140, whether to discard P4, and whether to take both to `main` with green CI and without a release, this one first. The operator answered: "Ok a todas". J002 builds the change here, and I0142 holds the small job. This covers the change of the commit guard and the merge.
+
+## Before the start
+
+- 2026-12-28 asked: whether to build the message, the section of the plan and the guard as the study proposes, up to `main` with green CI and without a release. Answer: "Ok a todas"
+- 2026-12-28 assumed: the rule applies to the first brief of an initiative, so initiatives that already have a brief are exempt without a date or a setting.
+- 2026-12-28 assumed: the coordinator declares in the brief whether the operator sees the change or pays for it, with one line.
+- 2026-12-28 assumed: an answer to several numbered questions counts for each of them.
+- 2026-12-28 assumed: the interview of one question at a time stays as it is, for large or unclear work or when the operator asks for it.
+- 2026-12-28 assumed: the check of the phrase "acceptance is written" disappears, also for the later briefs of an initiative.
 
 ## J001
 
-- Status: awaiting-human
+- Status: completed
 - Size: S, a reading of the declined interviews and of the skill that proposes them
 - Objective: Know why the interview is never proposed, and which questions the operator had to raise alone
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: Does the operator accept the proposal of the study: one short message with the assumptions and up to four questions before each initiative, a section in the plan, and a guard that asks for it?
-- Next step: Record the answer. With a yes, add the job that builds it; with a no, close the initiative.
+- Blocker: None.
+- Next step: None.
 
 ### Acceptance
 
@@ -33,3 +43,26 @@ Integration: initiative-branch
 
 None.
 - A001 and [the study](interview-study.md): offered once in 34 initiatives, 4 clear late answers; check-docs exit 0.
+
+## J002
+
+- Status: in-progress
+- Size: M, one rule of the commit guard and the texts that teach it, in two languages
+- Objective: The operator reads what the coordinator assumes, and answers its questions, before the first brief of an initiative
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: Dispatch the worker.
+
+### Acceptance
+
+- The coordinator's instructions ask for one short message before the first brief of an initiative, with its assumptions and up to four numbered questions, each with a recommendation, and say when a question is due.
+- The plan has a section `Before the start` that keeps each question with its answer and each assumption.
+- The commit guard refuses the first brief of an initiative without that section. When the operator sees the change or pays for it, the guard also asks for an answer, or for the operator's words that they want no questions.
+- An initiative that already has a brief, and a project without isSWF, see no change.
+- The check of the phrase "acceptance is written" is gone, so there is one rule.
+- The study's three signs of success stay in the plan for the retrospective that looks at the next 10 initiatives.
+
+### Evidence
+
+None.
