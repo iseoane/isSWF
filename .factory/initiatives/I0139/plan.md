@@ -13,13 +13,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, one command with its tests and one step of the close; it deletes files, so it has an independent review
 - Objective: Closing an initiative removes the old temporary folders of isSWF that nothing uses, and says what it did
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Implement the command on branch i0139-j001-a001.
+- Next step: None.
 
 ### Acceptance
 
@@ -30,4 +30,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-None.
+- [A001](jobs/J001/A001.md) and [A002](jobs/J001/A002.md): the command, its test and the correction of the review.
+- [V001](jobs/J001/V001.md) failed, because no CI job ran the test on Windows. [V002](jobs/J001/V002.md) passed at a74021618e6b5250fcedc2d23c8ef2efddeeae6c.
+- Pull request #136, merged at 173ee06f942e4e2f27f7831130c80238a79e77cc with green CI (run 52250952897) at 9f446baa6a7d34f022d8e0b76fd45cd174b38f53, with the test on Linux and Windows.
