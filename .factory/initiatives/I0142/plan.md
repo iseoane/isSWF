@@ -15,7 +15,7 @@ Integration: initiative-branch
 ## Proposals
 
 - P1: on Windows, a `cd C:\repo` without quotes before `gh pr create` or `gh pr merge` leaves the guards without the directory, although they read it for `git push`. The integration gate then does not check that `gh pr create`, and a worker that is in another repository is refused. In PowerShell that path is valid. The change is in the reader of `gh` commands of `tools/isswf-integration-gate-core.mjs`. Accepted 2026-12-28 by the operator; I0142 J002.
-- P2: in PowerShell, `cd "C:\my repo\"; gh pr create`, with quotes and a final backslash, hides the `gh pr create` from the guards, because the reader of `gh` commands takes `\"` as an escaped quote. The reader of `git push` handles that form. The review of J002 found it (F4 of V001); it was there before.
+- P2: in PowerShell, `cd "C:\my repo\"; gh pr create`, with quotes and a final backslash, hides the `gh pr create` from the guards, because the reader of `gh` commands takes `\"` as an escaped quote. The reader of `git push` handles that form. The review of J002 found it (F4 of V001); it was there before. The same happens with a path without quotes that ends in a backslash before an operator in a command that is not a `cd`, such as `mkdir C:\tmp\; gh pr create` (F5 of V002).
 
 ## Before the start
 
