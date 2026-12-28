@@ -277,12 +277,24 @@ try {
   const onDrive = checker(temp, { git: (argv, cwd) => git(argv, cwd === 'c:/repo' ? open : cwd) });
   for (const directory of ['"C:\\repo"', 'C:\\repo'])
     assert.match((await onDrive(`cd ${directory}; gh pr create --title t`)).deny ?? '', noteLine, directory);
+  // Only the directory of a `cd` is read that way: in another word, a backslash at the end of a line still joins the next one.
+  assert.deepEqual(
+    await checker(open, still)('gh pr create --title t --body-file C:/t.md\\\n --head initiative/I0002'),
+    {},
+    'the head on the next line is read',
+  );
+  assert.deepEqual(
+    ghPullRequests('"C:/Program Files/gh.exe"\\\n pr create'),
+    [{ operation: 'create', cd: [] }],
+    'a program with a drive letter goes on in the next line',
+  );
   // The directory as typed, or null when the two shells can read it as different ones or the shell decides the text.
   for (const [move, directory] of [
     ['cd C:\\repo &&', 'C:\\repo'],
     ['Set-Location c:\\new\\temp.d\\a-b_1;', 'c:\\new\\temp.d\\a-b_1'],
     ['Set-Location -Path C:\\repo;', 'C:\\repo'],
     ['pushd C:/work\\año\n', 'C:/work\\año'],
+    ['Push-Location C:\\repo;', 'C:\\repo'],
     ['cd "C:\\my work"\\repo;', 'C:\\my work\\repo'],
     ['cd C:\\repo\\ &&', 'C:\\repo\\'],
     ['cd C:\\repo\\;', 'C:\\repo\\'],
