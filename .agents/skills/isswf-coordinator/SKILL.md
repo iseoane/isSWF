@@ -96,7 +96,7 @@ This table is the single place that says when an optional resource applies. The 
 | Resource | Trigger |
 | --- | --- |
 | [isswf-writing](../isswf-writing/SKILL.md) | The work creates, revises or reviews documentation, including technical guides, skills or agent instructions. |
-| [isswf-interview](../isswf-interview/SKILL.md) | The specification has gaps: a new feature, user-visible behavior change, concept missing from the glossary or unwritten acceptance. An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself. |
+| [isswf-interview](../isswf-interview/SKILL.md) | The work is large or unclear, or the operator asks for it. An [interview](../isswf-interview/SKILL.md) is not needed when the specification has no gaps, meaning the agent does not have to presume, infer or decide anything itself. |
 | [researcher](../../roles/researcher.md) | A technical fact that affects the solution needs research beyond reading the target code. |
 | [planner](../../roles/planner.md) | The work spans several jobs, shared contracts or shared state, or one M-or-larger job across modules. The planner may deliver the impact map. |
 | [design principles](../../roles/references/design-principles.md) | The work changes data shapes, contracts, module boundaries or responsibilities. |
@@ -110,7 +110,7 @@ This table is the single place that says when an optional resource applies. The 
 | [isswf-observability](../isswf-observability/SKILL.md) | Focused instrumentation questions, proposals or authorized changes. Bound privacy, cardinality, export and retention; telemetry does not establish worker liveness or lifecycle authority. |
 | [isswf-handoff](../isswf-handoff/SKILL.md) | An unbound reviewer dispatch needs its diff file, digest and review resources; or delivery needs the unreviewed-commit check before a pull request or merge. It grants no dispatch, push or merge. |
 
-The commit guard refuses the interview decline "acceptance is written" unless the brief cites an operator decision (`Decisions YYYY-MM-DD`) of the plan's `## Decisions`; when you cannot cite one, offer the interview to the operator in one line instead of declining it.
+Before the first brief of an initiative, send the operator your assumptions and questions and record them, as [Before the first brief](references/planning.md#before-the-first-brief) says; the commit guard refuses that brief without them.
 
 ### Apply methodology across the coordinator lifecycle
 

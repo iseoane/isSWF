@@ -95,8 +95,11 @@ Un defecto que pasó la revisión y las comprobaciones locales y se descubrió d
 _Avoid_: fallo como nombre de este defecto registrado, porque también nombra resultados de comprobaciones.
 
 **Entrevista**:
-Un intercambio opcional en el que un agente hace al operador una pregunta cada vez, cada una con una respuesta recomendada, hasta que la especificación no deja nada que presuponer, inferir ni decidir. Las respuestas se registran como confirmadas por el operador; los puntos abiertos cuando el operador la detiene se registran como supuestos.
+Un intercambio opcional en el que un agente hace al operador una pregunta cada vez, cada una con una respuesta recomendada, hasta que la especificación no deja nada que presuponer, inferir ni decidir. Las respuestas se registran como confirmadas por el operador; los puntos abiertos cuando el operador la detiene se registran como supuestos. Es para trabajos grandes o poco claros, o cuando el operador la pide; no es el mensaje corto de **Before the start**.
 _Avoid_: cuestionario cuando sugiera una lista o un número fijo de preguntas.
+
+**Before the start** (antes de empezar):
+La sección del plan que conserva lo que el coordinador dijo al operador en un mensaje antes del primer brief de una iniciativa: hasta cuatro preguntas con sus respuestas, las suposiciones, o las palabras del operador de que no quiere preguntas. La guarda de commit rechaza ese brief sin ella y no puede saber si una pregunta es buena ni si falta una suposición.
 
 **Archivo de selección**:
 El `dispatch-selection.json` local del proyecto, que registra, con una entrada por host y agente, el modelo y el esfuerzo aprobados para cada agente de rol de isSWF. La guarda de despacho compara una delegación con él; una línea `Override:` en un prompt sustituye una entrada solo para esa llamada. En modo automático, una tabla del mismo archivo da al worker y al revisor de un trabajo su host, modelo y esfuerzo según su tamaño o porque es un trabajo difícil.

@@ -95,8 +95,11 @@ A defect that passed review and local checks and was found later, such as a CI f
 _Avoid_: failure as the name of this recorded defect, because it also names check results.
 
 **Interview**:
-An opt-in exchange in which an agent asks the operator one question at a time, each with a recommended answer, until the specification leaves nothing to presume, infer or decide. Answers are recorded as confirmed by the operator; points left open when the operator stops it are recorded as assumptions.
+An opt-in exchange in which an agent asks the operator one question at a time, each with a recommended answer, until the specification leaves nothing to presume, infer or decide. Answers are recorded as confirmed by the operator; points left open when the operator stops it are recorded as assumptions. It is for large or unclear work, or when the operator asks; it is not the short message of **Before the start**.
 _Avoid_: questionnaire when implying a fixed list or count of questions.
+
+**Before the start**:
+The plan section that keeps what the coordinator told the operator in one message before the first brief of an initiative: up to four questions with their answers, the assumptions, or the operator's words that they want no questions. The commit guard refuses that brief without it, and cannot tell whether a question is good or an assumption is missing.
 
 **Selection file**:
 The project-local `dispatch-selection.json` that records, one entry per host and agent, the model and effort approved for each isSWF role agent. The dispatch guard compares a delegation against it; an `Override:` line in one prompt replaces an entry for that call only. In automatic mode, a table in the same file gives the worker and the reviewer of a job their host, model and effort by its size or because it is a hard job.

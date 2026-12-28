@@ -88,16 +88,16 @@
           "id": "coord-interview",
           "to": "interview",
           "ask": {
-            "en": "Can I prepare the brief without having to guess anything?",
-            "es": "¿Puedo preparar el brief sin tener que suponer nada?"
+            "en": "Is the work large or unclear, or did you ask for an interview?",
+            "es": "¿El trabajo es grande o poco claro, o has pedido una entrevista?"
           },
           "yes": {
-            "en": "It prepares the brief directly, with no interview.",
-            "es": "Prepara el brief directamente, sin entrevista."
+            "en": "It offers an interview in one line. You can accept it or skip it.",
+            "es": "Te propone una entrevista en una línea. Puedes aceptarla o saltarla."
           },
           "no": {
-            "en": "It offers a short interview in one line. You can accept it or skip it.",
-            "es": "Te propone una entrevista corta en una línea. Puedes aceptarla o saltarla."
+            "en": "Before the first brief of the initiative it sends you one short message: what it assumes and up to four questions, each with a recommendation. With nothing to ask, it goes on.",
+            "es": "Antes del primer brief de la iniciativa te envía un mensaje corto: lo que da por supuesto y hasta cuatro preguntas, cada una con una recomendación. Si no tiene nada que preguntar, sigue."
           },
           "cites": [
             { "label": "isswf-interview", "path": ".agents/skills/isswf-interview/SKILL.md" },
@@ -286,7 +286,7 @@
       "x": 110,
       "y": 370,
       "label": { "en": "Interview with you", "es": "Entrevista contigo" },
-      "sub": { "en": "only if there are gaps", "es": "solo si hay huecos" },
+      "sub": { "en": "large or unclear work", "es": "trabajo grande o poco claro" },
       "who": {
         "en": "A few questions to settle what is unclear before planning.",
         "es": "Unas preguntas para cerrar lo que no está claro antes de planificar."
@@ -296,13 +296,16 @@
           "id": "interview-needed",
           "to": "plan",
           "ask": {
-            "en": "Is it a new feature, a change users can see, a concept missing from the glossary or acceptance that is not written down?",
-            "es": "¿Es una funcionalidad nueva, un cambio que el usuario ve, un concepto que falta en el glosario o un criterio de aceptación sin escribir?"
+            "en": "Is the work large or unclear, or did you ask for it?",
+            "es": "¿El trabajo es grande o poco claro, o la has pedido?"
           },
-          "yes": { "en": "An interview closes those gaps.", "es": "Una entrevista cierra esos huecos." },
+          "yes": {
+            "en": "An interview closes the gaps, one question at a time.",
+            "es": "Una entrevista cierra los huecos, una pregunta cada vez."
+          },
           "no": {
-            "en": "If nobody would have to presume anything, it is not needed.",
-            "es": "Si nadie tendría que suponer nada, no hace falta."
+            "en": "The short message before the first brief is enough.",
+            "es": "Basta con el mensaje corto de antes del primer brief."
           },
           "cites": [
             { "label": "isswf-interview", "path": ".agents/skills/isswf-interview/SKILL.md" },
@@ -626,6 +629,14 @@
         }
       ],
       "guards": [
+        {
+          "id": "g-first-brief",
+          "text": {
+            "en": "Before the first brief of an initiative is committed, the commit guard checks that the plan records what you were asked and told, and that the brief says whether you see or pay for the change. If you do, it asks for your answer. It cannot tell whether that declaration is right.",
+            "es": "Antes de que se confirme el primer brief de una iniciativa, la guarda de commit comprueba que el plan registre lo que te han preguntado y contado, y que el brief diga si vas a ver o pagar el cambio. Si es así, pide tu respuesta. No puede saber si esa declaración es correcta."
+          },
+          "path": "docs/en/guards.md"
+        },
         {
           "id": "g-dispatch",
           "text": {

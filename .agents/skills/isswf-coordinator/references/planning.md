@@ -4,7 +4,8 @@ Read this reference from the [coordinator skill](../SKILL.md) when choosing a pa
 
 ## Choose a path
 
-- If the objective and acceptance are clear, prepare the brief without an interview. Otherwise, when the interview's [trigger table](../SKILL.md#optional-methodology-triggers) entry applies, propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.
+- When the interview's [trigger table](../SKILL.md#optional-methodology-triggers) entry applies, propose it in one line that the operator accepts or skips; never make it mandatory. Always run it when the operator asks for it.
+- Before the first brief of an initiative, also when its path needs no interview, follow [Before the first brief](#before-the-first-brief).
 - If a technical fact affects the solution, investigate the relevant code and context.
 - For a bug with a clear, locally reproducible cause, assign diagnosis and repair together to the worker. Use the [diagnostician profile](../../../roles/diagnostician.md) when the cause is unknown, intermittent, crosses components, or has high impact; its task is to collect causal evidence and recommend the next step, not implement by default. If relevant surfaces or data are inaccessible, record the attempt and evidence of inaccessibility, block only the affected step, and name the missing access or safe probe; do not infer a cause.
 - If only the operator can supply a missing decision, mark the affected work `awaiting-human` with that question and its exit condition. Investigate technical facts yourself within the grant and continue independent authorized work.
@@ -17,6 +18,30 @@ Every job objective and acceptance item traces to an operator request or is nece
 ### Reclassify after research
 
 After research or another material technical finding, explicitly compare the initial assumption with observed scope, affected views/modules, shared state/types/contracts, dependencies, risks and test determinism before selecting the next step and dispatching a writer. Reclassify the path when evidence changes what role or implementation approach is useful. Multiple views/modules, shared state or contracts, flaky timing/determinism risk, independently useful ordered units, or design decisions otherwise improvised by the worker are signals for judgment—not thresholds and not a requirement to plan. A small, clear change proceeds directly to the worker. Send the operator, in one message, every open product or authorization decision that research or a probe surfaces, each with a recommended option, before dispatching a writer. Do not rewrite pinned inputs for an active writer: if acceptance changes materially, reconcile ownership and prepare a new revision/checkpoint before the next attempt. When you reclassify, record the evidence, rationale and next step in the existing canonical plan or brief, preserving active-writer ownership.
+
+## Before the first brief
+
+Before you write the first brief of an initiative, send the operator one short message: what you assume, then up to four numbered questions, each with your recommendation.
+
+- Ask a question when the operator will see the change (anything they read or use), when it affects cost, accounts, subscriptions or models, or when another option is reasonable. Never ask what the code or the records answer.
+- When you ask something, wait for the answers. With nothing to ask, list the assumptions and continue.
+- When the operator has said that they want no questions, record their words and still list the assumptions.
+- An "ok" to a proposal does not answer a question that you did not ask.
+- The interview, one question at a time, is separate: it is for large or unclear work and for when the operator asks for it.
+
+Record the message in the plan, in a `## Before the start` section above the first job, one bullet for each question or assumption. Indent the further lines of a bullet. An answer to several numbered questions is recorded with each of them.
+
+```markdown
+## Before the start
+
+- YYYY-MM-DD asked: <question> Answer: "<the operator's words>"
+- YYYY-MM-DD assumed: <what you take as given>
+- YYYY-MM-DD no questions: "<the operator's words>"
+```
+
+In the brief's `## Objective`, write `- Operator sees or pays: yes: <what>` or `- Operator sees or pays: no: <reason>`. In that brief, an unselected interview reads `isswf-interview: not selected: see Before the start`.
+
+The commit guard holds the first brief of an initiative to these records, as the [plan commit guard](../../../../docs/en/guards.md#plan-commit-guard) describes. It cannot tell whether your declaration is right, a question is good or an assumption is missing: those stay your judgment.
 
 ## Counting and stopping revisions
 
