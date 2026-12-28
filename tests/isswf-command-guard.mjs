@@ -1292,6 +1292,8 @@ assert.match(
       [`cd ${shellSpelling} && git push`, plain],
       [`git -C ${shellSpelling} push`, plain],
       [`cd ${checkout} && gh pr create --fill`, plain],
+      // PowerShell ends the quoted path at the quote after its final backslash.
+      ...(process.platform === 'win32' ? [[`cd "${checkout}\\"; gh pr create --fill`, plain]] : []),
     ]) {
       const { deny } = await decide(command, cwd);
       assert.match(deny ?? '', /coordinator publishes/u, `refused: ${command}`);
