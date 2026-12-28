@@ -325,7 +325,7 @@ function reviewStep(facts, { correct }) {
     };
   }
   const hosts = facts.reviewerHosts;
-  if (!hosts.length) return operator('No host selects isswf-reviewer in dispatch-selection.json.');
+  if (!hosts.length) return operator(`No host selects isswf-reviewer for this job: ${facts.selectionFault}.`);
   const prior = last ? reviewCandidateOf(last.text) : undefined;
   const out = `${facts.outDir}/${facts.initiative}-${facts.job}-V${String(round).padStart(3, '0')}`;
   const command = [

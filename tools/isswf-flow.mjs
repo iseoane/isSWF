@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BASE_BRANCH_CONFIG, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
+import { REVIEWER_AGENTS, selectionEntry } from './isswf-dispatch-guard-core.mjs';
 import { decideFlow, flowBlockOf, nextStep, parseRawDiff, sensitiveGlobs } from './isswf-flow-core.mjs';
 import { coverage } from './isswf-handoff.mjs';
 import { mergeStateOf, unstampedCommit } from './isswf-integration-gate-core.mjs';
@@ -43,6 +44,21 @@ const maybe = async (read) => {
     return undefined;
   }
 };
+
+// The hosts whose review of this job the selection accepts: every host with a reviewer entry in fixed mode, the one host of the job's row in
+// automatic mode. `fault` is why the last host was refused.
+function reviewerHostsOf(selection, brief) {
+  const hosts = [];
+  let fault;
+  for (const [host, agents] of Object.entries(REVIEWER_AGENTS))
+    try {
+      selectionEntry(selection, host, agents, 'dispatch-selection.json', { brief });
+      hosts.push(host);
+    } catch (error) {
+      fault = error.message;
+    }
+  return { hosts, fault };
+}
 
 /**
  * Reads the job's facts from the project and Git and decides the flow: `{ verdict, facts }`, where `verdict` is `decideFlow`'s answer and `facts` is what `nextStep` takes.
@@ -304,9 +320,7 @@ export async function flowFacts({
   const selection = await maybe(async () =>
     JSON.parse(await readFile(join(project, ...`${stateDir}/dispatch-selection.json`.split('/')), 'utf8')),
   );
-  const reviewerHosts = Object.entries(selection?.agents ?? {})
-    .filter(([, roles]) => roles?.['isswf-reviewer'] ?? roles?.['isswf:isswf-reviewer'])
-    .map(([host]) => host);
+  const { hosts: reviewerHosts, fault: selectionFault } = reviewerHostsOf(selection, briefText);
 
   const merged =
     head !== undefined && targetRef !== undefined
@@ -345,6 +359,7 @@ export async function flowFacts({
     uncovered,
     codeTip,
     reviewerHosts,
+    selectionFault,
     recordsMissing,
     stamped,
     targetExists: targetRef !== undefined,

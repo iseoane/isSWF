@@ -8,7 +8,7 @@ What each guard of a session refuses, what it allows and when it cannot decide.
 
 Before a delegation to an isSWF role agent starts, the host guards refuse a direct `Agent`-tool or `subagent` call to that role and name `isswf dispatch` as the route. In Claude Code the plugin's `tool.call` hook checks each `Agent` call, with or without the initiatives pane. In Pi the package extension `tools/isswf-dispatch-guard-pi-extension.mjs` checks each `subagent` call of the main session, including its `tasks` and `chain` forms. Only agents named `isswf-<role>` or `isswf:isswf-<role>` are checked; every other agent runs as before. The guard acts only when the session's repository uses isSWF, that is, it has a `.isswf/` or `.factory/` directory (in Claude Code, a file under either); in another repository the call runs. When the host cannot tell, for example outside a Git checkout or when `git` fails, the call is refused. In Pi one refused isSWF role blocks the whole `subagent` call, including its other children. `isswf dispatch` runs the shared validation conditions below before starting acpx. The shared rules live in `tools/isswf-dispatch-guard-core.mjs`, which has no Node imports.
 
-The project's approved model and effort are kept in `<state directory>/dispatch-selection.json` (`.factory/` or `.isswf/`), one entry per agent under its host (`claude` or `pi`). Each entry has its own model and effort, so you can use or mix agents and hosts freely, and the same bare name can carry a different model on each host; there is no fallback order and no per-host default. Edit any entry by hand. `isswf-setup` writes the file when you confirm the defaults.
+The project's approved model and effort are kept in `<state directory>/dispatch-selection.json` (`.factory/` or `.isswf/`), one entry per agent under its host (`claude`, `pi`, `codex` or `opencode`). Each entry has its own model and effort, so you can use or mix agents and hosts freely, and the same bare name can carry a different model on each host; there is no fallback order and no per-host default. Edit any entry by hand. `isswf-setup` writes the file when you confirm the defaults.
 
 ```json
 {
@@ -27,12 +27,36 @@ The project's approved model and effort are kept in `<state directory>/dispatch-
 
 An entry is named exactly as a dispatch names the agent. Claude Code has both `isswf:isswf-worker` and `isswf-worker`. The call must carry the same values: in Claude Code its `model` and `effort`; in Pi `model` as `<model>:<effort>`, for example `openai-codex/gpt-6.1-sol:medium` (a model id may contain `:`, so only a final thinking level is the effort).
 
+The file can also hold an automatic choice for the worker and the reviewer of a job:
+
+```json
+{
+  "schemaVersion": 1,
+  "agents": {},
+  "mode": "automatic",
+  "automatic": {
+    "M": {
+      "isswf-worker": { "host": "claude", "model": "opus", "effort": "medium" },
+      "isswf-reviewer": { "host": "codex", "model": "gpt-6.2-sol", "effort": "medium" }
+    }
+  }
+}
+```
+
+The example leaves `agents` empty to be short; keep your fixed entries there.
+
+- **Mode.** `mode` is `fixed` or `automatic`. Without it the file means fixed. In fixed mode a table stays in the file and is not used, so you can go back and forth.
+- **Row.** A row is `XS`, `S`, `M`, `L` or `hard`. A job uses the `hard` row when its brief says `- Job kind: hard` and the table has that row; otherwise it uses the row of its size. A job, role or size without an entry uses the fixed entry of `agents`.
+- **Who uses it.** Only the worker and the reviewer of a job with a brief. A code-only review, a retrospective, the planner and the researcher use their fixed entries.
+- **Host.** Each entry names its host. A launch with another `--agent` is refused, and the message names the one to use. To stay on another host for one call, for example because a subscription is used up, add an `Override:` line (`--override` in `isswf-review-prepare`); that host needs its own fixed entry in `agents`. `isswf-handoff review` refuses another host too and has no option to stay on it.
+- **Mistakes.** In automatic mode the whole file is checked at each launch. An unknown `mode`, row, role or host, a missing table, or an entry without `host`, `model` or `effort` is refused, and the message names the wrong part. It never falls back to the fixed entry.
+
 An existing `routes` object is read without error and ignored with a note. For example, `"routes": { "claude": { "isswf:isswf-worker": "pi-launch" } }` no longer changes any route: `pi-launch` is obsolete and has no effect. Existing selection files keep working, and `isswf-setup` no longer writes route entries.
 
 The validation that `isswf dispatch` runs before acpx refuses when any of these fails:
 
 1. The agent is an isSWF role agent. The host guard already refuses a direct `Agent`/`subagent` role call before these conditions; non-role agents run unchanged.
-2. The selection file exists and parses, the agent has an entry under this host (a missing host or agent is "no entry for this host"), and the call's model and effort are present and equal that entry's. The message says which value is missing or different and what the file expects.
+2. The selection file exists and parses, the agent has an entry under this host (a missing host or agent is "no entry for this host"), and the call's model and effort are present and equal that entry's. In automatic mode the entry is the one of the job's row, and its host must be this one. The message says which value is missing or different and what the file expects.
 3. The prompt names the job's brief as `.../initiatives/<I>/jobs/<J>/brief-r<n>.md` and gives the full 40-character SHA of the document-input checkpoint after the word "checkpoint" and of the target base after the word "base". Each of those SHAs names a commit of the checkout's repository (`git cat-file -e <sha>^{commit}`); a SHA that names no object, or a blob or tree, is refused with a message that names it.
 4. The initiative plan reads as `observed`, as `isswf-status` would report it: it parses, its first line is `# <ID>: <title>` for the brief's initiative with a non-empty title of at most 4000 characters and no control characters, and the job is `in-progress`.
 5. The brief exists, is tracked by Git, is not Git-ignored (also when it was force-added), is committed at the named checkpoint and is byte-identical to its version there (`git cat-file blob <checkpoint>:./<brief>`, resolved from the project directory, compared with the file's bytes; a line-ending change counts as a difference). A brief edited after the checkpoint is refused: commit it and pass the new checkpoint, or restore it. `isswf dispatch` runs Git as a child process; if Git cannot run or cannot answer, the guard refuses.
@@ -44,7 +68,7 @@ A researcher or planner (`isswf-researcher`, `isswf-planner`, with or without th
 
 A reviewer may also review a small change without an initiative (code-only review), for example one the coordinator made itself. When its prompt names no job brief but has a line `review-mode: code-only` and the full base SHA after the word "base", conditions 3 to 5 are replaced by a check that the base names a commit and by the handoff check of condition 6: the handoff must come from `isswf-handoff code-only` (mode `code-only`, no initiative, job or brief, a non-empty operator request) and its base and candidate must equal the prompt's. Condition 2 still applies. A job handoff cannot be used as a code-only one, nor the reverse. The review after a correction carries the previous report as one more handoff file, and its launch approves the Read of that copy too ([review handoff](review.md#review-handoff-and-coverage-check)). The verdict is reported in the conversation or the pull request; no job record is written and the coverage check does not count it.
 
-A line that starts with `Override: model=<m> effort=<e>` in the prompt replaces the entry's model and effort for that one call. `isswf dispatch` launches acpx with that model and effort and records them in `run.json`, so the call needs no other choice; a malformed or repeated line is refused with `refused-selection`. Only one such line is accepted, and conditions 3 to 6 still apply.
+A line that starts with `Override: model=<m> effort=<e>` in the prompt replaces the entry's model and effort for that one call. `isswf dispatch` launches acpx with that model and effort and records them in `run.json`, so the call needs no other choice. In automatic mode it also keeps the host that the call names. A malformed or repeated line is refused with `refused-selection`, in fixed and in automatic mode. Conditions 3 to 6 still apply.
 
 For a worker dispatch that passes, the guard also reads the brief and the project's `REVIEW.md` and adds an advisory note that never refuses the call. The first names the scope paths (the backticked paths of the brief's `## Scope` or `## Scope and acceptance` section, before its `Out:`, `Explicit exclusions:` or `Acceptance criteria:` bullet) that match a glob listed under "Always needs a person" in `REVIEW.md` (read with the same matcher as the flow, so a trailing `/` in a glob covers the directory), because integration then needs a person's approval. The second appears when a bullet of the brief's `## Identity and authorization` section declares `Risk HIGH` (or `HIGH risk`, in any case) and a `Correction budget:` or `Budget:` label anywhere in a bullet of that section carries a one-round budget (`Correction budget: 1` or `one`, or `one correction round`), so the coordinator can check that the budget fits the risk. Backticked or quoted text, negations such as "unless HIGH risk" and "more than one correction round" do not count. A missing `REVIEW.md`, a scope without backticked paths or a brief the guard cannot read gives no note.
 

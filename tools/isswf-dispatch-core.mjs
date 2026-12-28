@@ -34,7 +34,7 @@ import { reviewBindings } from './git-evidence-bindings.mjs';
 import { selectedResourcePaths } from './isswf-brief-methodology-core.mjs';
 import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
 import { namesPath } from './isswf-trace-reads-core.mjs';
-import { stateDirectory } from './project-state.mjs';
+import { primaryCheckout, stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
@@ -174,24 +174,6 @@ const guardIo = (project, selectionRedirect) => ({
   git,
 });
 const MODEL_SELECTION = 'dispatch-selection.json';
-/**
- * The primary working tree for the `git rev-parse --path-format=absolute --git-common-dir` output of `checkout`: the parent of a common directory named `.git`.
- * A common directory with another name (a `--separate-git-dir` repository) names no working tree, so the checkout itself is returned.
- * `platform` selects the path syntax the git output uses, so Windows forms (`C:/r/repo/.git`, `C:\r\repo\.git`) are readable on any host.
- */
-export function primaryRootOf(commonDir, checkout, platform = process.platform) {
-  const flavor = platform === 'win32' ? win32 : posix;
-  return flavor.basename(commonDir) === '.git' ? flavor.dirname(commonDir) : checkout;
-}
-const primaryCheckout = (checkout) =>
-  new Promise((done) => {
-    execFile(
-      'git',
-      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true },
-      (error, stdout) => done(error ? checkout : primaryRootOf(stdout.trim(), checkout)),
-    );
-  });
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -1306,23 +1288,18 @@ export async function dispatch(options = {}) {
   }
 }
 
-/** The `Size` token (XS, S, M or L) of the brief a task names under the checkout's state directory, or undefined when the task names none, the file is unreadable or it states no size. */
-async function briefSize(checkout, task) {
+/** The text of the brief a task names, under the checkout's state directory, or undefined when the task names none or the file is unreadable. */
+async function briefTextOf(checkout, task) {
   const brief = BRIEF_PATH.exec(task);
   if (brief === null) return undefined;
-  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(
-    () => undefined,
-  );
-  return jobSize(SIZE_LINE.exec(text ?? '')?.[1]) ?? undefined;
+  return readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(() => undefined);
 }
 
 /** The canonical path of each resource the worker's brief selects that the task does not name; the brief and the trigger table come from the checkout and the trusted factory root. */
 async function omittedResources(checkout, task, factoryRoot) {
   const brief = BRIEF_PATH.exec(task);
   if (brief === null) return [];
-  const text = await readFile(join(checkout, stateDirectory(checkout), ...brief[0].split(/[\\/]/u)), 'utf8').catch(
-    () => undefined,
-  );
+  const text = await briefTextOf(checkout, task);
   if (text === undefined)
     throw fail(
       'task-resources-unverifiable',
@@ -1430,8 +1407,9 @@ async function runDispatch(
   } catch (error) {
     throw fail('project-not-found', `the project cannot be resolved: ${error.message}`);
   }
+  const brief = await briefTextOf(checkout, task);
   timeoutMs ??=
-    role === 'isswf-worker' && ['M', 'L'].includes(await briefSize(checkout, task))
+    role === 'isswf-worker' && ['M', 'L'].includes(jobSize(SIZE_LINE.exec(brief ?? '')?.[1]))
       ? LARGE_WORKER_TIMEOUT_MS
       : ROLE_TIMEOUT_MS[role];
   let assignedBranch;
@@ -1459,28 +1437,32 @@ async function runDispatch(
 
   const state = stateDirectory(checkout);
   // A job worktree has no selection of its own to maintain: the primary checkout's file is the approved one unless `--selection` names another.
-  const primary = await primaryCheckout(checkout);
+  const primary = await primaryCheckout(checkout, async (args) => {
+    const { code, stdout } = await git(args, checkout, { output: true });
+    if (code !== 0) throw Error(`git exit ${code}`);
+    return stdout.toString('utf8');
+  });
   const selectionPath = selection ?? join(primary, stateDirectory(primary), MODEL_SELECTION);
-  let entry;
-  try {
-    entry = selectionEntry(
-      JSON.parse(await readFile(selectionPath, 'utf8')),
-      agent,
-      [role, `isswf:${role}`],
-      MODEL_SELECTION,
-    );
-  } catch (error) {
-    throw fail('selection-refused', error.message);
-  }
-  // The Override line replaces the entry for this call, so the guard, the launch and run.json carry one model and effort. A malformed or repeated line
-  // leaves the entry in place and the guard refuses it with its own message.
+  // A malformed or repeated Override line counts as one here, so the guard refuses it with its own message and not the choice.
   let override;
   try {
     override = overrideOf(task);
   } catch {
-    /* refused below by the guard */
+    override = {};
   }
-  const chosen = { ...entry, ...override };
+  // The guard, the launch and run.json carry this one choice.
+  let chosen;
+  try {
+    chosen = selectionEntry(
+      JSON.parse(await readFile(selectionPath, 'utf8')),
+      agent,
+      [role, `isswf:${role}`],
+      MODEL_SELECTION,
+      { brief, override },
+    );
+  } catch (error) {
+    throw fail('selection-refused', error.message);
+  }
   const input = guardInput(chosen, task);
   const verdict = await validateDispatch({
     host: guardHost,
@@ -1694,6 +1676,8 @@ async function runDispatch(
     agent,
     model: chosen.model,
     effort: chosen.effort,
+    choice: chosen.choice,
+    ...(chosen.row !== undefined && { row: chosen.row }),
     startedAt,
     pid: process.pid,
     ...(taskFile !== undefined && { taskFile }),
@@ -1810,6 +1794,8 @@ async function runDispatch(
     role,
     model: chosen.model,
     effort: chosen.effort,
+    choice: chosen.choice,
+    ...(chosen.row !== undefined && { row: chosen.row }),
     effortOption,
     acpxAgent,
     ...(role === 'isswf-reviewer' && { evidence: bindings === undefined ? 'unbound-handoff' : evidenceRoute }),

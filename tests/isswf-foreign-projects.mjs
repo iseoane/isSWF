@@ -21,6 +21,7 @@ const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-d
 const { nodeFs } = await load('tools/isswf-snapshot.mjs');
 const { changedBinaryFiles, findConsumers } = await load('tools/isswf-handoff.mjs');
 const { diffArguments } = await load('tools/git-evidence.mjs');
+const { dispatch } = await load('tools/isswf-dispatch-core.mjs');
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
 // The guards and tools run `git` with this process's environment: the operator's configuration stays out.
@@ -625,6 +626,39 @@ async function waitingRunProblems(project) {
   return problems;
 }
 
+// The table of a project is its own: its hosts, models and efforts decide each launch, and a launch on another host names the one to use.
+async function automaticChoiceProblems(project) {
+  const dir = join(root, `${project.name}-automatic`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  const brief = '.isswf/initiatives/I0001/jobs/J001/brief-r1.md';
+  await write(dir, {
+    ...project.files,
+    '.isswf/initiatives/I0001/plan.md': PLAN,
+    [brief]: '# Job brief\n\n- Size: L, the whole shop.\n- Job kind: hard\n',
+    '.isswf/dispatch-selection.json': JSON.stringify({
+      schemaVersion: 1,
+      agents: { claude: { 'isswf-worker': { model: 'fixed', effort: 'low' } } },
+      mode: 'automatic',
+      automatic: { hard: { 'isswf-worker': { host: 'opencode', model: 'shop/own-model', effort: 'high' } } },
+    }),
+  });
+  const sha = commit(dir, 'base');
+  const refusal = await dispatch({
+    project: dir,
+    agent: 'claude',
+    role: 'isswf-worker',
+    task: `Work on ${brief}.\ncheckpoint ${sha}\nbase ${sha}\ncheckout: ${dir}\nbranch: main`,
+    recordDir: join(root, `${project.name}-automatic.records`),
+    acpx: join(source, 'package.json'),
+  }).catch((error) => `${error.code}: ${error.message}`);
+  return /^selection-refused: .*--agent opencode/u.test(refusal)
+    ? []
+    : [`${project.name}: automatic choice: ${refusal}`];
+}
+
 // The users of the names a change declares, in a language that no list of this repository describes, and the file that gives no name.
 async function consumerProblems(project) {
   const dir = join(root, `${project.name}-consumers`);
@@ -782,6 +816,7 @@ try {
   problems.push(...(await consumerProblems(python)));
   for (const project of [python, java]) problems.push(...(await binaryFileProblems(project)));
   problems.push(...(await submoduleProblems(java)));
+  for (const kind of [PYTHON, JAVA]) problems.push(...(await automaticChoiceProblems(kind)));
   problems.push(...(await longFileProblems(python)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));

@@ -2,7 +2,16 @@
 // only an injected fs. The Pi extension and hooks/register.tsx pass their own `io`.
 import { matchPersonPaths, personGlobs } from './isswf-person-paths-core.mjs';
 import { verifyHandoff } from './isswf-handoff-core.mjs';
-import { budgetOf, decisionEntries, jobSize, parsePlan, planErrorDetail, SIZE_LINE } from './isswf-plan-core.mjs';
+import {
+  budgetOf,
+  decisionEntries,
+  isHardJob,
+  JOB_SIZES,
+  jobSize,
+  parsePlan,
+  planErrorDetail,
+  SIZE_LINE,
+} from './isswf-plan-core.mjs';
 import { joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 
 // The same ceiling as tools/isswf-record-guard-core.mjs.
@@ -121,14 +130,70 @@ export const REVIEWER_AGENTS = {
   opencode: ['isswf-reviewer'],
 };
 
+// The keys of the automatic table: a row for each size and one for hard jobs, and in each row the two roles that work on a job.
+const TABLE_ROWS = [...JOB_SIZES, 'hard'];
+const TABLE_ROLES = ['isswf-worker', 'isswf-reviewer'];
+
+// The table of a selection in automatic mode, or undefined in fixed mode, where a table is not read. A table with a wrong part is refused whole,
+// so a mistyped row or role is not taken for one the user left out.
+function automaticTable(selection, label) {
+  if (!Object.hasOwn(selection, 'mode') || selection.mode === 'fixed') return undefined;
+  if (selection.mode !== 'automatic')
+    refuse(2, `${label} has the unknown mode ${JSON.stringify(selection.mode)}; use "fixed" or "automatic"`);
+  if (!isObject(selection.automatic)) refuse(2, `${label} has mode automatic and no table under \`automatic\``);
+  for (const [row, roles] of Object.entries(selection.automatic)) {
+    if (!TABLE_ROWS.includes(row))
+      refuse(2, `${label} has the unknown row ${row} under \`automatic\`; use ${TABLE_ROWS.join(', ')}`);
+    if (!isObject(roles)) refuse(2, `automatic.${row} of ${label} needs an object with an entry per role`);
+    for (const [role, entry] of Object.entries(roles)) {
+      if (!TABLE_ROLES.includes(role))
+        refuse(2, `automatic.${row} of ${label} has the unknown role ${role}; use ${TABLE_ROLES.join(' or ')}`);
+      const missing = ['host', 'model', 'effort'].filter((field) => !text(entry?.[field]));
+      if (missing.length) refuse(2, `automatic.${row}.${role} of ${label} has no ${missing.join(', ')}`);
+      if (!Object.hasOwn(REVIEWER_AGENTS, entry.host))
+        refuse(
+          2,
+          `automatic.${row}.${role} of ${label} has the unknown host ${entry.host}; use ${Object.keys(REVIEWER_AGENTS).join(', ')}`,
+        );
+    }
+  }
+  return selection.automatic;
+}
+
 /**
- * The model and effort a parsed dispatch-selection.json holds for the first of `agents` it lists for `host`, or a refusal naming `label`.
- * The guard, the handoff and the review launcher read the approved selection through this one function.
+ * The choice a parsed dispatch-selection.json gives for one call on `host`: `{ agent, model, effort, choice, row? }`, or a refusal naming `label`.
+ * `agents` holds the names of one role, in the order tried. In automatic mode the worker and the reviewer of the job whose `brief` text is given
+ * take the entry of its row (`choice` is `automatic` and `row` names it); every other call takes the fixed entry. `override` is the parsed
+ * `Override:` line: it replaces the model and effort, and the host the call names stands. A call on another host than the row's is
+ * refused with that host as the error's `useHost`. Its message names the options of a dispatch; a command with other options words its own
+ * from `why`.
+ * The guard, the launch, the handoff and the flow read the approved selection through this one function.
  * @public
  */
-export function selectionEntry(selection, host, agents, label) {
+export function selectionEntry(selection, host, agents, label, { brief, override } = {}) {
   if (!isObject(selection) || selection.schemaVersion !== 1 || !isObject(selection.agents))
     refuse(2, `${label} needs schemaVersion 1 and an agents object`);
+  const table = automaticTable(selection, label);
+  const replaced = override && { ...override, choice: 'override' };
+  if (table !== undefined && typeof brief === 'string') {
+    const row = isHardJob(brief) && Object.hasOwn(table, 'hard') ? 'hard' : jobSize(SIZE_LINE.exec(brief)?.[1]);
+    const role = agents[0].replace(/^isswf:/u, '');
+    const entry = row !== null && Object.hasOwn(table, row) ? table[row][role] : undefined;
+    if (entry?.host === host) {
+      const { model, effort } = entry;
+      return { agent: agents[0], ...(replaced ?? { model, effort, choice: 'automatic', row }) };
+    }
+    if (entry !== undefined && !override) {
+      const why = `${label} is in automatic mode and its row ${row} gives ${role} to another host than ${host}`;
+      throw Object.assign(
+        new Refusal(
+          2,
+          `${why}: use --agent ${entry.host}, or name the model in an \`Override:\` line of the task to stay on ${host}, which needs a fixed entry for ${host}`,
+        ),
+        { useHost: entry.host, why },
+      );
+    }
+  }
   const forHost = selection.agents[host];
   const agent = isObject(forHost) ? agents.find((name) => Object.hasOwn(forHost, name)) : undefined;
   if (agent === undefined) refuse(2, `${label} has no entry for ${agents[0]} for host ${host}`);
@@ -139,20 +204,27 @@ export function selectionEntry(selection, host, agents, label) {
       2,
       `the entry for ${agent} for host ${host} needs a model and an effort${missing ? ` (${missing} is missing)` : ''}`,
     );
-  return { agent, model: entry.model, effort: entry.effort };
+  return { agent, ...(replaced ?? { model: entry.model, effort: entry.effort, choice: 'fixed' }) };
 }
 
-async function checkSelection(host, call, state, file, io) {
+async function checkSelection(host, call, project, state, io) {
+  const join = joiner(project);
   let selection;
   try {
-    selection = JSON.parse(await io.read(file));
+    selection = JSON.parse(await io.read(join(project, state, 'dispatch-selection.json')));
   } catch {
     refuse(2, `${state}/dispatch-selection.json is missing or is not valid JSON`);
   }
-  const entry = selectionEntry(selection, host, [call.agent], `${state}/dispatch-selection.json`);
   const override = overrideOf(call.prompt);
-  const expected = override ?? entry;
-  const source = override ? 'the Override line' : `${state}/dispatch-selection.json`;
+  const named = BRIEF_PATH.exec(call.prompt ?? '')?.[0].split(/[\\/]/u);
+  const brief = named && (await io.read(join(project, state, ...named)).catch(() => undefined));
+  const file = `${state}/dispatch-selection.json`;
+  const expected = selectionEntry(selection, host, [call.agent], file, { brief, override });
+  const source = {
+    override: 'the Override line',
+    automatic: `the row ${expected.row} of ${file}`,
+    fixed: file,
+  }[expected.choice];
   for (const field of ['model', 'effort']) {
     if (!text(call[field]))
       refuse(2, `the call has no ${field}; ${call.agent} expects ${field} ${expected[field]} (${source})`);
@@ -444,7 +516,7 @@ async function checkCall(host, call, io) {
   const project = await io.project();
   const join = joiner(project);
   const state = await stateDirectory(project, io);
-  const notes = await checkSelection(host, call, state, join(project, state, 'dispatch-selection.json'), io);
+  const notes = await checkSelection(host, call, project, state, io);
   const retrospective = READ_ONLY_AGENT.test(call.agent) ? retrospectiveOf(call.prompt) : undefined;
   if (retrospective) {
     await checkCommits(project, { checkpoint: retrospective.checkpoint }, io);
