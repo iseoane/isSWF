@@ -79,13 +79,33 @@ Integration: initiative-branch
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the failing test and the change.
+- Next step: Merged into the initiative branch; the integration command closes it once J004 is in the plan.
 
 ### Acceptance
 
 - Of two deliveries at the same time, only one gets each message, over several hundred messages, on Linux and on Windows
 - The Windows run also counts how often the claim by renaming hands a message over twice, so the cause is shown or stays reported as not proven
 - A message whose claimed file cannot be removed is not handed over again and does not count as waiting
+
+### Evidence
+
+- None.
+
+## J004
+
+- Status: in-progress
+- Size: M (a small change, but of a guard and of how it reads PowerShell commands)
+- Objective: The guards see a `gh pr create` or `gh pr merge` that Bash would hide after a backslash and PowerShell runs
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator writes the failing cases and the change.
+
+### Acceptance
+
+- After `cd "C:\my repo\";` and after `mkdir C:\tmp\;` the guards see the `gh pr create`, with every separator of commands
+- A command that both readings see counts once, with the body that Bash reads
+- What J002 reads does not change, on Linux nothing changes, and a relative path with a backslash stays unresolved
 
 ### Evidence
 
