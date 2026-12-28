@@ -802,6 +802,8 @@ export async function prepareReview({
     checks,
     selection,
     override: replaced?.choice,
+    hostRemedy: (useHost, stay) =>
+      `use --host ${useHost}, or --override "model=<m> effort=<e>" to stay on ${stay}, which needs a fixed entry for ${stay}`,
   });
   const warnings = [warning, stampWarning({ floors: riskFloors.floors, candidate: candidateSha })].filter(Boolean);
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);

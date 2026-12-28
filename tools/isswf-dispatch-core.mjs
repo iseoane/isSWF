@@ -34,7 +34,7 @@ import { reviewBindings } from './git-evidence-bindings.mjs';
 import { selectedResourcePaths } from './isswf-brief-methodology-core.mjs';
 import { jobSize, SIZE_LINE } from './isswf-plan-core.mjs';
 import { namesPath } from './isswf-trace-reads-core.mjs';
-import { stateDirectory } from './project-state.mjs';
+import { primaryCheckout, stateDirectory } from './project-state.mjs';
 
 // One row per target agent: the acpx name, effort option, role-profile location and delivery, guard host, input shape, route handling, reviewer evidence route and proven read-only mechanism.
 const AGENTS = {
@@ -174,24 +174,6 @@ const guardIo = (project, selectionRedirect) => ({
   git,
 });
 const MODEL_SELECTION = 'dispatch-selection.json';
-/**
- * The primary working tree for the `git rev-parse --path-format=absolute --git-common-dir` output of `checkout`: the parent of a common directory named `.git`.
- * A common directory with another name (a `--separate-git-dir` repository) names no working tree, so the checkout itself is returned.
- * `platform` selects the path syntax the git output uses, so Windows forms (`C:/r/repo/.git`, `C:\r\repo\.git`) are readable on any host.
- */
-export function primaryRootOf(commonDir, checkout, platform = process.platform) {
-  const flavor = platform === 'win32' ? win32 : posix;
-  return flavor.basename(commonDir) === '.git' ? flavor.dirname(commonDir) : checkout;
-}
-const primaryCheckout = (checkout) =>
-  new Promise((done) => {
-    execFile(
-      'git',
-      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
-      { cwd: checkout, timeout: GIT_TIMEOUT_MS, windowsHide: true },
-      (error, stdout) => done(error ? checkout : primaryRootOf(stdout.trim(), checkout)),
-    );
-  });
 const EVIDENCE_EXTENSION = 'tools/git-evidence-pi-extension.mjs';
 const RESERVED_ENV_NAMES = ['PI_SUBAGENT_EXTENSION_BINDINGS', 'ISSWF_GIT_EVIDENCE_BINDINGS', 'PI_ACP_PI_COMMAND'];
 const shellQuote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
@@ -1455,7 +1437,11 @@ async function runDispatch(
 
   const state = stateDirectory(checkout);
   // A job worktree has no selection of its own to maintain: the primary checkout's file is the approved one unless `--selection` names another.
-  const primary = await primaryCheckout(checkout);
+  const primary = await primaryCheckout(checkout, async (args) => {
+    const { code, stdout } = await git(args, checkout, { output: true });
+    if (code !== 0) throw Error(`git exit ${code}`);
+    return stdout.toString('utf8');
+  });
   const selectionPath = selection ?? join(primary, stateDirectory(primary), MODEL_SELECTION);
   // A malformed or repeated Override line counts as one here, so the guard refuses it with its own message and not the choice.
   let override;

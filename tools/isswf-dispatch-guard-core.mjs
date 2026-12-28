@@ -165,7 +165,8 @@ function automaticTable(selection, label) {
  * `agents` holds the names of one role, in the order tried. In automatic mode the worker and the reviewer of the job whose `brief` text is given
  * take the entry of its row (`choice` is `automatic` and `row` names it); every other call takes the fixed entry. `override` is the parsed
  * `Override:` line: it replaces the model and effort, and the host the call names stands. A call on another host than the row's is
- * refused with that host as the error's `useHost`.
+ * refused with that host as the error's `useHost`. Its message names the options of a dispatch; a command with other options words its own
+ * from `why`.
  * The guard, the launch, the handoff and the flow read the approved selection through this one function.
  * @public
  */
@@ -182,14 +183,16 @@ export function selectionEntry(selection, host, agents, label, { brief, override
       const { model, effort } = entry;
       return { agent: agents[0], ...(replaced ?? { model, effort, choice: 'automatic', row }) };
     }
-    if (entry !== undefined && !override)
+    if (entry !== undefined && !override) {
+      const why = `${label} is in automatic mode and its row ${row} gives ${role} to another host than ${host}`;
       throw Object.assign(
         new Refusal(
           2,
-          `${label} is in automatic mode and its row ${row} gives ${role} to another host than ${host}: use --agent ${entry.host}, or name the model in an Override line to stay on ${host}`,
+          `${why}: use --agent ${entry.host}, or name the model in an \`Override:\` line of the task to stay on ${host}, which needs a fixed entry for ${host}`,
         ),
-        { useHost: entry.host },
+        { useHost: entry.host, why },
       );
+    }
   }
   const forHost = selection.agents[host];
   const agent = isObject(forHost) ? agents.find((name) => Object.hasOwn(forHost, name)) : undefined;

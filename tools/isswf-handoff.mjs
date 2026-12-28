@@ -32,6 +32,7 @@ import { matchVisualSurfaces, parseVisualSurfaces, VISUAL_SURFACES_FILE } from '
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { floorLine, riskFloors } from './isswf-risk-floor-core.mjs';
 import { recordError } from './isswf-record-new-core.mjs';
+import { primaryCheckout, stateDirectory } from './project-state.mjs';
 import {
   assertCommit,
   blobAt,
@@ -91,9 +92,15 @@ async function realLocation(path) {
 }
 
 // The reviewer the project's selection gives, or the absolute file a per-review choice names (the one the review's dispatch is launched with).
+// Without a named file it is the primary checkout's, the one the launch reads from a job worktree.
 // `brief` is the job's brief text and `override` the parsed Override line of the review's task, when there is one.
-async function reviewerSelection({ root, state }, host, file, { brief, override }) {
-  const path = file ?? join(root, state, 'dispatch-selection.json');
+// `hostRemedy` words what the calling command offers when the row gives the reviewer to another host.
+async function reviewerSelection({ root }, host, file, { brief, override, git, hostRemedy }) {
+  let path = file;
+  if (path === undefined) {
+    const primary = await primaryCheckout(root, git);
+    path = join(primary, stateDirectory(primary), 'dispatch-selection.json');
+  }
   const selection = await readFile(path, 'utf8').then(JSON.parse, () => undefined);
   try {
     const agents = REVIEWER_AGENTS[host];
@@ -101,7 +108,11 @@ async function reviewerSelection({ root, state }, host, file, { brief, override 
     return { host, agent: choice.agent, model: choice.model, effort: choice.effort };
   } catch (error) {
     if (error.useHost !== undefined)
-      throw recordError('reviewer-host-differs', { field: host, expected: error.useHost, detail: error.message });
+      throw recordError('reviewer-host-differs', {
+        field: host,
+        expected: error.useHost,
+        detail: `${error.why}: ${hostRemedy(error.useHost, host)}`,
+      });
     throw recordError('reviewer-selection-missing', { field: host, detail: error.message });
   }
 }
@@ -132,6 +143,8 @@ export async function reviewHandoff({
   checks,
   selection,
   override,
+  hostRemedy = (useHost, stay) =>
+    `use --host ${useHost}; staying on ${stay} needs a fixed entry for it and an \`Override:\` line, which this command does not take`,
 }) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
   if (selection !== undefined && !isAbsolute(selection)) throw recordError('invalid-selection');
@@ -167,6 +180,7 @@ export async function reviewHandoff({
     resourceRevision: checkpoint,
     selection,
     override,
+    hostRemedy,
     jobDirectory: target.relative,
     fields: {
       initiative,
@@ -622,6 +636,7 @@ async function writeHandoff({
   checks,
   selection,
   override,
+  hostRemedy,
   jobDirectory,
   previous,
 }) {
@@ -639,8 +654,12 @@ async function writeHandoff({
     fields.mode === 'code-only'
       ? undefined
       : judgedChanges({ git, head: candidate, into: base, stateDir: target.state, checkCandidate: true });
-  const brief = fields.brief ? git(['show', `${fields.brief.checkpoint}:${fields.brief.path}`]) : undefined;
-  const reviewer = await reviewerSelection(target, host, selection, { brief, override });
+  if (fields.brief && !fields.brief.blob)
+    throw recordError('brief-not-found', {
+      detail: `the checkpoint ${fields.brief.checkpoint} does not hold ${fields.brief.path}`,
+    });
+  const brief = fields.brief ? git(['cat-file', 'blob', fields.brief.blob]) : undefined;
+  const reviewer = await reviewerSelection(target, host, selection, { brief, override, git, hostRemedy });
   const resources = [...REVIEW_RESOURCES, HOST_GUIDES[host]];
   for (const path of resources)
     if (!(await lstat(join(FACTORY_ROOT, ...path.split('/'))).catch(() => undefined))?.isFile())

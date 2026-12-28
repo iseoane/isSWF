@@ -3,10 +3,10 @@ import {
   handoffReadOptions,
   killWindowsTree,
   parseWindowsProcessTable,
-  primaryRootOf,
   profileToolsOutsideLaunch,
   registerRun,
 } from '../tools/isswf-dispatch-core.mjs';
+import { primaryRootOf } from '../tools/project-state.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
