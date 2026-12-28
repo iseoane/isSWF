@@ -94,13 +94,13 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: M (a small change, but of a guard and of how it reads PowerShell commands)
 - Objective: The guards see a `gh pr create` or `gh pr merge` that Bash would hide after a backslash and PowerShell runs
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the failing cases and the change.
+- Next step: None.
 
 ### Acceptance
 
@@ -110,4 +110,6 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- job tier passed at 990e1fb2; V001 to V003 pass, F1 and F3 to F5 fixed; every CI job passed at 1a75b6d4 (run 52366545594), Windows included
+- pull request #139 merged at 5ddc5480 with every check green at 688055ec (run 52369980816)
+- merge risk: medium (V003)
