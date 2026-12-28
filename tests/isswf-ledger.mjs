@@ -704,6 +704,24 @@ try {
     assert.deepEqual(summary(await project.models('--all')), [['S', 3, 0, 'not-enough-data']]);
   });
 
+  test('models: any model and effort that a selection holds are read inside code marks', async () => {
+    const project = await looked({
+      ...AUTOMATIC,
+      agents: {
+        codex: {
+          'isswf-worker': { model: 'opus[1m]', effort: 'ultra' },
+          'isswf-reviewer': { model: '@own/7b', effort: 'none' },
+        },
+      },
+    });
+    await project.job({ attempts: ['`opus[1m]`/`ultra`'], reviewer: 'requested `@own/7b`/`none`; observed unknown' });
+    await project.job({ attempts: ['`unknown`/`unknown`'], reviewer: 'requested `@own/7b`/`none`' });
+    await project.job({ attempts: ['`none`/`none`'] });
+    const out = await project.models('--all');
+    assert.deepEqual([out.unread, summary(out)], [1, [['S', 1, 0, 'not-enough-data']]]);
+    assert.deepEqual(out.groups[0].worker, { model: 'opus[1m]', effort: 'ultra' });
+  });
+
   test('models: the jobs before a time with other models are in no group when the models come back', async () => {
     const project = await looked();
     const other = { reviewer: 'requested `other`/`low`' };
