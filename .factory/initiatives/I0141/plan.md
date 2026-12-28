@@ -60,7 +60,7 @@ None.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Read the independent review V001 of the candidate of A001 and resolve its findings.
+- Next step: Integrate the reviewed candidate, then run the initiative checks and open the pull request.
 
 ### Acceptance
 
