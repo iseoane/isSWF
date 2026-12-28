@@ -330,6 +330,9 @@ try {
     ])
       for (const operation of ['create', 'merge'])
         assert.deepEqual(onWindows(`${move}${separator} gh pr ${operation}`), [{ operation, cd }], move + separator);
+  assert.deepEqual(onWindows("git commit -m 'It'\\''s done; gh pr create comes next'"), [], 'an apostrophe of Bash');
+  assert.deepEqual(onWindows('if (Test-Path C:\\tmp\\) { gh pr create }'), [{ operation: 'create', cd: [] }]);
+  assert.deepEqual(onWindows('echo "C:\\$(gh pr create)"'), [{ operation: 'create', cd: [] }]);
   assert.deepEqual(ghPullRequests('mkdir C:\\tmp\\; gh pr create', 'linux'), [], 'on Linux the shell is Bash');
   assert.deepEqual(onWindows('echo "C:\\a\\" $(gh pr create)'), [{ operation: 'create', cd: [] }]);
   for (const command of [
