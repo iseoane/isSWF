@@ -1,1 +1,5 @@
 * text=auto eol=lf
+
+# Generated from docs/diagrams/flow.json, with all their data on one line: a diff names them without their contents.
+docs/en/workflow.html -diff
+docs/es/workflow.html -diff
