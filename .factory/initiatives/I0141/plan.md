@@ -12,6 +12,14 @@ Integration: initiative-branch
 - 2026-12-28: a guard. The operator added: "Quizás no tenemos ninguna guarda para que no se te pase" and "El comprobar si debe o no haber entrevista". There is one, and it is easy to pass: it refuses only the words "acceptance is written" without a cited decision, so another reason or any cited decision is enough. J001 therefore also says what a guard can check to decide whether an interview is due, for example a new feature or a visible change without questions put to the operator, or a brief that lists something the agent assumed, and what must stay a judgment.
 - 2026-12-28: the operator decides on the study. The coordinator asked four things: whether to build the change of the interview as the study proposes, whether to do one small job with P1, P2 and P3 of the retrospective of I0139 and I0140, whether to discard P4, and whether to take both to `main` with green CI and without a release, this one first. The operator answered: "Ok a todas". J002 builds the change here, and I0142 holds the small job. This covers the change of the commit guard and the merge.
 
+## How to see whether it works
+
+The retrospective that covers the 10 initiatives after I0141 looks at three signs, from [the study](interview-study.md):
+
+- Every initiative that the operator can see or that has a cost has an answer from before its first brief.
+- No initiative repeats a late answer that a question could have found. The base is 4 of 34, so 10 initiatives with none is a weak sign and not a proof.
+- The operator does not say that the questions are too many or obvious.
+
 ## Before the start
 
 - 2026-12-28 asked: whether to build the message, the section of the plan and the guard as the study proposes, up to `main` with green CI and without a release. Answer: "Ok a todas"
@@ -52,7 +60,7 @@ None.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker.
+- Next step: Integrate the reviewed candidate, then run the initiative checks and open the pull request.
 
 ### Acceptance
 

@@ -8,21 +8,29 @@ Integration: initiative-branch
 
 - 2026-12-28: P1, P2 and P3 of `.factory/retrospectives/2026-12-28-i0139-i0140.md` in one small job. The operator answered "Ok a todas" to the message that proposed them, to discard P4, and to take I0141 and this job to `main` with green CI and without a release, I0141 first. That starts J001 once I0141 closes.
 
+- 2026-12-28: the size of P3. The retrospective named two tests that declare Windows and that no Windows job runs. Of the 94 rows that declare `win32`, about 47 tests are in that state. The coordinator asked whether to run them all on Windows in CI, in separate parallel jobs and after measuring their time, or to add the two and list the rest as known gaps. It recommended the first and said that real Windows failures would come to the operator before the job grows. The operator answered: "A".
+
+## Before the start
+
+- 2026-12-28 asked: run every test that declares Windows in the Windows CI, or only the two of the retrospective with a list of the rest? Answer: "A"
+- 2026-12-28 assumed: more minutes of CI are acceptable, because the repository is public, but no job goes over its limit of 15 minutes.
+- 2026-12-28 assumed: a test that fails on Windows because of the test itself is corrected here; a defect of a tool goes to the operator first.
+
 ## J001
 
 - Status: pending
-- Size: S (three small changes in tests and one pattern)
+- Size: M (three small changes in tests and one pattern, and about 47 more tests in the Windows CI)
 - Objective: The review replay, the record check and the CI coverage test stop giving three wrong or missing signals
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
 - Blocker: None.
-- Next step: Prepare the brief when I0141 closes.
+- Next step: Measure the tests on Windows, and prepare the brief when I0141 closes.
 
 ### Acceptance
 
 - P1: a RED of the ledger or flow test that fails on an assertion replays as an assertion failure
 - P2: a brief that names the command isswf-review-prepare does not need an entry for the skill isswf-review
-- P3: a verification row that declares win32 and that no Windows CI job runs is reported, unless a list gives a reason, and the ledger and dispatch guard tests run on Windows
+- P3: a verification row that declares win32 and that no Windows CI job runs is reported, unless a list gives a reason, and the tests in that state today run in the Windows CI in parallel jobs under 15 minutes each
 
 ### Evidence
 
