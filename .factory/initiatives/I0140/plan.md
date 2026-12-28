@@ -106,16 +106,16 @@ None.
 ## J004
 
 - Status: in-progress
-- Size: XS, one character class and one condition of a test
+- Size: XS, two patterns and one condition of a test
 - Objective: A record can name a model such as `opus[1m]`, and the launch test passes on Windows
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator makes the two corrections on branch i0140-j004-a001, then the review.
+- Next step: The coordinator makes the corrections on branch i0140-j004-a001, then the review.
 
 ### Acceptance
 
-- `isswf-record-new create` accepts a model with brackets and still refuses spaces, code marks and line ends.
+- `isswf-record-new create` accepts a model with brackets, the initiatives pane shows it, and the command still refuses spaces, code marks and line ends.
 - The launch test of the automatic choice passes on Windows, where the stand-in of OpenCode cannot run.
 
 ### Evidence
