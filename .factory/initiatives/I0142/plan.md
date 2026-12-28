@@ -73,13 +73,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: On Windows, two hooks of a director run at the same time hand over an operator message only once
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Merged into the initiative branch; the integration command closes it once J004 is in the plan.
+- Next step: None.
 
 ### Acceptance
 
@@ -89,7 +89,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- job tier passed at 1662a7a2; V001 and V002 pass, F1 and F2 fixed; every CI job passed at 9a3dfd39 (run 52361318043), where on Windows 399 of 400 pairs of renames both succeeded, which proves the cause, and 400 of 400 messages were handed over once
+- merge risk: medium (V002)
 
 ## J004
 
