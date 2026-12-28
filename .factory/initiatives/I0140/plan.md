@@ -84,9 +84,9 @@ None.
 - Size: M, one new reading of the records and two instructions that use it
 - Objective: The models and efforts of the worker are looked at again with the results of the project itself
 - Depends on: J002
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Implement the look on branch i0140-j003-a001.
+- Next step: The coordinator corrects the group and the accepted forms on branch i0140-j003-a001, then the first review.
 
 ### Acceptance
 
