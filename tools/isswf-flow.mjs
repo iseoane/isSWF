@@ -13,7 +13,7 @@ import { coverage } from './isswf-handoff.mjs';
 import { mergeStateOf, unstampedCommit } from './isswf-integration-gate-core.mjs';
 import { aggregateVerdictOf } from './isswf-record-check-core.mjs';
 import { budgetOf, parsePlan, planIntegration } from './isswf-plan-core.mjs';
-import { stateDirectory } from './project-state.mjs';
+import { primaryCheckout, stateDirectory } from './project-state.mjs';
 import { locateGit } from './trusted-git.mjs';
 
 const FLAGS = ['--project', '--initiative', '--job', '--branch', '--remote'];
@@ -317,8 +317,9 @@ export async function flowFacts({
     }
     stamped = fault ? undefined : unstamped === undefined;
   }
+  const approved = await primaryCheckout(project, (args) => out(project, args));
   const selection = await maybe(async () =>
-    JSON.parse(await readFile(join(primary, ...`${stateDir}/dispatch-selection.json`.split('/')), 'utf8')),
+    JSON.parse(await readFile(join(approved, stateDirectory(approved), 'dispatch-selection.json'), 'utf8')),
   );
   const { hosts: reviewerHosts, fault: selectionFault } = reviewerHostsOf(selection, briefText);
 

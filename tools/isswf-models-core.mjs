@@ -12,8 +12,13 @@ const EFFORT = `(${PI_LEVELS.join('|')})(?![\\w-])`;
 const MODEL = '([a-z][\\w./:-]*)';
 // `m/e`, `m, e`, `m e` and `m, effort e`, each value with or without code marks, at the start of the line's value or after `requested`.
 const FORM = `\`?${MODEL}\`?(?:\\s*[/,]\\s*|\\s+)(?:effort\\s+)?\`?${EFFORT}`;
-const FORMS = [new RegExp(`^${FORM}`, 'iu'), new RegExp(`\\brequested:?\\s+${FORM}`, 'iu')];
-const COORDINATOR = /^(?:not applicable|none|(?:the )?coordinator)\b/iu;
+// The tools write `` `m`/`e` `` with the text of the selection file, which can be any; `unknown` is what a record says without one.
+const MARKED = '`(?!unknown`)([^`\\s]+)`/`(?!unknown`)([^`\\s]+)`';
+const FORMS = [MARKED, FORM].flatMap((form) => [
+  new RegExp(`^${form}`, 'iu'),
+  new RegExp(`\\brequested:?\\s+${form}`, 'iu'),
+]);
+const COORDINATOR = /^`?(?:not applicable|none|(?:the )?coordinator)\b/iu;
 const LOOK = /^- Coordinator (.*?): models looked at\.?[ \t]*$/gmu;
 const WORKER_LABEL = 'Requested model and effort:';
 const REVIEWER_LABEL = 'Reviewer profile, model, and effort:';
@@ -84,7 +89,7 @@ async function reviewedJob({ read, list }, table, { initiative, job, size }) {
   const before = attempts.filter(({ text }) => !(Number(/^\d+/u.exec(lineOf(text, 'Review round:'))?.[0]) >= 2));
   const workers = before.map(({ text }) => {
     const value = lineOf(text, WORKER_LABEL);
-    return modelOf(value) ?? (COORDINATOR.test(value) ? 'coordinator' : undefined);
+    return COORDINATOR.test(value) ? 'coordinator' : modelOf(value);
   });
   if (workers.includes('coordinator')) return null;
   const reviewer = modelOf(lineOf(first, REVIEWER_LABEL));
