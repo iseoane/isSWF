@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- On Windows, a message you send to a coordinator that the director started reaches it once. Before, when two events of the run came at the same moment, both could hand it over.
 - On Windows, the guards now read the directory of `cd C:\repo` without quotes before `gh pr create` or `gh pr merge`. Before, the integration gate did not check that `gh pr create`, and a worker that was in another repository was refused.
 - The record check no longer reads a longer command name or the name of a tool file, such as `isswf-review-prepare` or `tools/isswf-handoff.mjs`, as a skill in the "Selected methods and required evidence" field of a brief. Before, it asked for an entry of that skill and refused a correct attempt record.
 - Before the first brief of an initiative, the coordinator now tells you what it assumes and asks up to four questions, each with a recommendation. The plan keeps them under `## Before the start`, the brief says whether you see or pay for the change, and the commit guard refuses the first brief without these records. Initiatives that already have a brief are not affected. The guard cannot tell whether a question is good or an assumption is missing. This replaces the check of the phrase "acceptance is written"; the interview, one question at a time, is now for large or unclear work or when you ask.
