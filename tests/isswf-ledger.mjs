@@ -619,16 +619,19 @@ try {
       'Sonnet, medium (per brief).',
       'requested sonnet, effort medium',
       'Requested: sonnet, medium.',
+      '`sonnet` medium',
+      'sonnet/medium (selection)',
     ])
       await project.job({ attempts: [attempt] });
     for (const reviewer of [
       'isswf-reviewer; requested opus, medium; observed unknown',
       'isswf-reviewer. Requested: opus, medium. Observed: x',
       'requested opus, effort medium',
+      'requested opus/medium; observed unknown',
     ])
       await project.job({ reviewer });
     const out = await project.models('--all');
-    assert.deepEqual([out.unread, summary(out)], [0, [['S', 9, 0, 'not-enough-data']]]);
+    assert.deepEqual([out.unread, summary(out)], [0, [['S', 12, 0, 'keep']]]);
     assert.deepEqual(
       [out.groups[0].worker, out.groups[0].reviewer],
       [
@@ -699,6 +702,27 @@ try {
     assert.deepEqual((await project.models('--all')).groups, []);
     await change(automaticWith({ S: { 'isswf-worker': { host: 'claude', model: 'sonnet', effort: 'medium' } } }));
     assert.deepEqual(summary(await project.models('--all')), [['S', 3, 0, 'not-enough-data']]);
+  });
+
+  test('models: the jobs before a time with other models are in no group when the models come back', async () => {
+    const project = await looked();
+    const other = { reviewer: 'requested `other`/`low`' };
+    await project.jobs(12, 0);
+    await project.jobs(2, 2, other);
+    await project.jobs(3, 3);
+    assert.deepEqual(summary(await project.models('--all')), [['S', 3, 0, 'not-enough-data']]);
+  });
+
+  test('models: a single job with other models does not end a group, nor does another row', async () => {
+    const project = await looked();
+    const other = { reviewer: 'requested `other`/`low`' };
+    await project.jobs(2, 0);
+    await project.job(other);
+    await project.jobs(1, 1);
+    await project.job(other);
+    await project.jobs(3, 3, { ...other, size: 'M' });
+    await project.jobs(1, 1);
+    assert.deepEqual(summary(await project.models('--all')), [['S', 2, 2, 'not-enough-data']]);
   });
 
   test('models: without a row entry a fixed entry of any host is in use', async () => {
