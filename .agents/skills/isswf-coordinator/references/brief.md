@@ -15,6 +15,7 @@ Before preparing a new brief, record the five quality areas that [isswf-setup](.
 Write a concise brief. Link earlier briefs, the plan and prior reports instead of copying their history; a revised brief states what changed. It contains:
 
 - The observable outcome and reason.
+- The size, and the `Job kind:` line with `hard` or `ordinary`. A job is `hard` when its result depends mainly on choosing a data shape, a contract or a boundary, such as a new file format, an interface that others call or how two parts divide the work, or when it changes a guard, a permission or a launch together with a host or platform boundary. Any other job is `ordinary`, whatever its size; one that only implements a shape already decided is `ordinary` unless the second condition applies. In automatic mode the selection file gives the worker and the reviewer by this line and the size, so decide it before the first dispatch.
 - Authorized scope and exclusions.
 - Verifiable acceptance criteria, written in proportion to real use: state the behavior required for expected inputs and name the edge cases that matter, instead of absolutes such as "always" or "any input" that turn extremely unlikely cases into required work. Each acceptance assumption that depends on current code or Git behavior cites the `path:line` read, or appears under Pending decisions.
 - The "Memory and index" line: the explicit Engram project key and whether Engram and Codegraph are available in this session (`tools/isswf-memory-check.mjs` may supply it), so the child uses them and reports their use.

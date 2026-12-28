@@ -3,10 +3,10 @@ import {
   handoffReadOptions,
   killWindowsTree,
   parseWindowsProcessTable,
-  primaryRootOf,
   profileToolsOutsideLaunch,
   registerRun,
 } from '../tools/isswf-dispatch-core.mjs';
+import { primaryRootOf } from '../tools/project-state.mjs';
 import { gitFixtureArgs, initRepository } from './support/git-fixture.mjs';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
@@ -2580,6 +2580,61 @@ else process.stdin.on('end', () => process.exit(7));
     await refused('override-repeated', 'refused-selection', {
       task: workerTask('Override: model=other/model effort=low\nOverride: model=a/b effort=high'),
     });
+    // The automatic choice launches the entry of the row of the brief, and the run record and the result say what gave it.
+    {
+      const selectionFile = join(project, '.factory/dispatch-selection.json');
+      const mediumTask = (extra) => workerTask(extra).replace(BRIEF, MEDIUM_BRIEF);
+      const recordOf = async (name, file) => {
+        const { model, effort, choice, row } = JSON.parse(await readFile(join(recordDirFor(name), file), 'utf8'));
+        return { model, effort, choice, row };
+      };
+      const launched = async (name, expected, options) => {
+        assert.equal((await run(name, 'ok', options)).status, 'finished', name);
+        for (const file of ['run.json', 'result.json'])
+          assert.deepEqual(await recordOf(name, file), { row: undefined, ...expected }, `${name}: ${file}`);
+      };
+      const rowOn = (host) => ({ M: { 'isswf-worker': { host, model: CODEX_MODEL, effort: 'high' } } });
+      const automatic = rowOn('pi');
+      try {
+        // The stand-in `opencode` is a POSIX script, so its launch does not run on native Windows.
+        for (const agent of ['claude', 'codex', ...(process.platform === 'win32' ? [] : ['opencode']), 'pi']) {
+          await put(selectionFile, JSON.stringify({ ...selection, mode: 'automatic', automatic: rowOn(agent) }));
+          await launched(
+            `automatic-row-${agent}`,
+            { model: CODEX_MODEL, effort: 'high', choice: 'automatic', row: 'M' },
+            { agent, task: mediumTask() },
+          );
+        }
+        await launched('automatic-no-row', { model: PI_MODEL, effort: 'medium', choice: 'fixed' });
+        const wrongHost = await run('automatic-other-host', 'ok', { agent: 'claude', task: mediumTask() }).catch(
+          (error) => error,
+        );
+        assert.equal(wrongHost.code, 'selection-refused');
+        assert.match(wrongHost.message, /--agent pi/u);
+        assert.deepEqual(wrongHost.message.match(/--[a-z-]+/gu), ['--agent'], 'it names only options of the dispatch');
+        assert.match(wrongHost.message, /`Override:` line.*stay on claude.*fixed entry for claude/u);
+        assert.equal(await exists(recordDirFor('automatic-other-host')), false, 'a wrong host writes no record');
+        await launched(
+          'automatic-override',
+          { model: CODEX_MODEL, effort: 'low', choice: 'override' },
+          { agent: 'claude', task: mediumTask(`Override: model=${CODEX_MODEL} effort=low`) },
+        );
+        await refused('automatic-malformed-override', 'refused-selection', {
+          agent: 'claude',
+          task: mediumTask('Override: model=other/model'),
+        });
+        await put(selectionFile, JSON.stringify({ ...selection, mode: 'automatic' }));
+        await refused('automatic-no-table', 'selection-refused', { task: mediumTask() });
+        await put(selectionFile, JSON.stringify({ ...selection, mode: 'fixed', automatic }));
+        await launched(
+          'fixed-with-table',
+          { model: PI_MODEL, effort: 'medium', choice: 'fixed' },
+          { task: mediumTask() },
+        );
+      } finally {
+        await put(selectionFile, selectionText);
+      }
+    }
     await put(join(project, '.factory/initiatives/I0001/plan.md'), 'not a plan\n');
     await refused('malformed-plan', 'refused-plan');
     await put(join(project, '.factory/initiatives/I0001/plan.md'), plan('planned'));

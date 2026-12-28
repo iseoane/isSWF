@@ -531,7 +531,13 @@
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-risk-floor-core.mjs",
         "tools/isswf-review-checks-core.mjs",
-        "tools/isswf-command-core.mjs"
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-models-core.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/token-native-transcript-core.mjs"
       ],
       "timeoutSeconds": 600
     },
@@ -620,7 +626,32 @@
       "covers": [
         "tests/isswf-foreign-projects.mjs",
         "tests/support/git-fixture.mjs",
-        "tools/"
+        "tools/",
+        "tools/isswf-acceptance-core.mjs",
+        "tools/isswf-base-branch.mjs",
+        "tools/isswf-brief-methodology-core.mjs",
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-gate-tamper-core.mjs",
+        "tools/isswf-handoff-core.mjs",
+        "tools/isswf-handoff-coverage-core.mjs",
+        "tools/isswf-home-path-core.mjs",
+        "tools/isswf-ledger-core.mjs",
+        "tools/isswf-methodology-usage-core.mjs",
+        "tools/isswf-misses-core.mjs",
+        "tools/isswf-misses.mjs",
+        "tools/isswf-models-core.mjs",
+        "tools/isswf-person-paths-core.mjs",
+        "tools/isswf-plan-core.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-record-check-core.mjs",
+        "tools/isswf-review-checks-core.mjs",
+        "tools/isswf-risk-floor-core.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/project-state.mjs",
+        "tools/token-native-transcript-core.mjs"
       ],
       "timeoutSeconds": 120
     },
@@ -2077,7 +2108,13 @@
         "tools/isswf-person-paths-core.mjs",
         "tools/isswf-risk-floor-core.mjs",
         "tools/isswf-review-checks-core.mjs",
-        "tools/isswf-command-core.mjs"
+        "tools/isswf-command-core.mjs",
+        "tools/isswf-dispatch-guard-core.mjs",
+        "tools/isswf-models-core.mjs",
+        "tools/isswf-prices.mjs",
+        "tools/isswf-run-usage-core.mjs",
+        "tools/isswf-snapshot.mjs",
+        "tools/token-native-transcript-core.mjs"
       ],
       "timeoutSeconds": 120
     },

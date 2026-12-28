@@ -119,6 +119,17 @@ function planSizeOf(plan, job) {
 
 const briefNumber = (name) => Number(BRIEF.exec(name)?.[1] ?? 0);
 
+/** The name of the brief with the highest revision among a job's files. */
+export const latestBriefOf = (files) =>
+  files
+    .filter((name) => BRIEF.test(name))
+    .sort((a, b) => briefNumber(a) - briefNumber(b))
+    .at(-1);
+
+/** The ids of the initiatives under the state directory `list` reads. */
+export const initiativeIds = async (list) =>
+  sorted((await list('initiatives')) ?? []).filter((name) => /^I\d+$/u.test(name));
+
 /**
  * Counts the miss blocks of every initiative's records by `Kind`, measures each job from its own records and collects the frictions the attempt and review
  * records state: `read` and `list` take paths relative to the state directory and list its entries, so the caller supplies the file system and the tests need
@@ -126,7 +137,7 @@ const briefNumber = (name) => Number(BRIEF.exec(name)?.[1] ?? 0);
  */
 export async function buildLedger({ read, list, initiatives }) {
   const named = sorted(initiatives ?? []);
-  const ids = named.length ? named : sorted((await list('initiatives')) ?? []).filter((name) => /^I\d+$/u.test(name));
+  const ids = named.length ? named : await initiativeIds(list);
   const counts = new Map();
   const jobs = [];
   const frictions = [];
@@ -176,10 +187,7 @@ export async function buildLedger({ read, list, initiatives }) {
         for (const friction of frictionsOf(text)) frictions.push({ initiative, job, record: source, ...friction });
       }
 
-      const brief = files
-        .filter((name) => BRIEF.test(name))
-        .sort((a, b) => briefNumber(a) - briefNumber(b))
-        .at(-1);
+      const brief = latestBriefOf(files);
       const briefText = brief ? await read(`${dir}/${brief}`) : null;
       const size = jobSize(briefText ? SIZE_LINE.exec(briefText)?.[1] : undefined) ?? planSizeOf(plan, job);
       jobs.push({

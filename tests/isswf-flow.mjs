@@ -353,6 +353,24 @@ try {
       review.command.join(' '),
     );
     assert.equal(review.command.includes('--since'), false);
+    // In automatic mode the row of the job names the one host of the review, and a wrong table stops the step with the part that is wrong.
+    const selectionPath = join(s.project, '.factory/dispatch-selection.json');
+    const fixed = await readFile(selectionPath, 'utf8');
+    const automatic = (choice) => writeFile(selectionPath, JSON.stringify({ ...JSON.parse(fixed), ...choice }));
+    const reviewer = { host: 'codex', model: 'm', effort: 'low' };
+    const hard = { mode: 'automatic', automatic: { hard: { 'isswf-reviewer': reviewer } } };
+    await automatic(hard);
+    assert.equal(pair(stepOf(await s.flow(), 'review'), '--host'), 'pi', 'a job without a row keeps the fixed host');
+    const briefPath = join(s.wt, RECORDS, 'brief-r1.md');
+    const ordinary = await readFile(briefPath, 'utf8');
+    await writeFile(briefPath, `${ordinary}\n- Job kind: hard\n`);
+    s.commit('hard brief');
+    assert.equal(pair(stepOf(await s.flow(), 'review'), '--host'), 'codex');
+    await automatic({ mode: 'auto' });
+    assert.match(stepOf(await s.flow(), 'operator').question, /unknown mode "auto"/u);
+    await writeFile(selectionPath, fixed);
+    await writeFile(briefPath, ordinary);
+    s.commit('ordinary brief');
     // Both hosts select a reviewer: the host stays an argument for the coordinator.
     const both = await (await scenario({ size: 'M', selection: ['claude', 'pi'] })).flow();
     assert.equal(both.step.name, 'implement');
@@ -372,6 +390,18 @@ try {
       [pair(later, '--since'), pair(later, '--candidate'), later.command.includes('--base')],
       [c2, c3, false],
     );
+  });
+  await section('a job worktree takes the selection of the primary checkout', async () => {
+    const s = await scenario({ size: 'M' });
+    const c1 = await codeCommit(s, '1\n');
+    await record(s, 'A001', attemptText({ candidate: c1 }));
+    s.commit('A001');
+    // The primary checkout changes its selection; the job branch still holds the file of its base.
+    await writeFile(
+      join(s.project, '.factory/dispatch-selection.json'),
+      JSON.stringify({ schemaVersion: 1, agents: { claude: { 'isswf-reviewer': { model: 'm', effort: 'low' } } } }),
+    );
+    assert.equal(pair(stepOf(await s.flow({ project: s.wt }), 'review'), '--host'), 'claude');
   });
   await section('F5 steps: correction, review rounds and the budget', async () => {
     const s = await scenario({ size: 'M' });

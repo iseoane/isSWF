@@ -5,6 +5,7 @@ import { configuredBaseBranch } from './isswf-base-branch.mjs';
 import { integrationTarget, judgedChanges } from './isswf-gate-tamper-changes.mjs';
 import { gateTamperFlags } from './isswf-gate-tamper-core.mjs';
 import { FACTORY_ROOT, reviewHandoff, writeOnce } from './isswf-handoff.mjs';
+import { overrideOf } from './isswf-dispatch-guard-core.mjs';
 import { planErrorDetail } from './isswf-plan-core.mjs';
 import { recordBase, recordError } from './isswf-record-new-core.mjs';
 import {
@@ -688,11 +689,24 @@ function reviewTask({
   ].join('\n');
 }
 
+// The Override line of the reviewer's task for `model=<m> effort=<e>`, with its parsed choice, or undefined without one.
+function overrideLine(value) {
+  if (value === undefined) return undefined;
+  const line = `Override: ${value}`;
+  if (/[\r\n]/u.test(line)) throw recordError('invalid-override');
+  try {
+    return { line, choice: overrideOf(line) };
+  } catch (error) {
+    throw recordError('invalid-override', { detail: error.message });
+  }
+}
+
 /**
  * Prepares one review dispatch: the handoff, the next review record and the prompt lines the dispatch guard reads.
  * The prior reviews come from the job's existing `V` records and feed both the handoff and the record, so the two agree on the round.
  * Everything that can refuse runs before the record is created, so a refusal leaves no record; the handoff files are write-once,
  * so a retry after a refusal re-runs the candidate-bound checks and may record different output tails.
+ * `override` (`model=<m> effort=<e>`) replaces the reviewer's model and effort for this review on the host given, and goes in the task as its `Override:` line.
  * It also writes the reviewer's task file beside the handoff and returns the `isswf-dispatch` command that launches it with a fresh record directory.
  */
 export async function prepareReview({
@@ -710,8 +724,10 @@ export async function prepareReview({
   run,
   replay,
   selection,
+  override,
 }) {
   if (run !== undefined && !knownRun(run)) throw recordError('invalid-run');
+  const replaced = overrideLine(override);
   const target = await jobTarget({ project, initiative, job });
   const git = await gitIn(target.root);
   const names = await recordNames(target, git);
@@ -785,6 +801,9 @@ export async function prepareReview({
     host,
     checks,
     selection,
+    override: replaced?.choice,
+    hostRemedy: (useHost, stay) =>
+      `use --host ${useHost}, or --override "model=<m> effort=<e>" to stay on ${stay}, which needs a fixed entry for ${stay}`,
   });
   const warnings = [warning, stampWarning({ floors: riskFloors.floors, candidate: candidateSha })].filter(Boolean);
   const recordPath = join(target.root, ...target.relative.split('/'), `${id}.md`);
@@ -796,6 +815,7 @@ export async function prepareReview({
     ...promptLines,
     ...(checkout ? [`candidate-worktree: ${checkout.path}`] : []),
     `review-record: ${recordPath}`,
+    ...(replaced ? [replaced.line] : []),
   ];
   const directory = dirname(handoff.path);
   const stem = `${job}-${candidateSha.slice(0, 12)}`;
@@ -906,7 +926,17 @@ export async function recordReview({ project, initiative, job, record, result })
 
 const REQUIRED = ['--project', '--initiative', '--job', '--brief', '--checkpoint', '--candidate'];
 const RECORD_REQUIRED = ['--project', '--initiative', '--job', '--record', '--result'];
-const OPTIONAL = ['--base', '--out', '--host', '--worktree', '--run', '--since', '--replay', '--selection'];
+const OPTIONAL = [
+  '--base',
+  '--out',
+  '--host',
+  '--worktree',
+  '--run',
+  '--since',
+  '--replay',
+  '--selection',
+  '--override',
+];
 
 /** Parses `prepare|record --flag VALUE ...`: every required flag once, each optional flag at most once. */
 function parseArgs([command, ...parts]) {
@@ -949,6 +979,7 @@ async function run(argv) {
     since,
     replay,
     selection,
+    override,
   ] = [...REQUIRED, ...OPTIONAL].map((flag) => args[flag]);
   if (replay !== undefined && replay !== 'skip') throw recordError('usage');
   return prepareReview({
@@ -966,6 +997,7 @@ async function run(argv) {
     run: launch,
     replay,
     selection,
+    override,
   });
 }
 

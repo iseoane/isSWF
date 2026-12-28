@@ -8,7 +8,7 @@ Qué rechaza cada guarda de una sesión, qué permite y cuándo no puede decidir
 
 Antes de que empiece una delegación a un agente de rol de isSWF, las guardas del host rechazan una llamada directa `Agent` o `subagent` a ese rol y nombran `isswf dispatch` como la vía. En Claude Code, el hook `tool.call` del plugin comprueba cada llamada `Agent`, con o sin el panel de iniciativas. En Pi, la extensión del paquete `tools/isswf-dispatch-guard-pi-extension.mjs` comprueba cada llamada `subagent` de la sesión principal, incluidas sus formas `tasks` y `chain`. Solo se comprueban los agentes llamados `isswf-<rol>` o `isswf:isswf-<rol>`; cualquier otro agente funciona como antes. La guarda solo actúa cuando el repositorio de la sesión usa isSWF, es decir, tiene un directorio `.isswf/` o `.factory/` (en Claude Code, un archivo bajo cualquiera de los dos); en otro repositorio la llamada se ejecuta. Cuando el host no puede saberlo, por ejemplo fuera de una copia de trabajo Git o cuando `git` falla, la llamada se rechaza. En Pi, un agente de rol de isSWF rechazado bloquea toda la llamada `subagent`, incluidos sus demás hijos. `isswf dispatch` ejecuta las condiciones de validación compartidas de abajo antes de iniciar acpx. Las reglas compartidas están en `tools/isswf-dispatch-guard-core.mjs`, que no importa módulos de Node.
 
-El modelo y el esfuerzo aprobados del proyecto están en `<directorio de estado>/dispatch-selection.json` (`.factory/` o `.isswf/`), con una entrada por agente bajo su host (`claude` o `pi`). Cada entrada tiene su propio modelo y esfuerzo, de modo que puedes usar o mezclar agentes y hosts libremente, y el mismo nombre sin prefijo puede llevar un modelo distinto en cada host; no hay orden de reserva ni valor por defecto por host. Edita cualquier entrada a mano. `isswf-setup` escribe el archivo cuando confirmas los valores por defecto.
+El modelo y el esfuerzo aprobados del proyecto están en `<directorio de estado>/dispatch-selection.json` (`.factory/` o `.isswf/`), con una entrada por agente bajo su host (`claude`, `pi`, `codex` u `opencode`). Cada entrada tiene su propio modelo y esfuerzo, de modo que puedes usar o mezclar agentes y hosts libremente, y el mismo nombre sin prefijo puede llevar un modelo distinto en cada host; no hay orden de reserva ni valor por defecto por host. Edita cualquier entrada a mano. `isswf-setup` escribe el archivo cuando confirmas los valores por defecto.
 
 ```json
 {
@@ -27,12 +27,37 @@ El modelo y el esfuerzo aprobados del proyecto están en `<directorio de estado>
 
 Una entrada se llama exactamente como la llamada nombra al agente. Claude Code tiene `isswf:isswf-worker` e `isswf-worker`. La llamada debe llevar los mismos valores: en Claude Code su `model` y su `effort`; en Pi `model` como `<modelo>:<esfuerzo>`, por ejemplo `openai-codex/gpt-6.1-sol:medium` (un identificador de modelo puede contener `:`, así que solo un nivel de razonamiento final cuenta como esfuerzo).
 
+El archivo también puede contener una elección automática para el worker y el revisor de un trabajo:
+
+```json
+{
+  "schemaVersion": 1,
+  "agents": {},
+  "mode": "automatic",
+  "automatic": {
+    "M": {
+      "isswf-worker": { "host": "claude", "model": "opus", "effort": "medium" },
+      "isswf-reviewer": { "host": "codex", "model": "gpt-6.2-sol", "effort": "medium" }
+    }
+  }
+}
+```
+
+El ejemplo deja `agents` vacío para ser breve; conserva ahí tus entradas fijas.
+
+- **Modo.** `mode` es `fixed` (fijo) o `automatic` (automático). Sin él, el archivo significa fijo. En modo fijo, una tabla se queda en el archivo y no se usa, así que puedes cambiar de uno a otro.
+- **Fila.** Una fila es `XS`, `S`, `M`, `L` o `hard`. Un trabajo usa la fila `hard` cuando su brief dice `- Job kind: hard` y la tabla tiene esa fila; si no, usa la fila de su tamaño. Un trabajo, rol o tamaño sin entrada usa la entrada fija de `agents`.
+- **Quién la usa.** Solo el worker y el revisor de un trabajo con brief. Una revisión solo de código, una retrospectiva, el planificador y el investigador usan sus entradas fijas.
+- **Host.** Cada entrada nombra su host. Un lanzamiento con otro `--agent` se rechaza, y el mensaje nombra el que hay que usar. Para seguir en otro host en una sola llamada, por ejemplo porque se agotó una suscripción, añade una línea `Override:` (`--override` en `isswf-review-prepare`); ese host necesita su propia entrada fija en `agents`. `isswf-handoff review` también rechaza otro host y no tiene ninguna opción para seguir en él.
+- **Errores.** En modo automático se comprueba el archivo entero en cada lanzamiento. Un `mode`, una fila, un rol o un host desconocidos, una tabla ausente o una entrada sin `host`, `model` o `effort` se rechazan, y el mensaje nombra la parte incorrecta. Nunca se recurre a la entrada fija.
+- **Volver a mirar.** `isswf-misses models` muestra cómo pasaron su primera revisión los trabajos de tu proyecto con los modelos que se usan. El coordinador lo ejecuta cuando una iniciativa se cierra en modo automático ([Revisar los modelos](review.md#revisar-los-modelos)).
+
 Un objeto `routes` existente se lee sin error y se ignora con una nota. Por ejemplo, `"routes": { "claude": { "isswf:isswf-worker": "pi-launch" } }` ya no cambia ninguna vía: `pi-launch` está obsoleto y no surte efecto. Los archivos de selección existentes siguen funcionando, y `isswf-setup` ya no escribe entradas de ruta.
 
 La validación que `isswf dispatch` ejecuta antes de acpx rechaza cuando falla cualquiera de estas condiciones:
 
 1. El agente es un agente de rol de isSWF. La guarda del host ya rechaza una llamada directa `Agent`/`subagent` a un rol antes de estas condiciones; los agentes que no son de rol funcionan sin cambios.
-2. El archivo de selección existe y es JSON válido, el agente tiene una entrada bajo este host (un host o un agente ausentes equivalen a "sin entrada para este host") y el modelo y el esfuerzo de la llamada están presentes y coinciden con los de esa entrada. El mensaje indica qué valor falta o difiere y qué espera el archivo.
+2. El archivo de selección existe y es JSON válido, el agente tiene una entrada bajo este host (un host o un agente ausentes equivalen a "sin entrada para este host") y el modelo y el esfuerzo de la llamada están presentes y coinciden con los de esa entrada. En modo automático la entrada es la de la fila del trabajo, y su host debe ser este. El mensaje indica qué valor falta o difiere y qué espera el archivo.
 3. El prompt nombra el brief del trabajo como `.../initiatives/<I>/jobs/<J>/brief-r<n>.md` y da el SHA completo de 40 caracteres del checkpoint de documentos tras la palabra "checkpoint" y de la base objetivo tras la palabra "base". Cada uno de esos SHA nombra un commit del repositorio del checkout (`git cat-file -e <sha>^{commit}`); un SHA que no nombra ningún objeto, o que nombra un blob o un árbol, se rechaza con un mensaje que lo nombra.
 4. El plan de la iniciativa se lee como `observed`, como lo informaría `isswf-status`: es válido, su primera línea es `# <ID>: <título>` para la iniciativa del brief, con un título no vacío de 4000 caracteres como máximo y sin caracteres de control, y el trabajo está `in-progress`.
 5. El brief existe, está rastreado por Git, no está ignorado por Git (tampoco si se añadió a la fuerza), está confirmado en el checkpoint indicado y es idéntico byte a byte a su versión en él (`git cat-file blob <checkpoint>:./<brief>`, resuelto desde el directorio del proyecto, comparado con los bytes del archivo; un cambio de finales de línea cuenta como diferencia). Un brief editado después del checkpoint se rechaza: confírmalo y pasa el nuevo checkpoint, o restáuralo. `isswf dispatch` ejecuta Git como proceso hijo; si Git no puede ejecutarse o no puede responder, la guarda rechaza.
@@ -44,7 +69,7 @@ Un researcher o un planner (`isswf-researcher`, `isswf-planner`, con o sin el pr
 
 Un reviewer también puede revisar un cambio pequeño sin iniciativa (revisión solo de código), por ejemplo uno que hizo el propio coordinador. Cuando su prompt no nombra un brief de trabajo pero tiene una línea `review-mode: code-only` y el SHA completo de la base tras la palabra "base", las condiciones 3 a 5 se sustituyen por la comprobación de que la base nombra un commit y por la comprobación del handoff de la condición 6: el handoff debe venir de `isswf-handoff code-only` (modo `code-only`, sin iniciativa, trabajo ni brief y con una petición del operador no vacía) y su base y su candidato deben coincidir con los del prompt. La condición 2 sigue aplicándose. Un handoff de trabajo no sirve como uno de solo código, ni al revés. La revisión que sigue a una corrección lleva el informe anterior como un archivo más del handoff, y su lanzamiento aprueba también la lectura de esa copia ([handoff de revisión](review.md#handoff-de-revisión-y-comprobación-de-cobertura)). El veredicto se comunica en la conversación o en el pull request; no se escribe registro de trabajo y la comprobación de cobertura no lo cuenta.
 
-Una línea del prompt que empiece por `Override: model=<m> effort=<e>` sustituye el modelo y el esfuerzo de la entrada solo para esa llamada. `isswf dispatch` lanza acpx con ese modelo y esfuerzo y los registra en `run.json`, así que la llamada no necesita ninguna otra elección; una línea mal formada o repetida se rechaza con `refused-selection`. Solo se admite una línea así y las condiciones 3 a 6 siguen aplicándose.
+Una línea del prompt que empiece por `Override: model=<m> effort=<e>` sustituye el modelo y el esfuerzo de la entrada solo para esa llamada. `isswf dispatch` lanza acpx con ese modelo y esfuerzo y los registra en `run.json`, así que la llamada no necesita ninguna otra elección. En modo automático mantiene también el host que nombra la llamada. Una línea mal formada o repetida se rechaza con `refused-selection`, tanto en modo fijo como en automático. Las condiciones 3 a 6 siguen aplicándose.
 
 Para un despacho de worker que pasa, la guarda lee además el brief y el `REVIEW.md` del proyecto y añade una nota informativa que nunca rechaza la llamada. La primera nombra las rutas del alcance (las rutas entre comillas invertidas de la sección `## Scope` o `## Scope and acceptance` del brief, antes de su viñeta `Out:`, `Explicit exclusions:` o `Acceptance criteria:`) que coinciden con un glob listado en "Always needs a person" de `REVIEW.md` (leído con el mismo comparador que el flujo, de modo que una `/` final en un glob cubre el directorio), porque entonces la integración necesita la aprobación de una persona. La segunda aparece cuando una viñeta de la sección `## Identity and authorization` del brief declara `Risk HIGH` (o `HIGH risk`, en mayúsculas o minúsculas) y una etiqueta `Correction budget:` o `Budget:` en cualquier punto de una viñeta de esa sección lleva un presupuesto de una sola ronda (`Correction budget: 1` o `one`, o `one correction round`), para que el coordinador compruebe que el presupuesto encaja con el riesgo. No cuentan el texto entre comillas invertidas o comillas, ni las negaciones como "unless HIGH risk" ni "more than one correction round". Un `REVIEW.md` ausente, un alcance sin rutas entre comillas invertidas o un brief que la guarda no puede leer no dan nota.
 

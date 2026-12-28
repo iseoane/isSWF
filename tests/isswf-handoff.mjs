@@ -762,6 +762,58 @@ try {
   );
   refuses(await review(), 'reviewer-selection-missing');
   await write('.factory/dispatch-selection.json', JSON.stringify(selection));
+  // An automatic selection with a wrong part is refused with that part; a code-only review has no job, so it takes the fixed entry.
+  const choose = (automatic) =>
+    write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, mode: 'automatic', automatic }));
+  await choose({ M: { 'isswf-reviewer': { host: 'codex', model: 'm' } } });
+  const incomplete = await review();
+  refuses(incomplete, 'reviewer-selection-missing');
+  assert.match(incomplete.detail, /automatic\.M\.isswf-reviewer .*effort/u);
+  await choose(
+    Object.fromEntries(
+      ['XS', 'S', 'M', 'L', 'hard'].map((row) => [
+        row,
+        { 'isswf-reviewer': { host: 'codex', model: 'm', effort: 'low' } },
+      ]),
+    ),
+  );
+  const codeOnly = await tool([
+    'code-only',
+    '--project',
+    root,
+    '--base',
+    base,
+    '--candidate',
+    candidate,
+    '--request',
+    'x',
+    '--out',
+    join(temp, 'out-code-fixed'),
+  ]);
+  assert.deepEqual(codeOnly.envelope?.reviewer.model, 'opus', JSON.stringify(codeOnly));
+  // Another host than the row's is refused with the option this command has, which then works.
+  await write(BRIEF, '# brief\n\n- Size: M\n');
+  git(root, 'add', BRIEF);
+  git(root, 'commit', '-qm', 'sized brief');
+  const sized = git(root, 'rev-parse', 'HEAD');
+  git(root, 'reset', '-q', '--hard', candidate);
+  await choose({ M: { 'isswf-reviewer': { host: 'codex', model: 'm', effort: 'low' } } });
+  const sizedFlags = { '--checkpoint': sized, '--out': join(temp, 'out-sized') };
+  const otherHost = await review([], sizedFlags);
+  refuses(otherHost, 'reviewer-host-differs');
+  assert.equal(otherHost.expected, 'codex');
+  assert.deepEqual(otherHost.detail.match(/--[a-z-]+/gu), ['--host']);
+  assert.match(otherHost.detail, /--host codex.*staying on claude needs a fixed entry/u);
+  const followed = await review(['--host', 'codex'], sizedFlags);
+  assert.equal(followed.envelope?.reviewer.model, 'm', JSON.stringify(followed));
+  await write('.factory/dispatch-selection.json', JSON.stringify(selection));
+  // A brief that only the working tree holds is refused by name, so the reader looks at the checkpoint.
+  const uncommitted = '.factory/initiatives/I0001/jobs/J001/brief-r3.md';
+  await write(uncommitted, '# brief\n');
+  const absent = await review([], { '--brief': uncommitted, '--out': join(temp, 'out-absent') });
+  refuses(absent, 'brief-not-found');
+  assert.ok(absent.detail.includes(checkpoint), absent.detail);
+  await rm(join(root, uncommitted));
   refuses(await tool(['review', '--project', root]), 'usage');
   refuses(toolProcess(['frobnicate']), 'usage');
   await assert.rejects(stat(join(root, 'handoffs')), 'a refused --out is not created inside the project');

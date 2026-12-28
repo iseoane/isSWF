@@ -22,10 +22,6 @@ Permitir que un proyecto destino declare umbrales numéricos de calidad para el 
 
 Ofrecer una asignación opcional de refactorización cuando los tests pasen, que el coordinador seleccionaría para funcionalidades grandes, con el comportamiento fijado por los tests existentes. Costes: una llamada adicional al modelo y más cambios en el código. Nunca sería una fase obligatoria. Fuente: los mismos repositorios.
 
-## Coste de cada ejecución
-
-Elegir el modelo y el esfuerzo del worker según el tamaño y el tipo del trabajo, en lugar de un valor fijo para cada rol. El brief ya indica los dos, así que bastaría una tabla en `dispatch-selection.json`, sin un modelo que clasifique la tarea. Antes de construirla, comparar las ejecuciones registradas: si los trabajos XS y S hechos con menos esfuerzo o con un modelo más barato pasan la primera revisión tantas veces como ahora. Un tamaño desconocido conserva el valor del rol, y `Override:` sigue mandando. Costes: más combinaciones que aprobar y medir, y un trabajo pequeño pero difícil empieza con menos de lo que necesita. Fuente: [docs/routing.md](https://github.com/infinitary-labs/infinitary-apps/blob/main/docs/routing.md) de Infinitary (a3225fb6), donde el tipo de trabajo fija un nivel mediante reglas, y el nivel fija el modelo y el esfuerzo.
-
 ## Trasladado a iniciativas
 
 El guard contra la manipulación de los gates es I0108 J027, el riesgo de merge del revisor y su gate son I0108 J013-J016 (una política de merge escrita por el proyecto en su registro de setup sigue siendo una acción futura) y el formateador del repositorio es I0110.

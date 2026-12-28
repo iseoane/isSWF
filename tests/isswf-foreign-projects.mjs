@@ -21,6 +21,7 @@ const { checkRuns, directorLines, readDirectorRuns } = await load('tools/isswf-d
 const { nodeFs } = await load('tools/isswf-snapshot.mjs');
 const { changedBinaryFiles, findConsumers } = await load('tools/isswf-handoff.mjs');
 const { diffArguments } = await load('tools/git-evidence.mjs');
+const { dispatch } = await load('tools/isswf-dispatch-core.mjs');
 
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-foreign-')));
 // The guards and tools run `git` with this process's environment: the operator's configuration stays out.
@@ -625,6 +626,75 @@ async function waitingRunProblems(project) {
   return problems;
 }
 
+// The table of a project is its own: its hosts, models and efforts decide each launch, and a launch on another host names the one to use.
+async function automaticChoiceProblems(project) {
+  const dir = join(root, `${project.name}-automatic`);
+  await mkdir(dir);
+  initRepository(dir, ['-b', 'main']);
+  git(dir, 'config', 'user.email', 't@example.invalid');
+  git(dir, 'config', 'user.name', 'T');
+  const brief = '.isswf/initiatives/I0001/jobs/J001/brief-r1.md';
+  await write(dir, {
+    ...project.files,
+    '.isswf/initiatives/I0001/plan.md': PLAN,
+    [brief]: '# Job brief\n\n- Size: L, the whole shop.\n- Job kind: hard\n',
+    '.isswf/dispatch-selection.json': JSON.stringify({
+      schemaVersion: 1,
+      agents: { claude: { 'isswf-worker': { model: 'fixed', effort: 'low' } } },
+      mode: 'automatic',
+      automatic: { hard: { 'isswf-worker': { host: 'opencode', model: 'shop/own-model', effort: 'high' } } },
+    }),
+  });
+  const sha = commit(dir, 'base');
+  const refusal = await dispatch({
+    project: dir,
+    agent: 'claude',
+    role: 'isswf-worker',
+    task: `Work on ${brief}.\ncheckpoint ${sha}\nbase ${sha}\ncheckout: ${dir}\nbranch: main`,
+    recordDir: join(root, `${project.name}-automatic.records`),
+    acpx: join(source, 'package.json'),
+  }).catch((error) => `${error.code}: ${error.message}`);
+  return /^selection-refused: .*--agent opencode/u.test(refusal)
+    ? []
+    : [`${project.name}: automatic choice: ${refusal}`];
+}
+
+// The look at the models in a project of another kind, with its own state directory, models and CRLF records.
+async function modelLookProblems(project) {
+  const dir = join(root, `${project.name}-models`);
+  const job = '.isswf/initiatives/I0001/jobs/J001';
+  const crlf = (...lines) => `${lines.join('\r\n')}\r\n`;
+  await write(dir, {
+    ...project.files,
+    '.isswf/initiatives/I0001/plan.md': PLAN,
+    [`${job}/brief-r1.md`]: crlf('# Job brief', '', '- Size: S'),
+    [`${job}/A001.md`]: crlf('# attempt', '', '- Requested model and effort: `shop/own-model`/`high`'),
+    [`${job}/V001.md`]: crlf(
+      '# review',
+      '',
+      '- Reviewer profile, model, and effort: ours, requested `shop/judge`/`low`',
+      '- Review timestamp: 2026-12-01T00:00:00Z',
+      '',
+      "- Aggregate verdict, copied verbatim from the reviewer's report header: pass",
+    ),
+    '.isswf/dispatch-selection.json': JSON.stringify({
+      schemaVersion: 1,
+      agents: {
+        opencode: {
+          'isswf-worker': { model: 'shop/own-model', effort: 'high' },
+          'isswf-reviewer': { model: 'shop/judge', effort: 'low' },
+        },
+      },
+    }),
+  });
+  const args = [join(source, 'tools/isswf-misses.mjs'), 'models', '--project', dir, '--all'];
+  const run = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+  const out = run.stdout.trim();
+  return /"row":"S".*"passed":1,"failed":0.*"not-enough-data"/u.test(out)
+    ? []
+    : [`${project.name}: model look: ${out || run.stderr}`];
+}
+
 // The users of the names a change declares, in a language that no list of this repository describes, and the file that gives no name.
 async function consumerProblems(project) {
   const dir = join(root, `${project.name}-consumers`);
@@ -782,6 +852,8 @@ try {
   problems.push(...(await consumerProblems(python)));
   for (const project of [python, java]) problems.push(...(await binaryFileProblems(project)));
   problems.push(...(await submoduleProblems(java)));
+  for (const kind of [PYTHON, JAVA]) problems.push(...(await automaticChoiceProblems(kind)));
+  for (const kind of [PYTHON, JAVA]) problems.push(...(await modelLookProblems(kind)));
   problems.push(...(await longFileProblems(python)));
   for (const kind of [PYTHON, JAVA]) {
     problems.push(...(await refusalTextProblems(kind)));
