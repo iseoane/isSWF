@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 // A test the workflow runs directly in a platform matrix job (`platforms`, `platforms-dispatch` or `platforms-review`) needs a row for every platform of that matrix, because that is where a
 // Windows or Linux failure is caught before CI. A test that only a manual `workflow_dispatch` or only `check-quality` runs (Linux
 // only in CI) may be exempt instead.
+// A test whose row declares win32 runs on Windows in a push or pull request job, or `WINDOWS_EXEMPT` gives the reason.
 // Only direct runs are read: a test that another test runs (`platform-package` runs `host-portability` and `worktree-location`) is
 // not, so an exemption reason names such a route by hand.
 // The readers are line readers, not YAML or JavaScript parsers. They accept the shapes the two files use today and fail, naming the line,
@@ -25,6 +26,8 @@ const HOST_PATH = /cli-wrapper\.cjs\s+plugin\s+test\b/u;
 const HOST_RUN = 'node tooling/host-tests/node_modules/@anthropic-ai/claude-code/cli-wrapper.cjs plugin test .';
 const JOB_CONDITION = "needs.classify.outputs.docs_only != 'true'";
 const MANUAL_CONDITION = "github.event_name == 'workflow_dispatch'";
+// A test step that runs after an earlier step failed runs wherever its job does.
+const AFTER_FAILURE_CONDITION = '${{ !cancelled() }}';
 
 /** The tests each job of a workflow runs, with the platforms and the event they run on: `{ test, platforms, dispatchOnly }`. */
 function workflowTests(text) {
@@ -61,7 +64,7 @@ function workflowTests(text) {
           `a test path that is not a plain \`run: node tests/<name>.mjs\` step or the \`claude plugin test\` run: ${line.trim()}`,
         );
     }
-    const condition = step.condition?.value;
+    const condition = step.condition?.value === AFTER_FAILURE_CONDITION ? undefined : step.condition?.value;
     let platforms = jobPlatforms(mentions[0].no);
     const dispatchOnly = condition === MANUAL_CONDITION;
     if (condition !== undefined && !dispatchOnly) {
@@ -157,9 +160,10 @@ function qualityTests(text) {
 
 /**
  * Describes each test CI or `check-quality` runs that the manifest does not cover, and each exemption that is not valid.
- * `exemptions` maps a test name to its reason.
+ * A `tests/` row that declares win32 also needs a Windows job of a push or pull request.
+ * `exemptions` and `windowsExemptions` map a test name to its reason.
  */
-function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
+function ciCoverageGaps({ workflow, quality, checks, exemptions, windowsExemptions = {} }) {
   const rows = new Map();
   for (const check of checks) {
     const [command, script] = check.argv;
@@ -188,6 +192,18 @@ function ciCoverageGaps({ workflow, quality, checks, exemptions }) {
       gaps.push(`${test}: the exemption names a test that neither the workflow nor check-quality runs`);
     if (rows.has(test)) gaps.push(`${test}: the exemption names a test that has a row`);
     if (matrix.has(test)) gaps.push(`${test}: the workflow runs it on every push, so it needs a row, not an exemption`);
+  }
+  const onWindows = (test) => matrix.get(test)?.includes('win32') === true;
+  const needsWindows = [...rows.keys()].filter((test) => test !== HOST_TEST && rows.get(test).includes('win32')).sort();
+  for (const [test, reason] of Object.entries(windowsExemptions)) {
+    if (!String(reason ?? '').trim()) gaps.push(`${test}: the Windows exemption needs a reason`);
+    if (!needsWindows.includes(test))
+      gaps.push(`${test}: the Windows exemption names a test with no row that declares win32`);
+    if (onWindows(test)) gaps.push(`${test}: the Windows exemption names a test that a Windows job runs`);
+  }
+  for (const test of needsWindows) {
+    if (!onWindows(test) && !Object.hasOwn(windowsExemptions, test))
+      gaps.push(`${test}: the row declares win32 and no Windows job of a push or pull request runs it`);
   }
   for (const test of [...rows.keys()].sort()) {
     if (!everyRun.has(test))
@@ -731,6 +747,8 @@ const EXEMPT = {
   'workflow-flow': QUALITY_ONLY,
   'worktree-location': RUN_BY_PLATFORM_PACKAGE,
 };
+// Tests whose row declares win32 and that CI cannot run on Windows, each with the reason.
+const WINDOWS_EXEMPT = {};
 const read = (path) => readFileSync(join(source, path), 'utf8');
 const { checks } = JSON.parse(read('.factory/verification.json'));
 const gaps = ciCoverageGaps({
@@ -738,6 +756,7 @@ const gaps = ciCoverageGaps({
   quality: read('tools/check-quality.mjs'),
   checks,
   exemptions: EXEMPT,
+  windowsExemptions: WINDOWS_EXEMPT,
 });
 assert.deepEqual(
   gaps,
