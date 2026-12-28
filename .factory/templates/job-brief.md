@@ -18,6 +18,7 @@
 - Observable outcome:
 - Why this work is needed:
 - Size (XS/S/M/L) and one-line reason, copied from the plan (the plan is the source):
+- Job kind: `<design | ordinary>`. Write `design` when the result depends mainly on choosing a data shape, a contract or a boundary; otherwise `ordinary`. In automatic mode the kind and the size choose the worker and the reviewer.
 - Indicative time: `<how long finished jobs of this size took in this project, from its recorded runs, with the source named; unknown when there are none>`. It is a guide and not a limit: a worker that needs longer finishes the work and says so.
 
 ## Scope and acceptance

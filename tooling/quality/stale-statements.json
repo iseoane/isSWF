@@ -1437,6 +1437,30 @@
       "scope": "docs/**",
       "reason": "the Spanish guide: the evidence tools are four",
       "since": "I0138/J001"
+    },
+    {
+      "phrase": "Choose the worker's model and effort from the size and type of the job",
+      "scope": "docs/**",
+      "reason": "the automatic choice of the selection file does it",
+      "since": "I0140/J002"
+    },
+    {
+      "phrase": "Elegir el modelo y el esfuerzo del worker según el tamaño y el tipo del trabajo",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the automatic choice of the selection file does it",
+      "since": "I0140/J002"
+    },
+    {
+      "phrase": "one entry per agent under its host (`claude` or `pi`). Each entry",
+      "scope": "docs/**",
+      "reason": "the selection file has entries for four hosts",
+      "since": "I0140/J002"
+    },
+    {
+      "phrase": "una entrada por agente bajo su host (`claude` o `pi`). Cada entrada",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the selection file has entries for four hosts",
+      "since": "I0140/J002"
     }
   ]
 }
