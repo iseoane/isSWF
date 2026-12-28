@@ -56,13 +56,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, the setup, the selection file and the check before each launch, on every host
 - Objective: The user chooses in the setup between fixed models and an automatic choice by size and kind of job
 - Depends on: J001
 - Brief: [brief-r2.md](jobs/J002/brief-r2.md)
 - Blocker: None.
-- Next step: Attempt A002 corrects the findings of V001 on branch i0140-j002-a001, then round 2 of the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -74,6 +74,8 @@ Integration: initiative-branch
 ### Evidence
 
 None.
+- V001 and V002 pass (opus medium), job tier stamped at 7636a1e3; Windows and the full suite are left to the CI of the initiative pull request
+- merge risk: high (V002)
 
 ## J003
 
