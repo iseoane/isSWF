@@ -10,6 +10,7 @@ Integration: initiative-branch
 - 2026-12-28: the operator also said that proposal 1, the exam of the reviewer, is already done. The records agree: I0133 examined the reviewer with real cases and I0135 compared its references on new cases, with no false alarm on four clean ones. Only the habit remains, to repeat the exam when the methodology, the model or the effort of the reviewer changes. J001 corrects that paragraph in both languages.
 - Coordinator 2026-12-28: a folder is recognized by its name and not by a list. The tools and tests of isSWF use about 140 prefixes, all of them `isswf` and a name before the six random characters of `mkdtemp`. Six letters can also be a word, as in `isswf-review-backup`, so the command asks for a lower case letter and for a capital after the first character. About one folder in ten has a random part without them and stays.
 - Coordinator 2026-12-28: a folder is old when nothing in it changed for six hours. The longest default limit of a role is one hour. A close therefore leaves the folders of the last hours to the next one.
+- Operator 2026-12-28: retrospective accepted. One retrospective covers I0139 and I0140 and runs when I0140 closes: "la retro haz una por todo cuando acabes la 140".
 
 ## J001
 
