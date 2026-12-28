@@ -9,6 +9,12 @@ Integration: initiative-branch
 - 2026-12-28: P1, P2 and P3 of `.factory/retrospectives/2026-12-28-i0139-i0140.md` in one small job. The operator answered "Ok a todas" to the message that proposed them, to discard P4, and to take I0141 and this job to `main` with green CI and without a release, I0141 first. That starts J001 once I0141 closes.
 
 - 2026-12-28: the size of P3. The retrospective named two tests that declare Windows and that no Windows job runs. Of the 94 rows that declare `win32`, about 47 tests are in that state. The coordinator asked whether to run them all on Windows in CI, in separate parallel jobs and after measuring their time, or to add the two and list the rest as known gaps. It recommended the first and said that real Windows failures would come to the operator before the job grows. The operator answered: "A".
+- Coordinator 2026-12-28: the first run of the 47 tests on Windows (run 52290626623). 45 passed and 2 failed, in four jobs of 73 to 528 seconds. `isswf-trace-reads` put a Windows path in JSON without escaping it, a fault of the test. `isswf-command-guard` showed a gap of a tool, written below as P1. The test now quotes the path, the tool does not change here, and the operator decides on P1.
+- 2026-12-28: P1. The coordinator asked: A, correct it inside I0142 as a second small job with its test and its review; B, write it in Future Actions; C, discard it. It recommended A. The operator answered: "A". That starts J002, and one pull request takes both jobs to `main`.
+
+## Proposals
+
+- P1: on Windows, a `cd C:\repo` without quotes before `gh pr create` or `gh pr merge` leaves the guards without the directory, although they read it for `git push`. The integration gate then does not check that `gh pr create`, and a worker that is in another repository is refused. In PowerShell that path is valid. The change is in the reader of `gh` commands of `tools/isswf-integration-gate-core.mjs`. Accepted 2026-12-28 by the operator; I0142 J002.
 
 ## Before the start
 
@@ -20,19 +26,40 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M (three small changes in tests and one pattern, and about 47 more tests in the Windows CI)
 - Objective: The review replay, the record check and the CI coverage test stop giving three wrong or missing signals
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Dispatch the worker, then run the new Windows jobs on a `ci/` branch and read their times and failures.
+- Next step: None.
 
 ### Acceptance
 
 - P1: a RED of the ledger or flow test that fails on an assertion replays as an assertion failure
 - P2: a brief that names the command isswf-review-prepare does not need an entry for the skill isswf-review
 - P3: a verification row that declares win32 and that no Windows CI job runs is reported, unless a list gives a reason, and the tests in that state today run in the Windows CI in parallel jobs under 15 minutes each
+
+### Evidence
+
+- job tier passed at 9e2818ea; V001 and V002 pass, F1 to F4 fixed; every Windows job passed at db9b4245 (run 52293654703)
+- merge risk: high (V002)
+
+## J002
+
+- Status: in-progress
+- Size: M (a small change, but of a guard and of how it reads Windows paths)
+- Objective: On Windows the guards know the directory of a `gh pr create` or `gh pr merge` after a `cd C:\repo` without quotes
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator writes the failing cases and then the change.
+
+### Acceptance
+
+- After `cd C:\repo` without quotes, the integration gate checks a `gh pr create` in that directory, as it does with quotes
+- A worker that changes to another repository in that form is not refused, and one that changes to its own checkout still is
+- A backslash that is not in a path with a drive letter leaves the directory unresolved, as today
 
 ### Evidence
 
