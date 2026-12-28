@@ -2593,13 +2593,13 @@ else process.stdin.on('end', () => process.exit(7));
         for (const file of ['run.json', 'result.json'])
           assert.deepEqual(await recordOf(name, file), { row: undefined, ...expected }, `${name}: ${file}`);
       };
-      const entry = { host: 'pi', model: 'row/model', effort: 'high' };
+      const entry = { host: 'pi', model: CODEX_MODEL, effort: 'high' };
       const automatic = { M: { 'isswf-worker': entry } };
       try {
         await put(selectionFile, JSON.stringify({ ...selection, mode: 'automatic', automatic }));
         await launched(
           'automatic-row',
-          { model: 'row/model', effort: 'high', choice: 'automatic', row: 'M' },
+          { model: CODEX_MODEL, effort: 'high', choice: 'automatic', row: 'M' },
           { task: mediumTask() },
         );
         await launched('automatic-no-row', { model: PI_MODEL, effort: 'medium', choice: 'fixed' });
@@ -2611,8 +2611,8 @@ else process.stdin.on('end', () => process.exit(7));
         assert.equal(await exists(recordDirFor('automatic-other-host')), false, 'a wrong host writes no record');
         await launched(
           'automatic-override',
-          { model: 'other/model', effort: 'low', choice: 'override' },
-          { agent: 'claude', task: mediumTask('Override: model=other/model effort=low') },
+          { model: CODEX_MODEL, effort: 'low', choice: 'override' },
+          { agent: 'claude', task: mediumTask(`Override: model=${CODEX_MODEL} effort=low`) },
         );
         await refused('automatic-malformed-override', 'refused-selection', {
           agent: 'claude',
