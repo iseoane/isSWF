@@ -6,13 +6,13 @@ import { aggregateVerdictOf, parseTimestamp } from './isswf-record-check-core.mj
 // New jobs that make a look due, and the latest jobs a group holds.
 const NEEDED = 20;
 const ENOUGH = 10;
+// Jobs in a row with other models that show a change of models, and not one call with an `Override:` line.
+const CHANGED = 2;
 const EFFORT = `(${PI_LEVELS.join('|')})(?![\\w-])`;
 const MODEL = '([a-z][\\w./:-]*)';
-// `` `m`/`e` ``, `m, e` and `m, effort e`, at the start of the value or after `requested`.
-const FORMS = [`\`${MODEL}\`/\`${EFFORT}\``, `\`?${MODEL}\`?,\\s*(?:effort\\s+)?\`?${EFFORT}`].flatMap((form) => [
-  new RegExp(`^${form}`, 'iu'),
-  new RegExp(`\\brequested:?\\s+${form}`, 'iu'),
-]);
+// `m/e`, `m, e`, `m e` and `m, effort e`, each value with or without code marks, at the start of the line's value or after `requested`.
+const FORM = `\`?${MODEL}\`?(?:\\s*[/,]\\s*|\\s+)(?:effort\\s+)?\`?${EFFORT}`;
+const FORMS = [new RegExp(`^${FORM}`, 'iu'), new RegExp(`\\brequested:?\\s+${FORM}`, 'iu')];
 const COORDINATOR = /^(?:not applicable|none|(?:the )?coordinator)\b/iu;
 const LOOK = /^- Coordinator (.*?): models looked at\.?[ \t]*$/gmu;
 const WORKER_LABEL = 'Requested model and effort:';
@@ -122,6 +122,22 @@ const isCurrent = (selection, table, { row, worker, reviewer }) =>
     inUse(selection, table, row, role).some((entry) => entry?.model && entry.effort && same(entry, used)),
   );
 
+// The jobs of one row that ran with the models in use, latest first, back to the last time that other models were in use.
+function sinceChange(selection, table, jobs) {
+  const kept = [];
+  let others = 0;
+  for (const job of [...jobs].sort((a, b) => b.at - a.at)) {
+    if (isCurrent(selection, table, job)) {
+      kept.push(job);
+      others = 0;
+    } else {
+      others += 1;
+      if (others === CHANGED) break;
+    }
+  }
+  return kept;
+}
+
 // The mean cost of the jobs whose every run is still readable. A record of the coordinator needs no run.
 async function costOf(jobs, usagesOf) {
   const costs = [];
@@ -163,7 +179,13 @@ export async function buildModelLook({ read, list, selection, label, now, usages
 
   const byGroup = new Map();
   if (due || all)
-    for (const job of counted.filter((item) => isCurrent(selection, table, item)).sort((a, b) => b.at - a.at)) {
+    for (const job of TABLE_ROWS.flatMap((row) =>
+      sinceChange(
+        selection,
+        table,
+        counted.filter((item) => item.row === row),
+      ),
+    )) {
       const key = [TABLE_ROWS.indexOf(job.row), keyOf(job.worker), keyOf(job.reviewer)].join(' ');
       const jobs = byGroup.get(key) ?? [];
       if (jobs.length < NEEDED) byGroup.set(key, [...jobs, job]);
