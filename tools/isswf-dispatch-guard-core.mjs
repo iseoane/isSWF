@@ -5,7 +5,7 @@ import { verifyHandoff } from './isswf-handoff-core.mjs';
 import {
   budgetOf,
   decisionEntries,
-  isDesignJob,
+  isHardJob,
   JOB_SIZES,
   jobSize,
   parsePlan,
@@ -130,8 +130,8 @@ export const REVIEWER_AGENTS = {
   opencode: ['isswf-reviewer'],
 };
 
-// The keys of the automatic table: a row for each size and one for design jobs, and in each row the two roles that work on a job.
-const TABLE_ROWS = [...JOB_SIZES, 'design'];
+// The keys of the automatic table: a row for each size and one for hard jobs, and in each row the two roles that work on a job.
+const TABLE_ROWS = [...JOB_SIZES, 'hard'];
 const TABLE_ROLES = ['isswf-worker', 'isswf-reviewer'];
 
 // The table of a selection in automatic mode, or undefined in fixed mode, where a table is not read. A table with a wrong part is refused whole,
@@ -175,7 +175,7 @@ export function selectionEntry(selection, host, agents, label, { brief, override
   const table = automaticTable(selection, label);
   const replaced = override && { ...override, choice: 'override' };
   if (table !== undefined && typeof brief === 'string') {
-    const row = isDesignJob(brief) && Object.hasOwn(table, 'design') ? 'design' : jobSize(SIZE_LINE.exec(brief)?.[1]);
+    const row = isHardJob(brief) && Object.hasOwn(table, 'hard') ? 'hard' : jobSize(SIZE_LINE.exec(brief)?.[1]);
     const role = agents[0].replace(/^isswf:/u, '');
     const entry = row !== null && Object.hasOwn(table, row) ? table[row][role] : undefined;
     if (entry?.host === host) {

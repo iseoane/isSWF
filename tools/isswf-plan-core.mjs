@@ -141,9 +141,9 @@ export const jobSize = (value) => {
   return token && JOB_SIZES.includes(token) ? token : null;
 };
 const KIND_LINE = /^[ \t]*[-*][ \t]+Job kind(?:[ \t]*\([^)\n]*\))?:[ \t]*(.*)$/mu;
-/** Whether a brief's text says `- Job kind: design`, in any case and with or without code marks; any other kind, an unfilled placeholder or no line is an ordinary job. */
-export const isDesignJob = (brief) =>
-  sizeToken(KIND_LINE.exec(brief)?.[1].replaceAll('`', ''))?.toLowerCase() === 'design';
+/** Whether a brief's text says `- Job kind: hard`, in any case and with or without code marks; any other kind, an unfilled placeholder or no line is an ordinary job. */
+export const isHardJob = (brief) =>
+  sizeToken(KIND_LINE.exec(brief)?.[1].replaceAll('`', ''))?.toLowerCase() === 'hard';
 const COUNT_WORDS = { one: 1, two: 2, three: 3, four: 4, five: 5 };
 /** The review rounds and the correction cycles a brief's text states; undefined for the one it does not state. */
 export function budgetOf(brief) {
