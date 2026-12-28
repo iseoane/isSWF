@@ -172,7 +172,7 @@ function ghPrCreate(args) {
 
 // What after a `$` makes the shell expand it: a name, a number or a special parameter, `${`, and a `$'...'` or `$"..."` string.
 const EXPANDS = /^[\w{@*#?!$'"-]$/u;
-const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
+const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'push-location', 'set-location', 'sl']);
 // Words that start a command in the position of the next one.
 const COMMAND_LEADERS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', 'time', '{']);
 // A word that starts with a drive letter is a Windows path, in which PowerShell reads a backslash outside quotes as a separator.
@@ -192,6 +192,14 @@ function cdTarget(args) {
     if (!/^(?:-.|\/d$)/iu.test(args[at])) return literalDir(args[at]);
   }
   return null;
+}
+
+// The name and the arguments of the command that `words` hold, after its leaders and prefixes; the name is undefined when there is none.
+function commandOf(words) {
+  let lead = 0;
+  while (COMMAND_LEADERS.has(words[lead])) lead += 1;
+  const [first, ...args] = stripPrefixes(words.slice(lead));
+  return { name: first === undefined ? undefined : basename(stripDynamic(first)), args };
 }
 
 // The delimiter of the heredoc whose `<<` is at `at`, with the length of the delimiter text after the operator, or undefined.
@@ -256,12 +264,8 @@ function ghCommands(command) {
     const addDynamic = (piece) => add(piece + DYNAMIC);
     const end = () => {
       push();
-      const rest = words;
+      const { name, args } = commandOf(words);
       words = [];
-      let lead = 0;
-      while (COMMAND_LEADERS.has(rest[lead])) lead += 1;
-      const [first, ...args] = stripPrefixes(rest.slice(lead));
-      const name = first === undefined ? undefined : basename(stripDynamic(first));
       if (name === 'gh') found.push({ args, cd: [...levels.at(-1)] });
       else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args));
     };
@@ -301,9 +305,10 @@ function ghCommands(command) {
       else if (
         ch === '\\' &&
         DRIVE_PATH.test(word ?? '') &&
-        /^\\[ \t]*(?:$|&&|&(?!\S)|[\r\n;|)])/u.test(text.slice(i, i + 200))
+        /^\\[ \t]*(?:$|&&|&(?!\S)|[\r\n;|)])/u.test(text.slice(i, i + 200)) &&
+        CD_COMMANDS.has(commandOf(words).name)
       ) {
-        // The separator that ends a Windows path escapes neither the space nor the operator after it.
+        // The separator that ends the Windows path of a `cd` escapes neither the space nor the operator after it.
         addDynamic(ch);
         i += 1;
       } else if (ch === '\\' && text[i + 1] !== '\n') {
