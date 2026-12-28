@@ -534,6 +534,86 @@ assert.deepEqual(
   refused(await claude(claudeCall({ model: '' }), memoryIo(base)), 'selection', 'no model');
 }
 
+// The automatic choice: the table gives the worker and the reviewer of a job their host, model and effort by the size and kind its brief states.
+{
+  const TABLE = {
+    M: {
+      'isswf-worker': { host: 'claude', model: 'opus', effort: 'medium' },
+      'isswf-reviewer': { host: 'codex', model: 'other', effort: 'medium' },
+    },
+    design: { 'isswf-worker': { host: 'pi', model: PI_MODEL, effort: 'max' } },
+  };
+  const SELECTION = '/work/project/.factory/dispatch-selection.json';
+  const PLANNER = { 'isswf-planner': { model: 'opus', effort: 'low' } };
+  const agents = { ...claudeAgents, claude: { ...claudeAgents.claude, ...PLANNER } };
+  const automaticIo = (brief, choice = { mode: 'automatic', automatic: TABLE }) => {
+    const base = project();
+    const text = JSON.stringify({ schemaVersion: 1, agents, ...choice });
+    return memoryIo({ ...base, files: { ...base.files, [SELECTION]: text, [`/work/project/${BRIEF}`]: brief } });
+  };
+  const sized = (size, kind) => `# brief\n\n- Size: ${size}\n${kind === undefined ? '' : `- Job kind: ${kind}\n`}`;
+  const opus = claudeCall({ model: 'opus' });
+  const ok = async (label, call, ...io) =>
+    assert.deepEqual(await claude(call, automaticIo(...io)), { allow: true }, label);
+  await ok('an M job takes the entry of its row', opus, sized('M, one flow'));
+  await ok('a brief with Windows line endings', opus, sized('**M**', 'ordinary').replaceAll('\n', '\r\n'));
+  await ok('a size without a row takes the fixed entry', claudeCall(), sized('S'));
+  await ok('a brief without a size takes the fixed entry', claudeCall(), '# brief\n');
+  await ok(
+    'another role takes the fixed entry',
+    claudeCall({ subagent_type: 'isswf-planner', model: 'opus', effort: 'low' }),
+    sized('M'),
+  );
+  await ok('a design job without a design row takes the row of its size', opus, sized('M', 'design'), {
+    mode: 'automatic',
+    automatic: { M: TABLE.M },
+  });
+  await ok('an unfilled kind is no design job', opus, sized('M', '`<design | ordinary>`'));
+  for (const choice of [
+    { automatic: TABLE },
+    { mode: 'fixed', automatic: TABLE },
+    { mode: 'fixed', automatic: 'unused' },
+  ]) {
+    await ok(`fixed models with ${JSON.stringify(choice).slice(0, 40)}`, claudeCall(), sized('M'), choice);
+    refused(await claude(opus, automaticIo(sized('M'), choice)), 'selection', 'opus', 'sonnet');
+  }
+  refused(await claude(claudeCall(), automaticIo(sized('M'))), 'selection', 'sonnet', 'opus');
+  // The host of the row decides: another host is refused with the one to use, and an Override line on the named host replaces the entry.
+  refused(await claude(opus, automaticIo(sized('M', 'design'))), 'selection', '--agent pi', 'design');
+  const piDesign = { agent: 'isswf-worker', model: `${PI_MODEL}:max`, task: dispatchPrompt() };
+  assert.deepEqual(
+    await validateDispatch({ host: 'pi', input: piDesign, io: automaticIo(sized('XS', 'design, a contract')) }),
+    { allow: true },
+    'a design job takes the design row whatever its size',
+  );
+  const replaced = { model: 'haiku', effort: 'low', prompt: dispatchPrompt('Override: model=haiku effort=low') };
+  await ok('an Override line on another host', claudeCall(replaced), sized('M', 'design'));
+  await ok('an Override line on the host of the row', claudeCall(replaced), sized('M'));
+
+  // A wrong table is refused with the part that is wrong, for every size and role: nothing falls back to the fixed entry.
+  const wrong = (row) => ({ mode: 'automatic', automatic: row });
+  const entry = TABLE.M['isswf-worker'];
+  for (const [choice, ...parts] of [
+    [{ mode: 'auto', automatic: TABLE }, 'mode', '"auto"'],
+    [{ mode: null }, 'mode', 'null'],
+    [{ mode: 'Automatic', automatic: TABLE }, 'mode', '"Automatic"'],
+    [{ mode: 'automatic' }, 'automatic', 'table'],
+    [{ mode: 'automatic', automatic: [] }, 'automatic', 'table'],
+    [wrong({ m: TABLE.M }), 'row m'],
+    [wrong({ constructor: TABLE.M }), 'row constructor'],
+    [wrong({ M: [] }), 'automatic.M'],
+    [wrong({ M: { worker: entry } }), 'automatic.M', 'worker'],
+    [wrong({ M: { 'isswf:isswf-worker': entry } }), 'automatic.M', 'isswf:isswf-worker'],
+    [wrong({ M: { 'isswf-worker': null } }), 'automatic.M.isswf-worker', 'host'],
+    [wrong({ M: { 'isswf-worker': { ...entry, host: undefined } } }), 'automatic.M.isswf-worker', 'host'],
+    [wrong({ M: { 'isswf-worker': { ...entry, host: 'Claude' } } }), 'automatic.M.isswf-worker', 'Claude'],
+    [wrong({ M: { 'isswf-worker': { ...entry, model: '' } } }), 'automatic.M.isswf-worker', 'model'],
+    [wrong({ M: { 'isswf-worker': { ...entry, effort: 3 } } }), 'automatic.M.isswf-worker', 'effort'],
+  ])
+    for (const prompt of [dispatchPrompt(), replaced.prompt])
+      refused(await claude(claudeCall({ prompt }), automaticIo(sized('S'), choice)), 'selection', ...parts);
+}
+
 // Obsolete `routes.claude` entries of `pi-launch` are read without error, ignored, and named in a note.
 {
   const base = project();
