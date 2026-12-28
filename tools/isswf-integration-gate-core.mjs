@@ -366,8 +366,8 @@ function ghCommandsOf(command, powershell) {
   return found;
 }
 
-// A backslash before a character that only Bash would escape: a quote, a `$`, an operator, a closing parenthesis or a line end. Before an apostrophe, as in the `'\''` of Bash, the second reading would only expose quoted text.
-const READ_TWICE = /\\(?:["$;&|)]|\r?\n)/u;
+// A backslash before a character that only Bash would escape: a quote, a `$`, an operator, a closing parenthesis, a line end or an apostrophe. The `'\''` of Bash does not count: there the second reading would only expose quoted text.
+const READ_TWICE = /\\(?:["$;&|)]|\r?\n)|(?<!')\\'/u;
 // On Windows the text does not tell whether Bash or PowerShell runs it, so it is read both ways: a command that both readings have is the one of Bash, and those that only PowerShell has, because Bash would escape a quote or an operator after a backslash, come after.
 function ghCommands(command, platform) {
   const bash = ghCommandsOf(command, false);
