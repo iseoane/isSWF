@@ -99,7 +99,7 @@ assert.deepEqual(
 const dir = await mkdtemp(join(tmpdir(), 'isswf-trace-'));
 try {
   await writeFile(join(dir, 'brief-r1.md'), brief);
-  await writeFile(join(dir, 'stream.ndjson'), streams.claude.replaceAll('/factory', source));
+  await writeFile(join(dir, 'stream.ndjson'), streams.claude.replaceAll('/factory', () => JSON.stringify(source).slice(1, -1)));
   const run = () =>
     spawnSync(
       process.execPath,

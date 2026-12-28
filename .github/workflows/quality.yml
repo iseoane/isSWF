@@ -343,15 +343,6 @@ jobs:
       - name: Run isswf-integrate-initiative
         if: ${{ !cancelled() }}
         run: node tests/isswf-integrate-initiative.mjs .
-      - name: Run isswf-integration-gate
-        if: ${{ !cancelled() }}
-        run: node tests/isswf-integration-gate.mjs .
-      - name: Run isswf-integration-gate-config
-        if: ${{ !cancelled() }}
-        run: node tests/isswf-integration-gate-config.mjs .
-      - name: Run isswf-integration-gate-pi
-        if: ${{ !cancelled() }}
-        run: node tests/isswf-integration-gate-pi.mjs .
       - name: Run release-package
         if: ${{ !cancelled() }}
         run: node tests/release-package.mjs .
@@ -423,6 +414,15 @@ jobs:
       - name: Run isswf-dispatch-guard
         if: ${{ !cancelled() }}
         run: node tests/isswf-dispatch-guard.mjs .
+      - name: Run isswf-integration-gate
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integration-gate.mjs .
+      - name: Run isswf-integration-gate-config
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integration-gate-config.mjs .
+      - name: Run isswf-integration-gate-pi
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integration-gate-pi.mjs .
       - name: Run isswf-verification-guard
         if: ${{ !cancelled() }}
         run: node tests/isswf-verification-guard.mjs .
