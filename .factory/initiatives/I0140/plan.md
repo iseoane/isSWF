@@ -29,11 +29,13 @@ Integration: initiative-branch
 - Coordinator 2026-12-28: J003 is M and not S, because it adds a command that the closing steps and the setup use. Its limits are the coordinator's: fewer than 10 jobs is not enough data; less than half passed suggests a stronger worker; 90% or more of 20 suggests a trial of a cheaper one. With them `sonnet` medium in this project would stay for S (81%) and would be questioned for M (48%). J003 also corrects what the last review of J002 left: the flow reads the selection of the primary checkout.
 - 2026-12-28: the three closing questions. The coordinator asked whether this repository stays with fixed models, whether to give `sonnet` the exam of the reviewer with the known defects of I0133, and whether P2 waits as a future action. The operator answered: "1 ok, 2 si, 3 arréglalo ya". So `.factory/dispatch-selection.json` stays as it is; the exam is J005; P2 is fixed now, in J004.
 - Coordinator 2026-12-28: J004 also corrects the Windows failure of pull request 137, because both are a few lines and the pull request waits for that correction.
+- Coordinator 2026-12-28: the exam of J005 keeps `opus` medium as the reviewer. The operator said beforehand that this repository stays with fixed models, so nothing changes in the selection.
+- Operator 2026-12-28: retrospective accepted. One record covers I0139 and I0140, after I0140 closes.
 
 ## Proposals
 
-- P1: the setup also asks for a budget as pstack does, which lowers the effort of every role by a fixed number of steps. It serves a small subscription without measuring its allowance. Discarded by the operator on 2026-12-28 ("Ok"): it lowers the effort, and the effort changes the cost little.
-- P2: `isswf-record-new create` refuses a model whose name has a bracket, such as `opus[1m]`, although the selection file accepts it and `isswf dispatch` can launch it. A project that uses such a model cannot create its records with the command. Found by the review V002 of J003; it is older than I0140. Accepted by the operator on 2026-12-28 ("arréglalo ya"): J004.
+- P1: the setup also asks for a budget as pstack does, which lowers the effort of every role by a fixed number of steps. It serves a small subscription without measuring its allowance. Discarded 2026-12-28 by the operator: "Ok". It lowers the effort, and the effort changes the cost little.
+- P2: `isswf-record-new create` refuses a model whose name has a bracket, such as `opus[1m]`, although the selection file accepts it and `isswf dispatch` can launch it. A project that uses such a model cannot create its records with the command. Found by the review V002 of J003; it is older than I0140. Accepted 2026-12-28 by the operator; I0140 J004. The operator's words: "arréglalo ya".
 
 ## J001
 
@@ -126,13 +128,13 @@ None.
 
 ## J005
 
-- Status: in-progress
+- Status: completed
 - Size: S, one exam with cases that exist
 - Objective: Know how many of the known defects `sonnet` medium finds as a reviewer, compared with `opus` medium
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J005/brief-r1.md)
 - Blocker: None.
-- Next step: The first pass of `sonnet` medium over the nine cases.
+- Next step: None.
 
 ### Acceptance
 
@@ -142,4 +144,6 @@ None.
 
 ### Evidence
 
-None.
+- [reviewer-exam-sonnet.md](reviewer-exam-sonnet.md): 5 of 8 defects in the first pass against 6 of 8 of `opus`, and 3 of 6 against 5 of 6 in the repetitions, for about 46% less cost. The rule asked for 4, so `opus` stays.
+- Attempt [A001](jobs/J005/A001.md). The brief requires no independent review.
+- Initiative: pull request 137 merged at 1c591feb9a335508d068d81f8182aa62325296ab on green CI at its exact head 243e66e1375aa25fdc85e4ce846d0315df86d594, Windows included; close verification with 95 of 95 checks at the merge.
