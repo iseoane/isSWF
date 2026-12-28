@@ -54,13 +54,13 @@ None.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, one rule of the commit guard and the texts that teach it, in two languages
 - Objective: The operator reads what the coordinator assumes, and answers its questions, before the first brief of an initiative
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate, then run the initiative checks and open the pull request.
+- Next step: None.
 
 ### Acceptance
 
@@ -73,4 +73,6 @@ None.
 
 ### Evidence
 
-None.
+- A001 and A002, reviews V001 and V002 (pass), candidate 880a20022d7c76dbb173567761fbbb3c481d6ea7
+- [Pull request 138](https://github.com/iseoane/isSWF/pull/138), merged at the head 509900a5ad9a658252ce26fe55ee9e3c3d03564f with green CI on Linux and Windows (run 52285482926)
+- [close-verification.json](close-verification.json): the initiative tier on `main` after the merge
