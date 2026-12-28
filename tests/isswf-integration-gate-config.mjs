@@ -311,7 +311,50 @@ try {
     ['cd \\\\server\\share;', null],
   ])
     for (const operation of ['create', 'merge'])
-      assert.deepEqual(ghPullRequests(`${move} gh pr ${operation}`), [{ operation, cd: [directory] }], move);
+      for (const platform of [undefined, 'win32'])
+        assert.deepEqual(
+          ghPullRequests(`${move} gh pr ${operation}`, platform),
+          [{ operation, cd: [directory] }],
+          move,
+        );
+
+  // On Windows the command is also read as PowerShell, where a backslash escapes nothing: a command that Bash would hide is seen, and one that both see counts once.
+  const onWindows = (command) => ghPullRequests(command, 'win32');
+  for (const separator of [';', ' &&', ' |', '\n', '\r\n'])
+    for (const [move, cd] of [
+      ['cd "C:\\my repo\\"', ['C:\\my repo\\']],
+      ['mkdir C:\\tmp\\', []],
+      ['mkdir "C:\\my tmp\\"', []],
+      ['cd "C:\\a `"b`" c\\"', [null]],
+      ['cd "sub\\"', ['sub\\']],
+      ["cd C:\\'my repo'", ['C:\\my repo']],
+    ])
+      for (const operation of ['create', 'merge'])
+        assert.deepEqual(onWindows(`${move}${separator} gh pr ${operation}`), [{ operation, cd }], move + separator);
+  assert.deepEqual(onWindows("git commit -m 'It'\\''s done; gh pr create comes next'"), [], 'an apostrophe of Bash');
+  assert.deepEqual(onWindows('if (Test-Path C:\\tmp\\) { gh pr create }'), [{ operation: 'create', cd: [] }]);
+  assert.deepEqual(onWindows('echo "C:\\$(gh pr create)"'), [{ operation: 'create', cd: [] }]);
+  assert.deepEqual(ghPullRequests('mkdir C:\\tmp\\; gh pr create', 'linux'), [], 'on Linux the shell is Bash');
+  assert.deepEqual(onWindows('echo "C:\\a\\" $(gh pr create)'), [{ operation: 'create', cd: [] }]);
+  for (const command of [
+    'gh pr create --title t --body "say \\"hi\\""',
+    'find . -exec ls {} \\; && gh pr create',
+    'echo \\"$(gh pr create)\\"',
+  ])
+    assert.deepEqual(onWindows(command), [{ operation: 'create', cd: [] }], command);
+  const windows = checker(temp, {
+    ...still,
+    platform: 'win32',
+    git: (argv, cwd) => git(argv, cwd === 'c:/my repo' ? open : cwd),
+  });
+  assert.match((await windows('cd "C:\\my repo\\"; gh pr create --title t')).deny ?? '', noteLine);
+  assert.deepEqual(
+    await checker(open, { ...still, platform: 'win32' })(
+      'gh pr create --title t --body "Outside initiative: the \\"old\\" release"',
+    ),
+    {},
+    'the body is the one Bash reads',
+  );
 
   // The stamp is still needed: both reasons are in one message.
   const unstamped = edit(open, 'tools/x.mjs', 'x\n', 'code');

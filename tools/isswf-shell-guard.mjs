@@ -85,7 +85,7 @@ async function publicationDeny(command, cwd, assignment) {
     ...tokenize(command)
       .filter((segment) => segment.git?.subcommand === 'push')
       .map((segment) => ({ name: 'git push', dir: targetDir(cwd, segment) })),
-    ...ghPullRequests(command).map(({ operation, cd }) => ({
+    ...ghPullRequests(command, process.platform).map(({ operation, cd }) => ({
       name: `gh pr ${operation}`,
       dir: targetDir(cwd, { cd, git: { dirs: [] } }),
     })),

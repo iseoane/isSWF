@@ -4,6 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- On Windows, the guards also read a command as PowerShell does before `gh pr create` and `gh pr merge`. Before, a path that ends in a backslash, as in `cd "C:\my repo\"; gh pr create` or `mkdir C:\tmp\; gh pr create`, hid that command from the integration gate and from the publication rule of a dispatched worker.
 - On Windows, a message you send to a coordinator that the director started reaches it once. Before, when two events of the run came at the same moment, both could hand it over.
 - On Windows, the guards now read the directory of `cd C:\repo` without quotes before `gh pr create` or `gh pr merge`. Before, the integration gate did not check that `gh pr create`, and a worker that was in another repository was refused.
 - The record check no longer reads a longer command name or the name of a tool file, such as `isswf-review-prepare` or `tools/isswf-handoff.mjs`, as a skill in the "Selected methods and required evidence" field of a brief. Before, it asked for an entry of that skill and refused a correct attempt record.

@@ -222,8 +222,8 @@ function afterHeredocs(text, from, heredocs) {
   return stop;
 }
 
-// The end of the `$(...)` that opens just before `from`: the index after its closing parenthesis, or the end of `text`. Quotes and heredoc bodies inside it are skipped.
-function substitutionEnd(text, from) {
+// The end of the `$(...)` that opens just before `from`: the index after its closing parenthesis, or the end of `text`. Quotes, with the `escape` character of the shell, and heredoc bodies inside it are skipped.
+function substitutionEnd(text, from, escape) {
   let depth = 1;
   let i = from;
   const heredocs = [];
@@ -233,7 +233,7 @@ function substitutionEnd(text, from) {
     if (ch === '(') depth += 1;
     else if (ch === ')') depth -= 1;
     else if (ch === "'" || ch === '"') {
-      while (i < text.length && text[i] !== ch) i += ch === '"' && text[i] === '\\' ? 2 : 1;
+      while (i < text.length && text[i] !== ch) i += ch === '"' && text[i] === escape ? 2 : 1;
       i += 1;
     } else if (ch === '<' && text[i] === '<' && text[i + 1] !== '<') {
       const opening = heredocOpening(text, i - 1);
@@ -246,52 +246,64 @@ function substitutionEnd(text, from) {
 
 // The `gh` commands of `command` as `{ args, cd }`: their words with quoted text kept (`tokenize` masks it, and a stated reason needs it), and the directories that earlier `cd` commands of the same shell moved to.
 // One reader decides what a command is, so a comment, a heredoc body, `gh.exe` or a path to `gh` cannot shift one command's options onto another. A `$(...)` stays whole in its word and its commands are read too.
-function ghCommands(command) {
+// In the `powershell` reading a backslash is an ordinary character and a backtick escapes. `at` is where the word of `gh` starts in `command`.
+function ghCommandsOf(command, powershell) {
+  const escape = powershell ? '`' : '\\';
   const found = [];
-  const scan = (text, outer) => {
+  const scan = (text, outer, offset) => {
     // The directories by parenthesis depth: a subshell starts in its parent's directory and a `cd` inside it does not outlive it.
     const levels = [[...outer]];
     const heredocs = [];
+    let i = 0;
     let words = [];
+    let starts = [];
     let word;
+    let start;
     const push = () => {
-      if (word !== undefined) words.push(word);
+      if (word !== undefined) {
+        words.push(word);
+        starts.push(start);
+      }
       word = undefined;
+      start = undefined;
     };
     const add = (piece) => {
+      start ??= offset + i;
       word = (word ?? '') + piece;
     };
     const addDynamic = (piece) => add(piece + DYNAMIC);
     const end = () => {
       push();
       const { name, args } = commandOf(words);
-      words = [];
-      if (name === 'gh') found.push({ args, cd: [...levels.at(-1)] });
+      if (name === 'gh') found.push({ at: starts[words.length - args.length - 1], args, cd: [...levels.at(-1)] });
       else if (CD_COMMANDS.has(name)) levels.at(-1).push(cdTarget(args));
+      words = [];
+      starts = [];
     };
     const substitution = (from) => {
-      const stop = substitutionEnd(text, from + 2);
+      const stop = substitutionEnd(text, from + 2, escape);
       addDynamic(text.slice(from, stop));
-      scan(text.slice(from + 2, stop - 1), levels.at(-1));
+      scan(text.slice(from + 2, stop - 1), levels.at(-1), offset + from + 2);
       return stop;
     };
-    let i = 0;
     while (i < text.length) {
       const ch = text[i];
       if (ch === "'") {
         const close = text.indexOf("'", i + 1);
-        word ??= '';
         add(text.slice(i + 1, close < 0 ? text.length : close));
         i = close < 0 ? text.length : close + 1;
       } else if (ch === '"') {
-        word ??= '';
+        add('');
         for (i += 1; i < text.length && text[i] !== '"';) {
           // The shell drops a backslash before a newline inside double quotes; the scanner does not model that, so the word is unresolved.
           if (text[i] === '$' && text[i + 1] === '(') i = substitution(i);
-          else if (text[i] === '\\' && text[i + 1] === '\n') {
+          else if (text[i] === escape && text[i + 1] === '\n') {
             addDynamic('');
             i += 2;
-          } else if (text[i] === '\\' && '"\\$`'.includes(text[i + 1] ?? '')) {
+          } else if (powershell && text[i] === escape) {
+            addDynamic(text[i + 1] ?? '');
+            i += 2;
+          } else if (!powershell && text[i] === escape && '"\\$`'.includes(text[i + 1] ?? '')) {
             add(text[i + 1]);
             i += 2;
           } else {
@@ -302,7 +314,11 @@ function ghCommands(command) {
         }
         i += 1;
       } else if (ch === '$' && text[i + 1] === '(') i = substitution(i);
-      else if (
+      else if (powershell && ch === '\\') {
+        // The mark keeps a directory with a backslash unresolved without a drive letter, as in the Bash reading.
+        addDynamic(ch);
+        i += 1;
+      } else if (
         ch === '\\' &&
         DRIVE_PATH.test(word ?? '') &&
         /^\\[ \t]*(?:$|&&|&(?!\S)|[\r\n;|)])/u.test(text.slice(i, i + 200)) &&
@@ -311,11 +327,11 @@ function ghCommands(command) {
         // The separator that ends the Windows path of a `cd` escapes neither the space nor the operator after it.
         addDynamic(ch);
         i += 1;
-      } else if (ch === '\\' && text[i + 1] !== '\n') {
+      } else if (ch === escape && text[i + 1] !== '\n') {
         addDynamic(ch + (text[i + 1] ?? ''));
         i += 2;
       } else if (ch === '#' && word === undefined) while (i < text.length && text[i] !== '\n') i += 1;
-      else if (ch === '\\' && text[i + 1] === '\n') i += 2;
+      else if (ch === escape && text[i + 1] === '\n') i += 2;
       else if (ch === '<' && text[i + 1] === '<' && text[i + 2] !== '<' && heredocOpening(text, i)) {
         const opening = heredocOpening(text, i);
         heredocs.push(opening.heredoc);
@@ -346,13 +362,23 @@ function ghCommands(command) {
     }
     end();
   };
-  scan(command, []);
+  scan(command, [], 0);
   return found;
 }
 
-/** The `gh pr create` (or its alias `new`) and `gh pr merge` commands of `command`, in order, as `{ operation, cd }`; `cd` lists the directories earlier `cd` commands moved to. */
-export const ghPullRequests = (command) =>
-  ghCommands(command).flatMap(({ args, cd }) => {
+// A backslash before a character that only Bash would escape: a quote, a `$`, an operator, a closing parenthesis, a line end or an apostrophe. The `'\''` of Bash does not count: there the second reading would only expose quoted text.
+const READ_TWICE = /\\(?:["$;&|)]|\r?\n)|(?<!')\\'/u;
+// On Windows the text does not tell whether Bash or PowerShell runs it, so it is read both ways: a command that both readings have is the one of Bash, and those that only PowerShell has, because Bash would escape a quote or an operator after a backslash, come after.
+function ghCommands(command, platform) {
+  const bash = ghCommandsOf(command, false);
+  if (platform !== 'win32' || !READ_TWICE.test(command)) return bash;
+  const known = new Set(bash.map(({ at }) => at));
+  return [...bash, ...ghCommandsOf(command, true).filter(({ at }) => !known.has(at))];
+}
+
+/** The `gh pr create` (or its alias `new`) and `gh pr merge` commands of `command`, in order, as `{ operation, cd }`; `cd` lists the directories earlier `cd` commands moved to. On the `win32` `platform` the command is also read as PowerShell. */
+export const ghPullRequests = (command, platform) =>
+  ghCommands(command, platform).flatMap(({ args, cd }) => {
     const { index } = ghGlobalFlags(args);
     if (args[index] !== 'pr') return [];
     // `gh` also takes its `--repo` flag between `pr` and the operation.
@@ -362,14 +388,14 @@ export const ghPullRequests = (command) =>
   });
 
 /** The `gh pr create` commands of `command`, in order, with their options and `cd`. */
-const ghCreates = (command) =>
-  ghCommands(command).flatMap(({ args, cd }) => {
+const ghCreates = (command, platform) =>
+  ghCommands(command, platform).flatMap(({ args, cd }) => {
     const options = ghPrCreate(args);
     return options ? [{ ...options, cd }] : [];
   });
 
 /** The integration commands of `command` as `{ kind, root, dir, remote, base, branch, refs, create }`; `refs` are the heads they publish or merge, resolved later against the checkout's HEAD; `create` holds the options of a `gh pr create`. */
-async function integrationsIn(command, cwd, git) {
+async function integrationsIn(command, cwd, git, platform) {
   const entries = [];
   for (const segment of tokenize(command)) {
     if (segment.git?.subcommand === 'merge') {
@@ -385,7 +411,7 @@ async function integrationsIn(command, cwd, git) {
         entries.push({ kind: 'git push', operands: push.refspecs, remote: push.remote, dir: targetDir(cwd, segment) });
     }
   }
-  for (const create of ghCreates(command)) {
+  for (const create of ghCreates(command, platform)) {
     entries.push({
       kind: 'gh pr create',
       operands: create.forked ? [] : [create.head ?? 'HEAD'],
@@ -691,7 +717,12 @@ export async function checkIntegrationGate({ command, cwd, git, read, list, cove
     const problems = [];
     const unreviewed = [];
     const outside = [];
-    for (const { kind, root, dir, remote, base, branch, refs, create } of await integrationsIn(command, cwd, git)) {
+    for (const { kind, root, dir, remote, base, branch, refs, create } of await integrationsIn(
+      command,
+      cwd,
+      git,
+      host,
+    )) {
       if (!refs.length && !create) continue;
       const baseRef = `${remote}/${base}`;
       const { state, mode } = await readSetup(root, baseRef, git);
