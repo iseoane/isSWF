@@ -30,6 +30,7 @@ For an initiative that opts in with `Integration: initiative-branch`, a job merg
 
 - `.factory/initiatives/**` historical records and retained evidence (check only that new records follow the templates)
 - `tooling/quality/node_modules/`, `tooling/.local/`
+- `docs/en/workflow.html` and `docs/es/workflow.html`: they are generated, and the diff names them without their contents. Review their source `docs/diagrams/flow.json`, in both languages, and the generator `tooling/maintenance/workflow-flow.mjs`; CI fails when a page differs from what they produce.
 
 ## Findings
 
