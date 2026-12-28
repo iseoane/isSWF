@@ -26,6 +26,7 @@ Integration: initiative-branch
 - 2026-12-28: two reviewers on J002. The operator asked: "Y lanzar la revisión con ambos modelos y ver que nos lleva hasta la resolución??". Each round of J002 runs with `opus` medium, whose report is the review of record, and with `sonnet` medium on the same candidate and task. The rules are in [reviewer-comparison.md](reviewer-comparison.md), written before the first report. This adds one review call for each round to the budget of the brief.
 - 2026-12-28: a stronger worker only for hard jobs. `opus` medium as the worker of J002 cost 4.85 USD, against about 0.75 USD for `sonnet` medium on average in I0108. The operator wrote "Ostras mucho más caro" and then "Igual para los M+ más que para M- o M??". The coordinator agreed and proposed to mark those jobs in the brief and not with a new size. A job is `hard` when its result depends mainly on choosing a data shape, a contract or a boundary, or when it changes a guard, a permission or a launch together with a host or platform boundary. The row `hard` replaces `design` and the rows M and L of the first table; M and L jobs use the fixed models. Brief r2 of J002 has it.
 - Coordinator 2026-12-28: a `sonnet` medium worker makes the correction of J002, and its brief r2 adds that one call.
+- Coordinator 2026-12-28: J003 is M and not S, because it adds a command that the closing steps and the setup use. Its limits are the coordinator's: fewer than 10 jobs is not enough data; less than half passed suggests a stronger worker; 90% or more of 20 suggests a trial of a cheaper one. With them `sonnet` medium in this project would stay for S (81%) and would be questioned for M (48%). J003 also corrects what the last review of J002 left: the flow reads the selection of the primary checkout.
 
 ## Proposals
 
@@ -79,13 +80,13 @@ None.
 
 ## J003
 
-- Status: pending
-- Size: S, one reading of the records with a proposal
+- Status: in-progress
+- Size: M, one new reading of the records and two instructions that use it
 - Objective: The models and efforts of the worker are looked at again with the results of the project itself
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J002 ends.
+- Next step: Implement the look on branch i0140-j003-a001.
 
 ### Acceptance
 
