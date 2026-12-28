@@ -90,14 +90,19 @@ async function realLocation(path) {
   }
 }
 
-// The project's selection, or the absolute file a per-review choice names (the one the review's dispatch is launched with).
-async function reviewerSelection({ root, state }, host, file = join(root, state, 'dispatch-selection.json')) {
-  const selection = await readFile(file, 'utf8').then(JSON.parse, () => undefined);
+// The reviewer the project's selection gives, or the absolute file a per-review choice names (the one the review's dispatch is launched with).
+// `brief` is the job's brief text and `override` the parsed Override line of the review's task, when there is one.
+async function reviewerSelection({ root, state }, host, file, { brief, override }) {
+  const path = file ?? join(root, state, 'dispatch-selection.json');
+  const selection = await readFile(path, 'utf8').then(JSON.parse, () => undefined);
   try {
-    const { agent, model, effort } = selectionEntry(selection, host, REVIEWER_AGENTS[host], 'dispatch-selection.json');
-    return { host, agent, model, effort };
-  } catch {
-    throw recordError('reviewer-selection-missing', { field: host });
+    const agents = REVIEWER_AGENTS[host];
+    const choice = selectionEntry(selection, host, agents, 'dispatch-selection.json', { brief, override });
+    return { host, agent: choice.agent, model: choice.model, effort: choice.effort };
+  } catch (error) {
+    if (error.useHost !== undefined)
+      throw recordError('reviewer-host-differs', { field: host, expected: error.useHost, detail: error.message });
+    throw recordError('reviewer-selection-missing', { field: host, detail: error.message });
   }
 }
 
@@ -126,6 +131,7 @@ export async function reviewHandoff({
   host = 'claude',
   checks,
   selection,
+  override,
 }) {
   if (out !== undefined && !isAbsolute(out)) throw recordError('invalid-out');
   if (selection !== undefined && !isAbsolute(selection)) throw recordError('invalid-selection');
@@ -160,6 +166,7 @@ export async function reviewHandoff({
     stem: `${job}-${candidate.slice(0, 12)}`,
     resourceRevision: checkpoint,
     selection,
+    override,
     jobDirectory: target.relative,
     fields: {
       initiative,
@@ -620,6 +627,7 @@ async function writeHandoff({
   fields,
   checks,
   selection,
+  override,
   jobDirectory,
   previous,
 }) {
@@ -637,7 +645,8 @@ async function writeHandoff({
     fields.mode === 'code-only'
       ? undefined
       : judgedChanges({ git, head: candidate, into: base, stateDir: target.state, checkCandidate: true });
-  const reviewer = await reviewerSelection(target, host, selection);
+  const brief = fields.brief ? git(['show', `${fields.brief.checkpoint}:${fields.brief.path}`]) : undefined;
+  const reviewer = await reviewerSelection(target, host, selection, { brief, override });
   const resources = [...REVIEW_RESOURCES, HOST_GUIDES[host]];
   for (const path of resources)
     if (!(await lstat(join(FACTORY_ROOT, ...path.split('/'))).catch(() => undefined))?.isFile())
@@ -964,6 +973,7 @@ export async function cliResult(argv) {
       ok: false,
       ...planErrorDetail(error),
       ...(error.field && { field: error.field }),
+      ...(error.expected && { expected: error.expected }),
       ...(error.planError && { planError: error.planError }),
     };
     return { exitCode: 1, out, text: JSON.stringify(out) };
