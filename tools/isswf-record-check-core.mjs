@@ -291,9 +291,10 @@ function selectedMethods(brief) {
   const older = briefField(brief, BRIEF_METHODS_LABEL);
   return [
     ...new Set(
-      [...lines, ...(/^\W*none\b/iu.test(older.trim()) ? [] : (older.match(/(?<![\w-])isswf-[a-z\d]+(?![\w-])/gu) ?? []))].map((name) =>
-        name.toLowerCase(),
-      ),
+      [
+        ...lines,
+        ...(/^\W*none\b/iu.test(older.trim()) ? [] : (older.match(/(?<![\w-])isswf-[a-z\d]+(?![\w-])/gu) ?? [])),
+      ].map((name) => name.toLowerCase()),
     ),
   ];
 }
