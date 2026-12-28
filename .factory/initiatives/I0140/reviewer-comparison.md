@@ -17,4 +17,23 @@ It is one job. If `sonnet` misses a material defect that `opus` finds, it is not
 
 ## Result
 
-Pending.
+### Round 1, candidate 2ee4f962f2cda2ba409aa20fccc698fe9aba62b8
+
+| | `opus` medium | `sonnet` medium |
+| --- | --- | --- |
+| Verdict | pass | pass |
+| Real findings | 4 | 4 |
+| Material findings | 0 | 0 |
+| Only this one found it | 2 | 2 |
+| False findings | 0 | 0 |
+| Cost | 3.10 USD | 1.68 USD |
+| Tokens | 988,002 | 2,935,802 |
+| Time | 2 min 27 s | 3 min 7 s |
+
+The coordinator checked each finding in the code or the guides. All are real and minor.
+
+- **Both:** the setup does not write the mode after a choice of fixed models; the refusal for a wrong host names options that the review commands do not have.
+- **Only `opus`:** a brief that is absent at the checkpoint stops the manual handoff with a raw code; the review preparation and the launch can read different selection files. The second one is older than this job.
+- **Only `sonnet`:** the Codex and OpenCode paragraphs of the dispatch guide are false in automatic mode; one sentence of the guards guide reads as if a refusal belonged to automatic mode only.
+
+`opus` found the two that are in code, by following it outside the diff. `sonnet` found the two that are in guides. No material defect was there to find, as far as both reports and the coordinator's reading of the code show, so this round does not tell which one misses less.
