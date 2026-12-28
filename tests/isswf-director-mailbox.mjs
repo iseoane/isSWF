@@ -336,8 +336,8 @@ try {
       assert.deepEqual(await runHook(directoryArgument, input), { status: 0, stdout: '', stderr: '' });
   }
 
-  // Of two deliveries at the same time, one gets each message. The control counts the messages that a claim by renaming hands over
-  // twice on this platform, which tells whether the pairs really meet.
+  // Of two deliveries at the same time, one gets each message. The control counts how often two renames of one file both succeed
+  // on this platform, which a claim cannot allow; a 0 does not show that the deliveries above never met.
   {
     const { runId, directory } = await start();
     const rounds = 400;
@@ -357,7 +357,7 @@ try {
           () => 0,
         );
       const [first, second] = await Promise.all([claim(), claim()]);
-      twice += first + second - 1;
+      if (first + second === 2) twice += 1;
     }
     console.log(JSON.stringify({ control: 'claim by renaming', platform: process.platform, rounds, twice }));
   }
