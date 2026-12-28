@@ -37,3 +37,31 @@ The coordinator checked each finding in the code or the guides. All are real and
 - **Only `sonnet`:** the Codex and OpenCode paragraphs of the dispatch guide are false in automatic mode; one sentence of the guards guide reads as if a refusal belonged to automatic mode only.
 
 `opus` found the two that are in code, by following it outside the diff. `sonnet` found the two that are in guides. No material defect was there to find, as far as both reports and the coordinator's reading of the code show, so this round does not tell which one misses less.
+
+### Round 2, candidate 04e85d54b70b43c9830d70d8f9c091a1c1f227da
+
+The candidate holds the corrections of both reviewers, made by `sonnet` medium. By rule 6 this round does not compare the reviewers on equal terms.
+
+| | `opus` medium | `sonnet` medium |
+| --- | --- | --- |
+| Verdict | pass | pass |
+| Real findings | 2 | 2 |
+| Material findings | 0 | 0 |
+| Only this one found it | 1 | 1 |
+| False findings | 0 | 0 |
+| Cost | 2.54 USD | 1.54 USD |
+| Tokens | 867,736 | 2,253,402 |
+| Time | 1 min 48 s | 2 min 45 s |
+
+- **Both:** the flow command reads the selection of the checkout that it is given and not the one of the primary checkout. It is older than this job, and J003 corrects it.
+- **Only `opus`:** the Spanish review guide uses a second word for the primary checkout.
+- **Only `sonnet`:** two new tests were not seen failing before the change. The attempt record already said so.
+
+Both confirmed that the six corrections are made.
+
+### The whole job
+
+- Both reviewers passed the job in both rounds and found the same number of real defects, 6 each. Three were found by both. None was material and none was false.
+- In two rounds `opus` cost 5.64 USD and `sonnet` 3.22 USD, 43% less. `sonnet` took about 40% longer: 5 min 53 s against 4 min 15 s.
+- The first attempt already met its acceptance, so no material defect was there to be missed. By the rule above, `sonnet` found as much as `opus` here, and the next step to know more is the exam of I0133 with its known defects. Nothing changes by itself.
+- The job cost 12.36 USD with the reviews of record: 4.85 for the first attempt by `opus`, 1.87 for the correction by `sonnet`, and 5.64 for two reviews. The comparison added 3.22 USD.

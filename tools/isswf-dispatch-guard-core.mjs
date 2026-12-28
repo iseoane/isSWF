@@ -23,7 +23,7 @@ const REVIEWER_AGENT = /^(?:isswf:)?isswf-reviewer$/u;
 const READ_ONLY_AGENT = /^(?:isswf:)?isswf-(?:researcher|planner)$/u;
 const STATE_DIRECTORIES = ['.isswf', '.factory'];
 // Pi has no thinking field: the level is a suffix of the model, and a model id may contain ':' itself.
-const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const PI_LEVELS = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const PATH_CHAR = /[\w.:\\/-]/u;
 const RETROSPECTIVE_PATH = /(?<![\w.-])retrospectives[\\/]([A-Za-z0-9_][\w.-]{0,127})\.md(?![\w-])/u;
 export const BRIEF_PATH =
@@ -131,7 +131,7 @@ export const REVIEWER_AGENTS = {
 };
 
 // The keys of the automatic table: a row for each size and one for hard jobs, and in each row the two roles that work on a job.
-const TABLE_ROWS = [...JOB_SIZES, 'hard'];
+export const TABLE_ROWS = [...JOB_SIZES, 'hard'];
 const TABLE_ROLES = ['isswf-worker', 'isswf-reviewer'];
 
 // The table of a selection in automatic mode, or undefined in fixed mode, where a table is not read. A table with a wrong part is refused whole,
@@ -161,6 +161,20 @@ function automaticTable(selection, label) {
 }
 
 /**
+ * Checks a parsed dispatch-selection.json and returns the table of its automatic mode, or undefined in fixed mode; a refusal names
+ * `label` and the part that is wrong.
+ */
+export function selectionTable(selection, label) {
+  if (!isObject(selection) || selection.schemaVersion !== 1 || !isObject(selection.agents))
+    refuse(2, `${label} needs schemaVersion 1 and an agents object`);
+  return automaticTable(selection, label);
+}
+
+/** The row a job takes: `hard` when its brief says so and `table` has that row, otherwise its size. */
+export const tableRow = (table, brief, size) =>
+  table !== undefined && isHardJob(brief) && Object.hasOwn(table, 'hard') ? 'hard' : size;
+
+/**
  * The choice a parsed dispatch-selection.json gives for one call on `host`: `{ agent, model, effort, choice, row? }`, or a refusal naming `label`.
  * `agents` holds the names of one role, in the order tried. In automatic mode the worker and the reviewer of the job whose `brief` text is given
  * take the entry of its row (`choice` is `automatic` and `row` names it); every other call takes the fixed entry. `override` is the parsed
@@ -171,12 +185,10 @@ function automaticTable(selection, label) {
  * @public
  */
 export function selectionEntry(selection, host, agents, label, { brief, override } = {}) {
-  if (!isObject(selection) || selection.schemaVersion !== 1 || !isObject(selection.agents))
-    refuse(2, `${label} needs schemaVersion 1 and an agents object`);
-  const table = automaticTable(selection, label);
+  const table = selectionTable(selection, label);
   const replaced = override && { ...override, choice: 'override' };
   if (table !== undefined && typeof brief === 'string') {
-    const row = isHardJob(brief) && Object.hasOwn(table, 'hard') ? 'hard' : jobSize(SIZE_LINE.exec(brief)?.[1]);
+    const row = tableRow(table, brief, jobSize(SIZE_LINE.exec(brief)?.[1]));
     const role = agents[0].replace(/^isswf:/u, '');
     const entry = row !== null && Object.hasOwn(table, row) ? table[row][role] : undefined;
     if (entry?.host === host) {

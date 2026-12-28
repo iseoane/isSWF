@@ -50,6 +50,7 @@ The example leaves `agents` empty to be short; keep your fixed entries there.
 - **Who uses it.** Only the worker and the reviewer of a job with a brief. A code-only review, a retrospective, the planner and the researcher use their fixed entries.
 - **Host.** Each entry names its host. A launch with another `--agent` is refused, and the message names the one to use. To stay on another host for one call, for example because a subscription is used up, add an `Override:` line (`--override` in `isswf-review-prepare`); that host needs its own fixed entry in `agents`. `isswf-handoff review` refuses another host too and has no option to stay on it.
 - **Mistakes.** In automatic mode the whole file is checked at each launch. An unknown `mode`, row, role or host, a missing table, or an entry without `host`, `model` or `effort` is refused, and the message names the wrong part. It never falls back to the fixed entry.
+- **Looking again.** `isswf-misses models` shows how the jobs of your project passed their first review with the models in use. The coordinator runs it when an initiative closes in automatic mode ([Look at the models](review.md#look-at-the-models)).
 
 An existing `routes` object is read without error and ignored with a note. For example, `"routes": { "claude": { "isswf:isswf-worker": "pi-launch" } }` no longer changes any route: `pi-launch` is obsolete and has no effect. Existing selection files keep working, and `isswf-setup` no longer writes route entries.
 
