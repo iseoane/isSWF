@@ -31,6 +31,7 @@ Integration: initiative-branch
 ## Proposals
 
 - P1: the setup also asks for a budget as pstack does, which lowers the effort of every role by a fixed number of steps. It serves a small subscription without measuring its allowance. Discarded by the operator on 2026-12-28 ("Ok"): it lowers the effort, and the effort changes the cost little.
+- P2: `isswf-record-new create` refuses a model whose name has a bracket, such as `opus[1m]`, although the selection file accepts it and `isswf dispatch` can launch it. A project that uses such a model cannot create its records with the command. Found by the review V002 of J003; it is older than I0140.
 
 ## J001
 
