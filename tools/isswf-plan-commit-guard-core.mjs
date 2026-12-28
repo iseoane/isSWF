@@ -13,6 +13,7 @@ import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import {
   briefMethodologyProblems,
   briefSectionProblems,
+  briefStartProblems,
   skillPathOf,
   triggerResources,
 } from './isswf-brief-methodology-core.mjs';
@@ -20,6 +21,7 @@ import { changedPathsArgs, checkRecord, homePathViolations, splitChangedPaths } 
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { openProposals } from './isswf-proposals-core.mjs';
+import { VISUAL_SURFACES_FILE } from './isswf-visual-surfaces-core.mjs';
 
 // The same ceiling as tools/isswf-record-check.mjs: a larger record is not checked.
 const MAX_RECORD_CHARS = 1024 * 1024;
@@ -245,33 +247,52 @@ const describe = (path, { code, job, field, line }) =>
 const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
 
 /**
- * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field, and for any new brief, a path inside a user's home directory.
- * It also refuses an `isswf-interview` decline of "acceptance is written" that cites no entry of the initiative's `## Decisions`; the plan is read as the commit would record it, and a plan that cannot be read leaves that rule unjudged.
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new brief, a missing or empty `Impact map` or `Quality inventory` field from size S up and a path inside a user's home directory.
+ * A new brief of an initiative that has no brief at HEAD is also held to `briefStartProblems`, with the plan and the visual surfaces read as the commit would record them.
  * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
  */
 async function briefViolations({ path, text, root, git, read, all }) {
   try {
     if (text.length > MAX_RECORD_CHARS || (await carriedByMerge({ path, text, root, git }))) return [];
     const resources = triggerResources(await read(skillPathOf(import.meta.url)));
-    // The impact map, the quality inventory and the home path rule hold a new brief only; one already committed keeps its older form.
+    const problems = briefMethodologyProblems(text, resources);
+    // The other rules hold a new brief only; one already committed keeps its older form.
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
-    const planPath = `${path.slice(0, path.indexOf('/jobs/'))}/plan.md`;
-    const staged = all ? undefined : await git(['show', `:${planPath}`], root);
-    const plan = all
-      ? await read(`${root}/${planPath}`).catch(() => undefined)
-      : staged.exitCode === 0
-        ? staged.stdout
-        : undefined;
-    const problems = [
-      ...briefMethodologyProblems(text, resources, plan),
-      ...(tracked.exitCode === 0 && !tracked.stdout.trim()
-        ? [...briefSectionProblems(text), ...homePathViolations(text).map(({ code, message }) => `${code}: ${message}`)]
-        : []),
-    ];
+    if (tracked.exitCode === 0 && !tracked.stdout.trim())
+      problems.push(
+        ...briefSectionProblems(text),
+        ...homePathViolations(text).map(({ code, message }) => `${code}: ${message}`),
+        ...(await firstBriefProblems({ path, text, root, git, read, all })),
+      );
     return problems.map((problem) => `${path}: ${problem}`);
   } catch {
     return [];
   }
+}
+
+/** `briefStartProblems` for a new brief whose initiative has no brief at HEAD; [] for every other initiative. */
+async function firstBriefProblems({ path, text, root, git, read, all }) {
+  const initiative = path.slice(0, path.indexOf('/jobs/'));
+  const held = await git(['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', `${initiative}/jobs`], root);
+  if (held.exitCode !== 0 || held.stdout.split('\0').some((other) => BRIEF.test(other))) return [];
+  // '' for a file that the commit does not hold; undefined for a failed lookup, which leaves its rules unjudged.
+  const recorded = async (file) => {
+    if (all) return read(`${root}/${file}`).catch((error) => (error?.code === 'ENOENT' ? '' : undefined));
+    const listing = await git(['ls-files', '--', file], root);
+    if (listing.exitCode !== 0) return undefined;
+    if (!listing.stdout.trim()) return '';
+    const staged = await git(['show', `:${file}`], root);
+    return staged.exitCode === 0 ? staged.stdout : undefined;
+  };
+  const planPath = `${initiative}/plan.md`;
+  const surfacesPath = `${initiative.slice(0, initiative.indexOf('/'))}/${VISUAL_SURFACES_FILE}`;
+  return briefStartProblems({
+    briefText: text,
+    planText: await recorded(planPath),
+    planPath,
+    surfacesText: await recorded(surfacesPath),
+    surfacesPath,
+  });
 }
 
 const isAttemptOrReview = (path) => isRecordPath(path) && RECORD_NAME.test(path.slice(path.lastIndexOf('/') + 1));
@@ -466,6 +487,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       closes = [],
       proposals = [],
       violations = [],
+      briefs = [],
       unresolved = [],
       retrospectives = [],
       nearMisses = [];
@@ -553,7 +575,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
             ? { exitCode: 0, stdout: await read(`${root}/${path}`) }
             : await git(['show', `:${path}`], root);
           if (brief.exitCode === 0)
-            violations.push(...(await briefViolations({ path, text: brief.stdout, root, git, read, all })));
+            briefs.push(...(await briefViolations({ path, text: brief.stdout, root, git, read, all })));
           continue;
         }
         if (!match) continue;
@@ -626,6 +648,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       !closes.length &&
       !proposals.length &&
       !violations.length &&
+      !briefs.length &&
       !unresolved.length &&
       !retrospectives.length &&
       !nearMisses.length
@@ -641,6 +664,9 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`;
     const malformed = violations.length
       ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map((item) => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node <factory-root>/tools/isswf-record-check.mjs\` reports the same violations.`
+      : '';
+    const incomplete = briefs.length
+      ? `isSWF plan commit guard: git commit refused. The commit would record ${briefs.length === 1 ? 'this brief problem' : 'these brief problems'}:\n${briefs.map((item) => `- ${item}`).join('\n')}\nFix this brief or the plan, stage it and commit again.`
       : '';
     const open = closes.map(
       ({ initiative, found }) =>
@@ -663,7 +689,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         `isSWF plan commit guard: git commit refused. The \`## Decisions\` of ${initiative} answers the retrospective in a form \`isswf-status\` does not read:\n${lines.map((line) => `  ${line.trim()}`).join('\n')}\nRewrite it as one of \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`; any text, such as the operator's words, goes after the closing period of the form (\`- Operator 2026-12-20: retrospective skipped at close. Answer: "1 no".\`). Then commit the plan again.`,
     );
     return {
-      deny: `${[unreadable, malformed, ...open, ...undecided, ...unrecorded, ...unreadRetrospective, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+      deny: `${[unreadable, malformed, incomplete, ...open, ...undecided, ...unrecorded, ...unreadRetrospective, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.`,
     };
   } catch {
     return {};

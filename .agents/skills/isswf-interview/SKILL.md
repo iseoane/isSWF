@@ -9,7 +9,7 @@ Close the gaps that would otherwise force an agent to presume, infer or decide s
 
 ## 1. Confirm activation
 
-Run the interview when the operator asks for it, or after the operator accepts the coordinator's one-line proposal. The coordinator proposes it on new features, user-visible behavior changes, concepts missing from the project glossary or unwritten acceptance. An interview is not needed when the specification has no gaps: the agent does not have to presume, infer or decide anything itself. A bug with closed acceptance does not need one. If the operator skips the proposal, continue without proposing it again for the same assignment.
+Run the interview when the operator asks for it, or after the operator accepts the coordinator's one-line proposal. The coordinator proposes it for large or unclear work; the short message it sends [before the first brief](../isswf-coordinator/references/planning.md#before-the-first-brief) of an initiative is not an interview. An interview is not needed when the specification has no gaps: the agent does not have to presume, infer or decide anything itself. A bug with closed acceptance does not need one. If the operator skips the proposal, continue without proposing it again for the same assignment.
 
 ## 2. Investigate before asking
 
@@ -33,6 +33,7 @@ Record the clarified specification in the initiative's canonical plan (`<state>/
 
 - Mark operator answers, including a chosen alternative, as `confirmed by operator`.
 - When the operator stops the interview, record every remaining point as an explicit `assumption` with the recommended answer (for an open gap, the recommended alternative) that will be applied.
+- When the interview comes before the first brief of an initiative, write the answers and assumptions as entries of the plan's [Before the start](../isswf-coordinator/references/planning.md#before-the-first-brief) section.
 - Add new domain terms to the project's glossary files named by its instructions when the assignment authorizes those edits. If the project names none, or the edits are not authorized, list the terms as pending.
 
 Return the confirmed points, the assumptions, any pending glossary terms and any question still open. The coordinator then continues its normal planning with this outcome.

@@ -21,6 +21,214 @@ try {
   const check = (command) =>
     checkPlanCommit({ command, cwd: repo, git, read: async (path) => readFileSync(path, 'utf8') });
 
+  // The first brief of an initiative needs what the operator was asked and told: `## Before the start` in the plan, and the brief's
+  // `Operator sees or pays` line. Every case runs and the failures are reported together, so that none hides another.
+  {
+    const failures = [];
+    const { skillPathOf, triggerResources } = await import(
+      pathToFileURL(join(source, 'tools/isswf-brief-methodology-core.mjs'))
+    );
+    const skill = skillPathOf(pathToFileURL(join(source, 'tools/x.mjs')).href);
+    const resources = triggerResources(readFileSync(skill, 'utf8'));
+    const briefOf = ({
+      line = 'no: wording of an internal message',
+      interview = 'not selected: see Before the start',
+      scope = '',
+    } = {}) =>
+      `# Job brief\n\n## Objective\n\n- Observable outcome: x\n- Size: S, one file.\n${line === null ? '' : `- Operator sees or pays: ${line}\n`}\n## Scope and acceptance\n\n- Impact map: a.\n- Quality inventory: b.\n${scope}- Methodology considered:\n${resources
+        .map((name) => `  - ${name}: ${name === 'isswf-interview' ? interview : 'not selected: no trigger applies.'}`)
+        .join('\n')}\n`;
+    const section = (...entries) => `## Before the start\n\n${entries.join('\n')}\n`;
+    const planOf = (before = '') => good.replace('## J001', `${before}\n## J001`);
+    const assumed = '- 2026-12-28 assumed: the file names stay.';
+    const asked = '- 2026-12-28 asked: which totals are rounded? Answer: "only the last one"';
+    const noQuestions = '- 2026-12-28 no questions: "do not ask me, go on"';
+    const surfaces = JSON.stringify({
+      schemaVersion: 1,
+      surfaces: [{ name: 'web', globs: ['src/ui/**'], route: 'capture it' }],
+    });
+    const scopeNaming = (path) => `- Included paths or behavior: \`${path}\`.\n`;
+
+    // The guard over an index held in memory: one new brief, its plan and the surfaces file, in an initiative with no brief at HEAD.
+    const root = '/project';
+    const BRIEF_PATH = '.factory/initiatives/I0001/jobs/J001/brief-r1.md';
+    const inMemory = async ({ plan = planOf(section(assumed)), brief = briefOf(), surfacesFile, fault }) => {
+      const index = {
+        [BRIEF_PATH]: brief,
+        ...(plan !== null && { '.factory/initiatives/I0001/plan.md': plan }),
+        ...(surfacesFile !== undefined && { '.factory/visual-surfaces.json': surfacesFile }),
+      };
+      const out = (stdout, exitCode = 0) => ({ exitCode, stdout });
+      const fake = async ([name, ...args]) => {
+        if (name === 'rev-parse') return args.includes('--show-toplevel') ? out(`${root}\n`) : out('', 1);
+        if (name === 'diff') return out(`${BRIEF_PATH}\0`);
+        if (name === 'ls-tree') return out('');
+        if (name === 'ls-files') return fault ? out('', 128) : out(args.at(-1) in index ? `${args.at(-1)}\n` : '');
+        const path = args[0].slice(args[0].indexOf(':') + 1);
+        return name === 'show' && args[0].startsWith(':') && path in index ? out(index[path]) : out('', 128);
+      };
+      const read = async (path) => readFileSync(path, 'utf8');
+      return (await checkPlanCommit({ command: 'git commit -m brief', cwd: root, git: fake, read })).deny ?? '';
+    };
+    const accepted = async (name, input) => {
+      const deny = await inMemory(input);
+      if (deny) failures.push(`${name}: refused: ${deny}`);
+    };
+    const refused = async (name, input, ...patterns) => {
+      const deny = await inMemory(input);
+      const missed = patterns.filter((pattern) => !pattern.test(deny));
+      if (missed.length) failures.push(`${name}: expected ${missed.join(' and ')} in: ${deny || '(accepted)'}`);
+    };
+    const forms = [/asked: <question> Answer: "<the operator's words>"/u, /assumed: </u, /no questions: "</u];
+    const noSection = /has no "## Before the start" section above the first job/u;
+
+    await accepted('assumptions, and the operator sees nothing', {});
+    await refused('no section', { plan: planOf() }, noSection, ...forms);
+    // The record check does not judge a brief, so the refusal of one does not send the reader to it.
+    const header = (await inMemory({ plan: planOf() })).split('\n', 1)[0];
+    if (!/this brief[^]*brief or the plan/u.test(await inMemory({ plan: planOf() })) || /record check/u.test(header))
+      failures.push(`the header of a brief refusal: ${header}`);
+    await refused('a plan that the commit leaves out', { plan: null }, /does not hold [^ ]*plan\.md/u, ...forms);
+    await accepted('a failed lookup of the plan', { plan: null, fault: true });
+    await refused('an empty section', { plan: planOf(section()) }, noSection);
+    await refused('a section below the first job', { plan: `${good}\n${section(assumed)}` }, noSection);
+    for (const [name, entry] of [
+      ['another form', '- 2026-12-28 decided: the file names stay.'],
+      ['a bullet with no date', '- assumed: the file names stay.'],
+      ['a wrong date', '- 2026-13-28 assumed: the file names stay.'],
+      ['a date in another order', '- 28-12-2026 assumed: the file names stay.'],
+      ['a question with no answer', '- 2026-12-28 asked: which totals are rounded?'],
+      ['an empty answer', '- 2026-12-28 asked: which totals are rounded? Answer: ""'],
+      ['an empty assumption', '- 2026-12-28 assumed:'],
+      ['empty words', '- 2026-12-28 no questions: " "'],
+      ['words with no quotes', '- 2026-12-28 no questions: go on'],
+      ['a placeholder assumption', '- 2026-12-28 assumed: <what the coordinator takes as given>'],
+      ['a placeholder answer', '- 2026-12-28 asked: which totals? Answer: "<the operator\'s words>"'],
+      ['a placeholder question', '- 2026-12-28 asked: <question> Answer: "yes"'],
+    ]) {
+      // The good entry is first, so the faulty bullet is on the second line of the section and nothing else refuses.
+      const plan = planOf(section(assumed, entry));
+      const line = plan.split('\n').indexOf(entry) + 1;
+      await refused(name, { plan }, new RegExp(`plan\\.md line ${line}\\b`, 'u'), ...forms);
+    }
+    await accepted('a wrapped entry, any case and code marks', {
+      brief: briefOf({ line: 'Yes: the totals on the page' }),
+      plan: planOf(
+        section(
+          '- 2026-12-28 ASKED: which totals are\n  rounded? ANSWER: “only the\n  last one”.',
+          '- 2026-12-28 Assumed: `<state>/x.json` stays.',
+        ),
+      ),
+    });
+    await accepted('a CRLF brief and plan', {
+      brief: briefOf({ line: 'yes: the totals' }).replace(/\n/gu, '\r\n'),
+      plan: planOf(section(asked)).replace(/\n/gu, '\r\n'),
+    });
+    await refused(
+      'a CRLF plan with a fault',
+      { plan: planOf(section('- 2026-12-28 assumed:')).replace(/\n/gu, '\r\n') },
+      /plan\.md line \d+/u,
+    );
+
+    const lineForms = [/- Operator sees or pays: yes: <what>/u, /- Operator sees or pays: no: <reason>/u];
+    for (const [name, line] of [
+      ['no line', null],
+      ['a line with no value', ''],
+      ['the placeholder of a line', '`<yes: what, or no: the reason>`.'],
+      ['yes with nothing', 'yes:'],
+      ['no with a placeholder reason', 'no: <reason>'],
+      ['another word', 'maybe: later'],
+    ])
+      await refused(name, { brief: briefOf({ line }) }, ...lineForms);
+
+    const paying = briefOf({ line: 'yes: a second model' });
+    const unanswered = /neither an answered question nor a "no questions" entry/u;
+    await refused('yes with only assumptions', { brief: paying }, unanswered);
+    await accepted('yes with an answer', { brief: paying, plan: planOf(section(asked)) });
+    await accepted('yes with no questions', { brief: paying, plan: planOf(section(noQuestions)) });
+
+    const touching = briefOf({ scope: scopeNaming('src/ui/totals.tsx:12-20') });
+    await refused(
+      'a path of a visual surface with a line number, and the line says no',
+      { brief: touching, surfacesFile: surfaces },
+      /src\/ui\/totals\.tsx/u,
+      /"web"/u,
+      unanswered,
+    );
+    await accepted('a path of a visual surface, answered', {
+      brief: touching,
+      surfacesFile: surfaces,
+      plan: planOf(section(asked)),
+    });
+    await accepted('a path named only as excluded', {
+      brief: briefOf({ scope: '- Explicit exclusions: none of\n  - `src/ui/totals.tsx`.\n' }),
+      surfacesFile: surfaces,
+    });
+    await accepted('a path outside every surface', {
+      brief: briefOf({ scope: scopeNaming('src/totals.ts') }),
+      surfacesFile: surfaces,
+    });
+    await accepted('no surfaces file', { brief: touching });
+    await accepted('a malformed surfaces file', { brief: touching, surfacesFile: '{ "surfaces": [' });
+
+    const decline = /isswf-interview: not selected: see Before the start/u;
+    await refused(
+      'a decline with its own reason',
+      { brief: briefOf({ interview: 'not selected: settled.' }) },
+      decline,
+    );
+    await accepted('a selected interview', { brief: briefOf({ interview: 'selected: the work is large.' }) });
+    const shipped = readFileSync(join(source, '.factory/templates/job-brief.md'), 'utf8');
+    await refused('the template as it ships', { brief: shipped }, ...lineForms, /line has no value/u);
+
+    // With real Git: what HEAD holds, the working tree of -a and a merge.
+    const dir = join(temp, 'start');
+    const jobs = join(dir, '.factory/initiatives/I0001/jobs');
+    mkdirSync(join(jobs, 'J001'), { recursive: true });
+    initRepository(dir, ['-b', 'main']);
+    run(dir, 'config', 'user.email', 't@example.invalid');
+    run(dir, 'config', 'user.name', 'T');
+    const planFile = join(dir, '.factory/initiatives/I0001/plan.md');
+    writeFileSync(planFile, planOf());
+    run(dir, 'add', '-A');
+    run(dir, 'commit', '-qm', 'plan');
+    const expect = async (name, command, pattern) => {
+      const read = async (path) => readFileSync(path, 'utf8');
+      const deny = (await checkPlanCommit({ command, cwd: dir, git, read })).deny ?? '';
+      if (pattern ? !pattern.test(deny) : deny) failures.push(`${name}: ${deny || '(accepted)'}`);
+    };
+    const first = join(jobs, 'J001/brief-r1.md');
+    writeFileSync(first, briefOf());
+    writeFileSync(planFile, planOf(section(assumed)));
+    run(dir, 'add', '-A');
+    await expect('brief and plan staged together', 'git commit -m brief');
+    run(dir, 'reset', '-q');
+    run(dir, 'add', first);
+    await expect('the section only in the working tree, not committed', 'git commit -m brief', noSection);
+    await expect('the section in the working tree, committed with -a', 'git commit -am brief');
+    writeFileSync(planFile, planOf());
+
+    // A brief that a merge carries is not checked.
+    const old = briefOf({ line: null, interview: 'not selected: acceptance is written.' });
+    writeFileSync(first, old);
+    run(dir, 'checkout', '-q', '-b', 'side');
+    run(dir, 'add', '-A');
+    run(dir, 'commit', '-qm', 'side', '--no-verify');
+    run(dir, 'checkout', '-q', 'main');
+    run(dir, 'merge', '-q', '--no-ff', '--no-commit', 'side');
+    await expect('a brief that a merge carries', 'git commit -m merge');
+
+    // Once a brief of the initiative is at HEAD, no later brief or revision is held to the rule, nor refused for "acceptance is written".
+    run(dir, 'commit', '-qm', 'merge', '--no-verify');
+    mkdirSync(join(jobs, 'J002'), { recursive: true });
+    for (const path of [join(jobs, 'J002/brief-r1.md'), join(jobs, 'J001/brief-r2.md')]) {
+      writeFileSync(path, old);
+      run(dir, 'add', '-A');
+      await expect(`a later brief (${path.slice(jobs.length + 1)})`, 'git commit -m later');
+    }
+    assert.deepEqual(failures, [], 'the first brief of an initiative');
+  }
+
   // A staged plan that parses passes; one the parser refuses is refused with its error and line.
   writeFileSync(planPath, good.replace('Prepare.', 'Dispatch.'));
   run(repo, 'add', '-A');
@@ -275,10 +483,10 @@ try {
     const sections =
       '- Impact map: consumers a, guards b, helpers c, tests d.\n- Quality inventory:\n  - lint: none configured.\n';
     const considered = (lines, tail = sections, size = 'M') =>
-      `# Job brief\n\n- Size: ${size}, one line.\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n${tail}`;
+      `# Job brief\n\n- Size: ${size}, one line.\n- Operator sees or pays: no: a test brief.\n\n## Scope and acceptance\n\n- Acceptance criteria: x\n- Methodology considered:\n${lines.join('\n')}\n- Required engineering references: x\n${tail}`;
     const full = names.map(
       (name) =>
-        `  - ${name}: ${name === 'isswf-tdd' ? 'selected: a cheap seam exists.' : 'not selected: no trigger applies.'}`,
+        `  - ${name}: ${name === 'isswf-tdd' ? 'selected: a cheap seam exists.' : name === 'isswf-interview' ? 'not selected: see Before the start' : 'not selected: no trigger applies.'}`,
     );
     assert.deepEqual(briefMethodologyProblems(considered(full), names), []);
     assert.deepEqual(
@@ -337,91 +545,14 @@ try {
       'an unstated size is not exempt',
     );
 
-    // An interview declined with "acceptance is written" cites an operator decision: `Decisions` and the date of an entry of the plan's `## Decisions`.
-    const plan =
-      '# I0001: x\n\n## Decisions\n\n- 2026-12-18: Operator accepted the acceptance text.\n- 2026-12-19: Another.\n\n## Jobs\n\n- 2026-12-20: not a decision.\n';
-    const declining = (reason) =>
-      full.map((line) =>
-        line.startsWith('  - isswf-interview:') ? `  - isswf-interview: not selected: ${reason}` : line,
-      );
-    const problemsFor = (reason, planText = plan) =>
-      briefMethodologyProblems(considered(declining(reason)), names, planText);
-    const refusal =
-      'the isswf-interview decline "acceptance is written" cites no operator decision: cite one from the plan\'s ## Decisions (Decisions YYYY-MM-DD) or offer the interview to the operator';
-    assert.deepEqual(problemsFor('acceptance is written.'), [refusal]);
-    assert.deepEqual(
-      problemsFor('Acceptance Is Written, see the plan.'),
-      [refusal],
-      'the reason is matched in any case',
-    );
-    assert.deepEqual(problemsFor('acceptance is written; Decisions 2026-12-18.'), [], 'a cited Decisions entry passes');
-    assert.deepEqual(
-      problemsFor('acceptance is written (plan decisions of 2026-12-19)'),
-      [],
-      'the word and the date are matched in any case',
-    );
-    assert.deepEqual(
-      problemsFor('acceptance is written; Decisions 2026-12-21.'),
-      [refusal],
-      'a date with no entry is refused',
-    );
-    assert.deepEqual(
-      problemsFor('acceptance is written; Decisions 2026-12-20.'),
-      [refusal],
-      'a dated line outside ## Decisions is no entry',
-    );
-    assert.deepEqual(
-      problemsFor('acceptance is written; see 2026-12-18.'),
-      [refusal],
-      'a date without the word Decisions is refused',
-    );
-    assert.deepEqual(
-      problemsFor('acceptance is written; Decisions 2026-12-18 and 2026-12-21.'),
-      [refusal],
-      'every cited date needs its entry',
-    );
-    assert.deepEqual(problemsFor('the operator accepted it.'), [], 'another reason is not judged');
-    assert.deepEqual(
-      briefMethodologyProblems(considered(declining('acceptance is written.')), names),
-      [],
-      'an unreadable plan fails open',
-    );
-    assert.deepEqual(
-      briefMethodologyProblems(
-        considered(
-          full.map((line) =>
-            line.startsWith('  - isswf-interview:') ? '  - isswf-interview: selected: acceptance is written.' : line,
-          ),
-        ),
-        names,
-        plan,
-      ),
-      [],
-      'a selected interview is unchanged',
-    );
-    assert.deepEqual(
-      briefMethodologyProblems(
-        considered(declining('acceptance is written; Decisions 2026-12-18.')).replace(/\n/gu, '\r\n'),
-        names,
-        plan.replace(/\n/gu, '\r\n'),
-      ),
-      [],
-      'a CRLF brief and plan parse the same',
-    );
-    assert.deepEqual(
-      briefMethodologyProblems(
-        considered(declining('acceptance is written.')).replace(/\n/gu, '\r\n'),
-        names,
-        plan.replace(/\n/gu, '\r\n'),
-      ),
-      [refusal],
-      'a CRLF brief is refused the same',
-    );
-
     const briefDir = join(repo, '.factory/initiatives/I0001/jobs/J001');
     const briefPath = join(briefDir, 'brief-r1.md');
     mkdirSync(briefDir, { recursive: true });
     const commitBrief = async (lines, tail, size) => {
+      writeFileSync(
+        planPath,
+        `${good.replace('## J001', '## Before the start\n\n- 2026-12-28 assumed: x.\n\n## J001')}`,
+      );
       writeFileSync(briefPath, considered(lines, tail, size));
       run(repo, 'add', '-A');
       return check('git commit -m brief');
@@ -445,27 +576,6 @@ try {
       (await commitBrief(full, '', 'XS, wording')).deny,
       undefined,
       'an XS brief is committed without the sections',
-    );
-    // The guard reads the staged plan of the brief's initiative, which has the 2026-12-18 entry.
-    const planWith = (text) => {
-      writeFileSync(planPath, `${good}\n## Decisions\n\n${text}\n`);
-    };
-    planWith('- 2026-12-18: Operator accepted it.');
-    const uncited = await commitBrief(declining('acceptance is written.'));
-    assert.match(
-      uncited.deny ?? '',
-      /brief-r1\.md[^]*cites no operator decision/u,
-      'an uncited interview decline is refused at commit',
-    );
-    assert.match(
-      (await commitBrief(declining('acceptance is written; Decisions 2026-12-21.'))).deny ?? '',
-      /cites no operator decision/u,
-      'a date with no entry is refused at commit',
-    );
-    assert.equal(
-      (await commitBrief(declining('acceptance is written; Decisions 2026-12-18.'))).deny,
-      undefined,
-      'a cited entry passes at commit',
     );
     run(repo, 'reset', '-q', '--hard');
     mkdirSync(briefDir, { recursive: true });

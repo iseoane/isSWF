@@ -43,6 +43,7 @@ Write a concise brief. Link earlier briefs, the plan and prior reports instead o
 
 - When the task changes a documented contract in the isSWF source checkout, require the change to add the old statement to `tooling/quality/stale-statements.json` so `tests/stale-statements.mjs` searches every packaged text for it.
 - For each required resource, require the attempt template's `Required-resource consumption` entry. When a child tool-call trace is available, the coordinator may verify resource reads and record only resource → observed/self-reported; Pi session records and Claude `claude -p` stream-json may expose reads depending on host/path. A missing trace leaves consumption self-reported, not failed. Do not retain transcripts or secrets.
+- In `## Objective`, the `Operator sees or pays` line; the first brief of an initiative also needs the records of [Before the first brief](planning.md#before-the-first-brief).
 - Methodology considered: one nested bullet for every resource of the [trigger table](../SKILL.md#optional-methodology-triggers), `selected` or `not selected: <reason>`; the commit guard refuses a brief that omits one. This records a decision; it does not require loading anything.
 - Implementation units, each with its outcome, scope, dependency, check, and commit point.
 
