@@ -83,13 +83,13 @@ None.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: M, one new reading of the records and two instructions that use it
 - Objective: The models and efforts of the worker are looked at again with the results of the project itself
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J003/brief-r2.md)
 - Blocker: None.
-- Next step: Close it; it is merged into the initiative branch at 27fa55bf.
+- Next step: None.
 
 ### Acceptance
 
@@ -100,6 +100,8 @@ None.
 ### Evidence
 
 None.
+- V001 and V002 pass (opus medium), job tier stamped at d839d512; merge risk: medium
+- merge risk: medium (V002)
 
 ## J004
 
