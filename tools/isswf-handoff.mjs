@@ -206,14 +206,8 @@ async function stampState({ root, state, commit, gitExecutable }) {
  * of the `judged` change set,
  * the stamp store's answer for the candidate, and the brief's named checks against the checks block. `{ floors, line }`.
  */
-async function handoffFloors({ git, brief, guideBlob, judged, stamp, block }) {
+async function handoffFloors({ git, briefText, guideBlob, judged, stamp, block }) {
   const guide = guideBlob ? git(['cat-file', 'blob', guideBlob]) : '';
-  let briefText = '';
-  try {
-    briefText = git(['show', `${brief.checkpoint}:${brief.path}`]);
-  } catch {
-    /* an unreadable brief names no check */
-  }
   const floors = riskFloors({
     ...judged,
     globs: personGlobs(guide),
@@ -700,7 +694,7 @@ async function writeHandoff({
       ? undefined
       : await handoffFloors({
           git,
-          brief: fields.brief,
+          briefText: brief,
           guideBlob: blobAt(git, base, 'REVIEW.md'),
           judged,
           stamp,
