@@ -1163,6 +1163,9 @@ try {
   await refuses(otherHost, 'reviewer-host-differs', 'a host the row does not name');
   assert.equal(otherHost.expected, 'codex');
   assert.match(otherHost.detail, /hard/u);
+  // Both options it names are options of this command, and each one is followed below.
+  assert.deepEqual(otherHost.detail.match(/--[a-z-]+/gu), ['--host', '--override']);
+  assert.match(otherHost.detail, /--host codex.*stay on claude.*fixed entry for claude/u);
   await refuses(automatic('automatic-bad', { '--override': 'model=x' }), 'invalid-override', 'a malformed override');
   await refuses(
     automatic('automatic-lines', { '--override': 'model=x effort=low\nOverride: model=y effort=low' }),
@@ -1183,6 +1186,20 @@ try {
     assert.equal((await readFile(made.taskFile, 'utf8')).split('\n').includes(overridden), line, `${name}: the task`);
     await rm(made.record);
   }
+  // A job worktree holds the selection of its own commit; the review takes the file of the primary checkout, as the launch does.
+  const jobTree = join(temp, 'job-tree');
+  git(root, 'worktree', 'add', '-q', '--detach', jobTree, hardCheckpoint);
+  assert.equal(
+    JSON.parse(await readFile(join(jobTree, '.factory/dispatch-selection.json'), 'utf8')).mode,
+    undefined,
+    'the worktree still holds fixed models',
+  );
+  const fromTree = automatic('automatic-tree', { '--project': jobTree });
+  assert.equal(fromTree.code, 'reviewer-host-differs', JSON.stringify(fromTree));
+  const onRow = automatic('automatic-tree-row', { '--project': jobTree, '--host': 'codex' });
+  assert.equal(onRow.ok, true, JSON.stringify(onRow));
+  assert.ok((await readFile(onRow.record, 'utf8')).includes('requested `row-model`/`medium`'));
+  git(root, 'worktree', 'remove', '--force', jobTree);
   await write('.factory/dispatch-selection.json', claudeSelection);
 
   // `--selection` names the reviewer's model and effort for this review: the record states them and the printed command carries the same file.

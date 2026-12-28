@@ -2610,6 +2610,8 @@ else process.stdin.on('end', () => process.exit(7));
         );
         assert.equal(wrongHost.code, 'selection-refused');
         assert.match(wrongHost.message, /--agent pi/u);
+        assert.deepEqual(wrongHost.message.match(/--[a-z-]+/gu), ['--agent'], 'it names only options of the dispatch');
+        assert.match(wrongHost.message, /`Override:` line.*stay on claude.*fixed entry for claude/u);
         assert.equal(await exists(recordDirFor('automatic-other-host')), false, 'a wrong host writes no record');
         await launched(
           'automatic-override',
