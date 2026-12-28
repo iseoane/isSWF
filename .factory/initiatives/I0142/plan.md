@@ -52,13 +52,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M (a small change, but of a guard and of how it reads Windows paths)
 - Objective: On Windows the guards know the directory of a `gh pr create` or `gh pr merge` after a `cd C:\repo` without quotes
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Merged into the initiative branch; close it once the CI of the pull request is green.
+- Next step: None.
 
 ### Acceptance
 
@@ -68,7 +68,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- job tier passed at a6bdd1ac; V001 and V002 pass; isswf-command-guard and the gate tests passed on Windows at 96791848 (run 52302347073), which failed only in isswf-director-mailbox, the defect of J003
+- merge risk: medium (V002)
 
 ## J003
 
