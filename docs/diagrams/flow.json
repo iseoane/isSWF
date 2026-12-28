@@ -1073,8 +1073,8 @@
             "es": "¿Es este el último trabajo de la iniciativa?"
           },
           "yes": {
-            "en": "The coordinator closes it by hand, in order: merge the code (by default through the initiative’s pull request, on green CI), record the close verification, bring each open proposal to you for a decision, mark the job completed and push that records-only commit. It ends with a one-line offer of a retrospective.",
-            "es": "El coordinador lo cierra a mano, por orden: fusiona el código (por defecto mediante la pull request de la iniciativa, con la integración continua en verde), registra la verificación de cierre, te presenta cada propuesta abierta para que decidas, marca el trabajo como completado y sube ese commit de solo registros. Termina con una línea que ofrece una retrospectiva."
+            "en": "The coordinator closes it by hand, in order: merge the code (by default through the initiative’s pull request, on green CI), record the close verification, bring each open proposal to you for a decision, mark the job completed, push that records-only commit and remove the old temporary folders that interrupted runs left. It ends with a one-line offer of a retrospective.",
+            "es": "El coordinador lo cierra a mano, por orden: fusiona el código (por defecto mediante la pull request de la iniciativa, con la integración continua en verde), registra la verificación de cierre, te presenta cada propuesta abierta para que decidas, marca el trabajo como completado, sube ese commit de solo registros y borra las carpetas temporales antiguas que dejaron las ejecuciones interrumpidas. Termina con una línea que ofrece una retrospectiva."
           },
           "no": {
             "en": "The job is integrated and the coordinator moves to the next eligible one.",

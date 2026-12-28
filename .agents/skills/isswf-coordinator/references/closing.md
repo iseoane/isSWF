@@ -15,7 +15,7 @@ The last job is the one whose close would complete every job. `isswf-integrate i
 
 4. **Edit the plan.** Set the last job `completed`, `Next step: None.`, `Blocker: None.`, and fill its `### Evidence` (the review, the merged pull request and the green CI run). Keep other jobs' state as it is.
 5. **Commit once.** Stage only the plan and `close-verification.json` and commit them alone (a pathspec, `-a` or a `git add` in the same command counts tracked changes outside `<state directory>/initiatives/`, and the guard refuses them). The plan commit guard allows the commit only when the record is valid and its `head` is at or after the newest commit outside `<state directory>/initiatives/`.
-6. **Push the records-only commit** to the base under the records-only grant, then remove the job's worktree and branch only under the operator's explicit authorization (see [durable work](../../../../docs/durable-work.md)).
+6. **Push the records-only commit** to the base under the records-only grant, then remove the job's worktree and branch only under the operator's explicit authorization (see [durable work](../../../../docs/durable-work.md)). Then run `node <factory-root>/tools/isswf-temp-clean.mjs`, which removes the old temporary folders that killed runs of isSWF left (`docs/en/verification.md`, "Leftover temporary folders"). A folder that it keeps or cannot remove does not stop the close: name each entry of `failed` in the close report, and do not remove it another way.
 
 7. **Write the close report.**
    - Include the lines that [What to look at yourself](../../isswf-pr/references/pr-description.md#what-to-look-at-yourself) defines, updated with anything found after the pull request opened.

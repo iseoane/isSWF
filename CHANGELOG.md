@@ -2,6 +2,10 @@
 
 What changes for a user of isSWF, newest first. The [releases page](https://github.com/iseoane/isSWF/releases) holds the archives and the notes of each release, including the ones older than the first entry here.
 
+## Unreleased
+
+- Closing an initiative removes the old temporary folders that interrupted runs of isSWF left, and you can do it yourself with `isswf-temp-clean`. It removes only folders named as isSWF names its own, in which nothing changed for six hours and that no process uses, and it lists what it removed, kept and could not remove.
+
 ## 1.14.4 (2026-12-27)
 
 - A reviewer with bound evidence can search the commit it reviews. The new `search` tool takes a fixed text and returns the files whose path holds it and the lines that hold it, in a short result that says what it leaves out. Before, the reviewer had to guess the path of a file and could not check where else a name or a text was used.
