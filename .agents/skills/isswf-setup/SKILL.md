@@ -35,6 +35,8 @@ After the roles are settled, ask once which of two modes the project uses. Skip 
 - **Fixed models** (recommended for a small subscription, and the default): each role always uses the model accepted above. You can foresee the use, because a large job does not move to a more expensive model by itself.
 - **Automatic choice**: the worker and the reviewer of a job use the model of a table, by the size of the job (XS, S, M or L) or because it is a hard job: one whose result depends mainly on choosing a data shape, a contract or a boundary, or that changes a guard, a permission or a launch together with a host or platform boundary. In the isSWF project, with the same worker and reviewer, 81% of the S jobs and 48% of the M jobs passed their first review, so some jobs can gain from a stronger model. It uses more of the subscription, and only models that you approve. The planner and the researcher keep their fixed models.
 
+When a project with reviewed jobs changes to the automatic choice, first run `node <factory-root>/tools/isswf-misses.mjs models --project <absolute project path> --all` and show its groups before the table (`docs/en/review.md`, "Look at the models"). It reads records only. For `not-enough-data`, or no group, say that the project's own results do not yet say anything and show the table as it is. When `ok` is false, report its `message`. The counts judge the worker only; for another reviewer, suggest an exam with known defects.
+
 For the automatic choice, show this first table and ask the operator to accept it or change it:
 
 | Job | Worker | Reviewer |
