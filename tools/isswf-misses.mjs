@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildAcceptance, DEFAULT_ACCEPTANCE } from './isswf-acceptance-core.mjs';
@@ -9,21 +10,25 @@ import { skillPathOf, triggerResources } from './isswf-brief-methodology-core.mj
 import { buildLedger } from './isswf-ledger-core.mjs';
 import { buildMethodologyUsage } from './isswf-methodology-usage-core.mjs';
 import { detectMisses } from './isswf-misses-core.mjs';
-import { stateDirectory } from './project-state.mjs';
+import { buildModelLook } from './isswf-models-core.mjs';
+import { attemptUsages } from './isswf-run-usage-core.mjs';
+import { nodeFs } from './isswf-snapshot.mjs';
+import { primaryCheckout, stateDirectory } from './project-state.mjs';
 
 const INITIATIVE = /^I\d+$/u;
 const USAGE =
-  'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--window-days <n>] [--write] | ledger --project <abs> [--initiative <ID>]... | methodology --project <abs> [--initiative <ID>]... | acceptance --project <abs> [--init]';
+  'usage: isswf-misses.mjs detect --project <abs> --initiative <ID> [--runs <file.json>] [--window-days <n>] [--write] | ledger --project <abs> [--initiative <ID>]... | methodology --project <abs> [--initiative <ID>]... | acceptance --project <abs> [--init] | models --project <abs> [--all]';
 
 function parseArgs(argv) {
   const [command, ...parts] = argv;
   const ledger = command === 'ledger' || command === 'methodology';
   const acceptance = command === 'acceptance';
-  if (!ledger && !acceptance && command !== 'detect') throw new Error(USAGE);
+  const models = command === 'models';
+  if (!ledger && !acceptance && !models && command !== 'detect') throw new Error(USAGE);
   const args = {};
   const accepts = (flag) => {
     if (['--runs', '--window-days'].includes(flag) && command !== 'detect') return false;
-    if (flag === '--initiative' && acceptance) return false;
+    if (flag === '--initiative' && (acceptance || models)) return false;
     if (flag === '--initiative' && ledger) return true;
     return !Object.hasOwn(args, flag);
   };
@@ -31,6 +36,7 @@ function parseArgs(argv) {
     const flag = parts[i];
     if (flag === '--write' && command === 'detect') args.write = true;
     else if (flag === '--init' && acceptance) args.init = true;
+    else if (flag === '--all' && models) args.all = true;
     else if (
       ['--project', '--initiative', '--runs', '--window-days'].includes(flag) &&
       parts[i + 1] !== undefined &&
@@ -47,11 +53,11 @@ function parseArgs(argv) {
     args['--project'] === undefined ||
     !isAbsolute(args['--project']) ||
     !initiatives.every((id) => INITIATIVE.test(id)) ||
-    (!ledger && !acceptance && !initiatives.length) ||
+    (!ledger && !acceptance && !models && !initiatives.length) ||
     (acceptance && initiatives.length)
   )
     throw new Error(USAGE);
-  return { ...args, ledger, methodology: command === 'methodology', acceptance, initiatives };
+  return { ...args, ledger, methodology: command === 'methodology', acceptance, models, initiatives };
 }
 
 const git = (root) => (argv) => {
@@ -131,12 +137,46 @@ const stateReader = (directory) => ({
   list: (path) => readdir(join(directory, path)).catch(() => null),
 });
 
+// The records are those of `root`; the selection is the one of its primary checkout, which a launch from any worktree reads.
+async function modelLook(root, state, all) {
+  const primary = await primaryCheckout(root, async (argv) => {
+    const { exitCode, stdout } = git(root)(argv);
+    if (exitCode !== 0) throw new Error('git-failed');
+    return stdout;
+  });
+  const label = `${state}/dispatch-selection.json`;
+  let selection;
+  try {
+    selection = JSON.parse(await readFile(join(primary, label), 'utf8'));
+  } catch {
+    throw Object.assign(new Error(`${label} is missing or is not valid JSON`), { code: 'invalid-selection' });
+  }
+  const home = homedir();
+  const options = {
+    fs: nodeFs,
+    claudeDir: process.env.CLAUDE_CONFIG_DIR || join(home, '.claude'),
+    piDir: process.env.PI_CODING_AGENT_DIR || join(home, '.pi', 'agent'),
+    piAcpMap: join(home, '.pi', 'pi-acp', 'session-map.json'),
+    project: primary,
+    home,
+  };
+  return buildModelLook({
+    ...stateReader(join(root, state)),
+    selection,
+    label,
+    now: new Date(),
+    usagesOf: (text) => attemptUsages(text, options),
+    all,
+  });
+}
+
 async function run(argv) {
   const args = parseArgs(argv);
   const root = resolve(args['--project']);
   const state = stateDirectory(root);
   // A mistyped or uninitialised project fails with `state-not-found` instead of growing a new tree.
   if (!(await lstat(join(root, state)).catch(() => undefined))?.isDirectory()) throw new Error('state-not-found');
+  if (args.models) return modelLook(root, state, args.all);
   if (args.ledger) {
     const reader = stateReader(join(root, state));
     if (args.methodology)
@@ -171,6 +211,11 @@ export async function cliResult(argv) {
     const out = await run(argv);
     return { exitCode: out.ok === false ? 1 : 0, out, text: JSON.stringify(out) };
   } catch (error) {
+    // A wrong selection file or look line is named, so the user can correct it.
+    if (error.code === 'invalid-selection' || error.code === 'invalid-last-look') {
+      const out = { ok: false, code: error.code, message: error.message };
+      return { exitCode: 1, out, text: JSON.stringify(out) };
+    }
     const invalid = ['state-not-found', 'invalid-runs', 'invalid-acceptance'];
     const code =
       error.message === USAGE

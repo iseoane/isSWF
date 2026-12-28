@@ -318,7 +318,7 @@ export async function flowFacts({
     stamped = fault ? undefined : unstamped === undefined;
   }
   const selection = await maybe(async () =>
-    JSON.parse(await readFile(join(project, ...`${stateDir}/dispatch-selection.json`.split('/')), 'utf8')),
+    JSON.parse(await readFile(join(primary, ...`${stateDir}/dispatch-selection.json`.split('/')), 'utf8')),
   );
   const { hosts: reviewerHosts, fault: selectionFault } = reviewerHostsOf(selection, briefText);
 
