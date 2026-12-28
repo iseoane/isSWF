@@ -33,6 +33,7 @@ Record the clarified specification in the initiative's canonical plan (`<state>/
 
 - Mark operator answers, including a chosen alternative, as `confirmed by operator`.
 - When the operator stops the interview, record every remaining point as an explicit `assumption` with the recommended answer (for an open gap, the recommended alternative) that will be applied.
+- When the interview comes before the first brief of an initiative, write the answers and assumptions as entries of the plan's [Before the start](../isswf-coordinator/references/planning.md#before-the-first-brief) section.
 - Add new domain terms to the project's glossary files named by its instructions when the assignment authorizes those edits. If the project names none, or the edits are not authorized, list the terms as pending.
 
 Return the confirmed points, the assumptions, any pending glossary terms and any question still open. The coordinator then continues its normal planning with this outcome.

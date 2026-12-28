@@ -110,7 +110,7 @@ function touchedSurface(briefText, surfacesText) {
 /**
  * The problems with the first brief of an initiative: the plan's `## Before the start` entries, the brief's `Operator sees or pays` line,
  * the operator's answer when the line says `yes` or the scope touches a visual surface, and the form of an `isswf-interview` decline.
- * An undefined `planText` leaves the rules that read the plan unjudged. Whether the line is right, a question is good or an assumption is missing stays a judgment.
+ * An empty `planText` is a plan that the commit does not hold; an undefined one leaves the rules that read the plan unjudged. Whether the line is right, a question is good or an assumption is missing stays a judgment.
  */
 export function briefStartProblems({ briefText, planText, planPath, surfacesText, surfacesPath }) {
   const problems = [];
@@ -128,7 +128,11 @@ export function briefStartProblems({ briefText, planText, planPath, surfacesText
 
   if (planText === undefined) return problems;
   const entries = startEntries(planText);
-  if (!entries.length)
+  if (!planText)
+    problems.push(
+      `the commit does not hold ${planPath}: write or stage it, with a "## Before the start" section above the first job that has one bullet for each assumption and question: ${FORMS}`,
+    );
+  else if (!entries.length)
     problems.push(
       `${planPath} has no "## Before the start" section above the first job with an entry: send the operator your assumptions and questions, then record one bullet for each: ${FORMS}`,
     );

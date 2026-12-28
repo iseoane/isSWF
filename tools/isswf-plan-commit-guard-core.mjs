@@ -275,8 +275,12 @@ async function firstBriefProblems({ path, text, root, git, read, all }) {
   const initiative = path.slice(0, path.indexOf('/jobs/'));
   const held = await git(['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', `${initiative}/jobs`], root);
   if (held.exitCode !== 0 || held.stdout.split('\0').some((other) => BRIEF.test(other))) return [];
+  // '' for a file that the commit does not hold; undefined for a failed lookup, which leaves its rules unjudged.
   const recorded = async (file) => {
-    if (all) return read(`${root}/${file}`).catch(() => undefined);
+    if (all) return read(`${root}/${file}`).catch((error) => (error?.code === 'ENOENT' ? '' : undefined));
+    const listing = await git(['ls-files', '--', file], root);
+    if (listing.exitCode !== 0) return undefined;
+    if (!listing.stdout.trim()) return '';
     const staged = await git(['show', `:${file}`], root);
     return staged.exitCode === 0 ? staged.stdout : undefined;
   };

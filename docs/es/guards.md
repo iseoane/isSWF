@@ -144,8 +144,8 @@ La misma comprobación rechaza un commit que añada un brief de trabajo nuevo de
 
 Al primer brief de una iniciativa se le exige además lo que el coordinador te contó y preguntó antes de empezar el trabajo ([Before the first brief](../../.agents/skills/isswf-coordinator/references/planning.md#before-the-first-brief)). Se aplica a un brief nuevo de una iniciativa que no tiene ningún brief en `HEAD`, así que quedan exentos un brief posterior, una revisión nueva de uno antiguo y toda iniciativa que ya tenga un brief. El plan se lee como lo registraría el commit. La guarda rechaza el commit cuando:
 
-- el plan no tiene una sección `## Before the start` por encima de su primer trabajo con al menos una viñeta;
-- una viñeta de esa sección no es `- YYYY-MM-DD asked: <pregunta> Answer: "<las palabras del operador>"`, `- YYYY-MM-DD assumed: <texto>` ni `- YYYY-MM-DD no questions: "<las palabras del operador>"`, con una fecha real y ningún valor vacío o `<...>`; las palabras se leen en cualquier caso, las líneas siguientes deben ir sangradas y el rechazo nombra la línea;
+- el commit no contiene el plan, o el plan no tiene una sección `## Before the start` por encima de su primer trabajo con al menos una viñeta;
+- una viñeta de esa sección no es `- YYYY-MM-DD asked: <pregunta> Answer: "<las palabras del operador>"`, `- YYYY-MM-DD assumed: <texto>` ni `- YYYY-MM-DD no questions: "<las palabras del operador>"`, con una fecha real y ningún valor vacío o `<...>`; las palabras valen en mayúsculas o en minúsculas, las líneas siguientes deben ir sangradas y el rechazo nombra la línea;
 - el brief no tiene la línea `- Operator sees or pays: yes: <qué>` ni `- Operator sees or pays: no: <motivo>`, o la línea no tiene valor;
 - la línea dice `yes`, o `## Scope and acceptance` nombra entre marcas de código, fuera de `Explicit exclusions`, una ruta de una superficie de `<directorio de estado>/visual-surfaces.json`, y la sección no tiene ninguna viñeta `asked` ni `no questions` (un archivo de superficies ausente o mal formado deja la ruta sin juzgar);
 - el brief descarta `isswf-interview` con algo distinto de `not selected: see Before the start`.

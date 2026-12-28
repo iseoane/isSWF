@@ -144,7 +144,7 @@ The same check refuses a commit that adds a new job brief of size S or larger (i
 
 The first brief of an initiative is also held to what the coordinator told and asked you before the work started ([Before the first brief](../../.agents/skills/isswf-coordinator/references/planning.md#before-the-first-brief)). It applies to a new brief of an initiative that has no brief at `HEAD`, so a later brief, a new revision of an old one and every initiative that already has a brief are exempt. The plan is read as the commit would record it. The guard refuses the commit when:
 
-- the plan has no `## Before the start` section above its first job with at least one bullet;
+- the commit does not hold the plan, or the plan has no `## Before the start` section above its first job with at least one bullet;
 - a bullet of that section is not one of `- YYYY-MM-DD asked: <question> Answer: "<the operator's words>"`, `- YYYY-MM-DD assumed: <text>` or `- YYYY-MM-DD no questions: "<the operator's words>"`, with a real date and no empty or `<...>` value; the words are read in any case, further lines must be indented, and the refusal names the line;
 - the brief has no `- Operator sees or pays: yes: <what>` or `- Operator sees or pays: no: <reason>` line, or the line has no value;
 - the line says `yes`, or `## Scope and acceptance` names in code marks, outside `Explicit exclusions`, a path of a surface in `<state directory>/visual-surfaces.json`, and the section has no `asked` or `no questions` bullet (a missing or malformed surfaces file leaves the path unjudged);
