@@ -73,19 +73,40 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: On Windows, two hooks of a director run at the same time hand over an operator message only once
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: The coordinator writes the failing test and the change.
+- Next step: None.
 
 ### Acceptance
 
 - Of two deliveries at the same time, only one gets each message, over several hundred messages, on Linux and on Windows
 - The Windows run also counts how often the claim by renaming hands a message over twice, so the cause is shown or stays reported as not proven
 - A message whose claimed file cannot be removed is not handed over again and does not count as waiting
+
+### Evidence
+
+- job tier passed at 1662a7a2; V001 and V002 pass, F1 and F2 fixed; every CI job passed at 9a3dfd39 (run 52361318043), where on Windows 399 of 400 pairs of renames both succeeded, which proves the cause, and 400 of 400 messages were handed over once
+- merge risk: medium (V002)
+
+## J004
+
+- Status: in-progress
+- Size: M (a small change, but of a guard and of how it reads PowerShell commands)
+- Objective: The guards see a `gh pr create` or `gh pr merge` that Bash would hide after a backslash and PowerShell runs
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator writes the failing cases and the change.
+
+### Acceptance
+
+- After `cd "C:\my repo\";` and after `mkdir C:\tmp\;` the guards see the `gh pr create`, with every separator of commands
+- A command that both readings see counts once, with the body that Bash reads
+- What J002 reads does not change, on Linux nothing changes, and a relative path with a backslash stays unresolved
 
 ### Evidence
 
