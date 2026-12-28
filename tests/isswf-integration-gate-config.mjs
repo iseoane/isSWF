@@ -327,6 +327,7 @@ try {
       ['mkdir "C:\\my tmp\\"', []],
       ['cd "C:\\a `"b`" c\\"', [null]],
       ['cd "sub\\"', ['sub\\']],
+      ["cd C:\\'my repo'", ['C:\\my repo']],
     ])
       for (const operation of ['create', 'merge'])
         assert.deepEqual(onWindows(`${move}${separator} gh pr ${operation}`), [{ operation, cd }], move + separator);
