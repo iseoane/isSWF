@@ -38,7 +38,9 @@ const section = async (name, body) => {
     await body();
   } catch (error) {
     failures.push(name);
-    console.error(`FAIL ${name}: ${String(error.message).split('\n')[0].slice(0, 300)}`);
+    console.error(
+      `FAIL ${name}: ${error.code ? `${error.code} ` : ''}${String(error.message).split('\n')[0].slice(0, 300)}`,
+    );
   }
 };
 const root = await realpath(await mkdtemp(join(tmpdir(), 'isswf-flow-')));

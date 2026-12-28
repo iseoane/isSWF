@@ -2705,6 +2705,31 @@ assert.deepEqual(
   ],
   'a method the brief does not select does not count',
 );
+// A command that starts with a skill's name is not that skill; the name itself is, whatever punctuation follows it.
+for (const named of [
+  'isswf-review-prepare',
+  '`tools/isswf-review-prepare.mjs`',
+  '`tools/isswf-handoff.mjs`',
+  'xisswf-review',
+]) {
+  assert.deepEqual(
+    applicationCodes({ body: '', brief: `- Selected methods and required evidence: run ${named} once.\n` }),
+    [],
+    `${named} selects no method`,
+  );
+}
+for (const tail of ['', '.', ',', '`', ':', ')', '\nmore', ' -']) {
+  assert.equal(
+    checkRecord({
+      path: recordPaths('A001.md')[0],
+      text: attempt([], attemptFields),
+      brief: `- Selected methods and required evidence: use isswf-review${tail}\n`,
+      newRecord: true,
+    }).violations.filter(({ message }) => message.includes('selected method isswf-review ')).length,
+    1,
+    `isswf-review followed by ${JSON.stringify(tail)} is selected`,
+  );
+}
 // The older brief field names its methods inside prose; a name with a digit is read whole.
 const olderBrief = '- Selected methods and required evidence: isswf-e2e: the journey with a simulated call.';
 const olderMessages = (body) =>

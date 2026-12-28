@@ -125,6 +125,7 @@ async function check(name, run) {
   } catch (error) {
     failures.push({
       name,
+      code: error?.code,
       message: String(error?.stack ?? error)
         .split('\n')
         .slice(0, 6)
@@ -805,7 +806,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
 }
 
 if (failures.length) {
-  for (const failure of failures) console.error(`FAIL ${failure.name}\n  ${failure.message}`);
+  for (const failure of failures)
+    console.error(`FAIL ${failure.name}${failure.code ? ` ${failure.code}` : ''}\n  ${failure.message}`);
   console.error(`${failures.length} failed, ${passed.length} passed`);
   process.exitCode = 1;
 } else console.log(JSON.stringify({ status: 'PASS', platform: process.platform, checks: passed }));
