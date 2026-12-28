@@ -83,6 +83,10 @@ try {
 
     await accepted('assumptions, and the operator sees nothing', {});
     await refused('no section', { plan: planOf() }, noSection, ...forms);
+    // The record check does not judge a brief, so the refusal of one does not send the reader to it.
+    const header = (await inMemory({ plan: planOf() })).split('\n', 1)[0];
+    if (!/this brief[^]*brief or the plan/u.test(await inMemory({ plan: planOf() })) || /record check/u.test(header))
+      failures.push(`the header of a brief refusal: ${header}`);
     await refused('an empty section', { plan: planOf(section()) }, noSection);
     await refused('a section below the first job', { plan: `${good}\n${section(assumed)}` }, noSection);
     for (const [name, entry] of [
