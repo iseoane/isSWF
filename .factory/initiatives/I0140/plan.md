@@ -20,6 +20,7 @@ Integration: initiative-branch
 - 2026-12-28: different models for worker and reviewer. The operator wrote: "Aunqje revisroe y worker mejor que no usen el mismo modelo no?". The coordinator agrees: a second model is less likely to share the blind spots of the first. The records do not measure this. It is a preference of the automatic table: it avoids the same model in both roles when the user has another approved one, and it says so when there is none. It conflicts with Opus medium as the worker of size M jobs, because the Claude reviewer is also Opus medium; in I0108 J023 the worker and the reviewer were both Opus, so its good result may be too favourable. The `codex` and `opencode` entries of this project also name one model for both roles.
 - 2026-12-28: the automatic table is looked at again. The operator proposed: "podríamos hacer que cada x retrospectivas si estamos en auto o antes de reconfigursr a auto, se revisen los modelos y effort del repo donde está por si necesita menos o más ¿como lo ves?". The coordinator agreed with four limits. It counts reviewed jobs and not retrospectives, because many retrospectives are skipped; about 20 jobs is the first figure, and J001 can correct it. It proposes and never changes the table alone. It says that there is not enough data when a group is small. It judges the worker only, because a reviewer that finds less can be a worse one; for the reviewer it only suggests an exam with known cases. It runs when an initiative closes, and when the user changes to automatic, and it reads records without a model call. Asked to add it as J003, the operator answered: "Dale! Todo aprobado y la retro haz una por todo cuando acabes la 140".
 - 2026-12-28: the same answer approves the proposed first table, which J001 can correct with its result. Size S: worker Sonnet medium, reviewer Opus medium. Size M or design-heavy: worker Opus medium and reviewer `gpt-6.2-sol` medium when the user has Codex, and otherwise the same as S. With one approved model only, both roles use it and the setup says so. Fixed models stay the default.
+- Coordinator 2026-12-28: J002 already follows the approved table by hand, with an `Override:` line for each call: worker `opus` medium and reviewer `gpt-6.2-sol` medium on Codex. The kind of job gets a field in the brief, `Job kind:`, because J001 found that no record has it. The selection of this repository does not change; the operator chooses its mode when I0140 closes.
 
 ## Proposals
 
@@ -50,13 +51,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M, the setup, the selection file and the check before each launch, on every host
 - Objective: The user chooses in the setup between fixed models and an automatic choice by size and kind of job
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J001 ends.
+- Next step: Implement the choice on branch i0140-j002-a001.
 
 ### Acceptance
 
