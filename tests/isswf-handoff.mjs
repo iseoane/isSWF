@@ -762,6 +762,36 @@ try {
   );
   refuses(await review(), 'reviewer-selection-missing');
   await write('.factory/dispatch-selection.json', JSON.stringify(selection));
+  // An automatic selection with a wrong part is refused with that part; a code-only review has no job, so it takes the fixed entry.
+  const choose = (automatic) =>
+    write('.factory/dispatch-selection.json', JSON.stringify({ ...selection, mode: 'automatic', automatic }));
+  await choose({ M: { 'isswf-reviewer': { host: 'codex', model: 'm' } } });
+  const incomplete = await review();
+  refuses(incomplete, 'reviewer-selection-missing');
+  assert.match(incomplete.detail, /automatic\.M\.isswf-reviewer .*effort/u);
+  await choose(
+    Object.fromEntries(
+      ['XS', 'S', 'M', 'L', 'design'].map((row) => [
+        row,
+        { 'isswf-reviewer': { host: 'codex', model: 'm', effort: 'low' } },
+      ]),
+    ),
+  );
+  const codeOnly = await tool([
+    'code-only',
+    '--project',
+    root,
+    '--base',
+    base,
+    '--candidate',
+    candidate,
+    '--request',
+    'x',
+    '--out',
+    join(temp, 'out-code-fixed'),
+  ]);
+  assert.deepEqual(codeOnly.envelope?.reviewer.model, 'opus', JSON.stringify(codeOnly));
+  await write('.factory/dispatch-selection.json', JSON.stringify(selection));
   refuses(await tool(['review', '--project', root]), 'usage');
   refuses(toolProcess(['frobnicate']), 'usage');
   await assert.rejects(stat(join(root, 'handoffs')), 'a refused --out is not created inside the project');
