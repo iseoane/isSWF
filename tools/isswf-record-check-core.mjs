@@ -293,7 +293,7 @@ function selectedMethods(brief) {
     ...new Set(
       [
         ...lines,
-        ...(/^\W*none\b/iu.test(older.trim()) ? [] : (older.match(/(?<![\w-])isswf-[a-z\d]+(?![\w-])/gu) ?? [])),
+        ...(/^\W*none\b/iu.test(older.trim()) ? [] : (older.match(/(?<![\w-])isswf-[a-z\d]+(?![\w-]|\.\w)/gu) ?? [])),
       ].map((name) => name.toLowerCase()),
     ),
   ];
