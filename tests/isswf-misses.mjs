@@ -967,7 +967,7 @@ try {
       await body();
     } catch (error) {
       failures.push({ name, error });
-      console.error(`FAIL ${name}: ${error.message.split('\n')[0]}`);
+      console.error(`FAIL ${name}: ${error.code ? `${error.code} ` : ''}${error.message.split('\n')[0]}`);
     }
   }
   if (failures.length) {
