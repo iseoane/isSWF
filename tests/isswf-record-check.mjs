@@ -2706,7 +2706,12 @@ assert.deepEqual(
   'a method the brief does not select does not count',
 );
 // A command that starts with a skill's name is not that skill; the name itself is, whatever punctuation follows it.
-for (const named of ['isswf-review-prepare', '`tools/isswf-review-prepare.mjs`', 'xisswf-review']) {
+for (const named of [
+  'isswf-review-prepare',
+  '`tools/isswf-review-prepare.mjs`',
+  '`tools/isswf-handoff.mjs`',
+  'xisswf-review',
+]) {
   assert.deepEqual(
     applicationCodes({ body: '', brief: `- Selected methods and required evidence: run ${named} once.\n` }),
     [],
