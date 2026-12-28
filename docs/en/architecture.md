@@ -33,6 +33,7 @@ These tools package the factory, manage a project's installation and read or pre
 | Rebuild an outdated Codegraph index of the primary checkout at coordinator activation | `tools/isswf-codegraph-refresh.mjs` |
 | Read a pull request's CI state once for its exact head | `tools/isswf-ci-state-core.mjs`, `tools/isswf-ci-state.mjs` |
 | Wait for dispatch records and tier result files within a timeout | `tools/isswf-wait-core.mjs`, `tools/isswf-wait.mjs` |
+| Remove the old temporary folders that killed runs left | `tools/isswf-temp-clean.mjs` |
 | Say which flow a job takes and what its next step is | `tools/isswf-flow.mjs`, `tools/isswf-flow-core.mjs` |
 | Integrate a reviewed job and derive its delivery lifecycle state | `tools/isswf-delivery-core.mjs`, `tools/isswf-integrate.mjs` |
 | Refuse a CI-waiting, package-acquiring or retired delegation-route shell command | `tools/isswf-command-core.mjs`, `tools/isswf-command-guard-pi-extension.mjs`, `tools/isswf-claude-guard-hook.mjs`, `hooks/register.tsx` |

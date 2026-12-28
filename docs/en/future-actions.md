@@ -6,7 +6,7 @@ These are proposals, not implemented features, a delivery schedule, or permissio
 
 ## Review quality
 
-Detecting escaped defects and measuring risk levels against them is now I0108 J017 and J020. Still open: rerun the reviewer profile on the confirmed cases whenever its methodology, model or effort changes, and run it on known-clean candidates to count false alarms.
+Repeat the exam of the reviewer whenever its methodology, model or effort changes. I0133 ran it on known cases, and I0135 on new ones, with four clean candidates and no false alarm. Their cases and scoring rules can be used again; nothing starts the exam by itself, and each round costs review calls that the operator approves.
 
 Pilot formal verification for one high-risk invariant, after the empirical review mode (I0033). A candidate is "never change a project pin while a registered execution is active" in the launcher (`tools/isswf.mjs`), where crashes, retries and recovery can interleave in orders tests rarely reach. A model checker such as TLA+'s TLC does not read the code: it tries every order of steps in a small written model of the design and returns the sequence that breaks a rule. A bounded pilot would be:
 
@@ -25,10 +25,6 @@ Offer an optional refactor assignment after the tests pass, selected by the coor
 ## Cost of each run
 
 Choose the worker's model and effort from the size and type of the job instead of one fixed value for each role. The brief already states both, so a table in `dispatch-selection.json` would be enough, without a model that classifies the task. Before building it, compare the recorded runs: whether XS and S jobs done with less effort or a cheaper model pass their first review as often as now. An unknown size keeps the role's value, and `Override:` still wins. Costs: more combinations to approve and measure, and a small job that is really hard starts with too little. Source: [docs/routing.md](https://github.com/infinitary-labs/infinitary-apps/blob/main/docs/routing.md) of Infinitary (a3225fb6), where the kind of work sets a level by fixed rules, and the level sets the model and the effort.
-
-## Temporary folders
-
-Remove the temporary folders of isSWF when an initiative closes, before the next one starts. Tests that finish already clean up after themselves (I0127 J010), but a run that is killed or reaches its time limit leaves its folders, and nothing collects them: on 2026-12-27 they held 1.2 GB of `/tmp`, and a test failed on its quota. A command that the close always runs would remove only folders that isSWF created, that are old and that no process uses, and would report what it removed. It must work on Linux and Windows and never touch the folders of other programs or sessions.
 
 ## Moved to initiatives
 
