@@ -44,7 +44,8 @@ In the other six (I0108, I0110, I0121, I0128, I0129 and I0133) the operator adde
 1. **The habit of the coordinator is the main cause.** It writes a complete proposal, the operator says "ok", and the brief then says that the operator accepted it. 115 of the 238 briefs with a line about the interview give a reason of that kind. The operator accepted what the proposal said. Nobody told them what the coordinator had assumed.
 2. **The way to decline helps the habit.** The trigger names new features and visible changes, and I0105, I0114 and I0120 met it. Its next sentence lets the coordinator decide that there are no gaps, and nobody else looks at that judgment.
 3. **The guard looks at words.** It refuses only "acceptance is written" without a cited decision. The operator raised the same problem on 2026-12-18, and that guard was the answer. Of the 50 briefs with that phrase, 48 are from before that day. Other phrases took its place, with the same result.
-4. **The interview is heavy.** It asks one question at a time and has no limit. The operator often answers several numbered questions in one message ("1 ok, 2 si, 3 arréglalo ya").
+4. **A second rule failed in the same way.** Since I0077 (2026-12-07) a brief lists each open assumption under "Pending decisions", and the coordinator puts them together to the operator before a worker starts. Of the 34 first briefs, 30 say "None" there and 2 name something; 2 use another form. The operator does not see that field, so nobody objects.
+5. **The interview is heavy.** It asks one question at a time and has no limit. The operator often answers several numbered questions in one message ("1 ok, 2 si, 3 arréglalo ya").
 
 ## What a guard can check
 
@@ -74,6 +75,8 @@ The operator decides before anything is built.
 3. **A guard on the first brief of an initiative.** It refuses the commit when that section is missing or empty. When the brief declares a visible change or a cost, or touches a file of `visual-surfaces.json`, it also asks for an answer of the operator, or for their words that they want no questions. "The operator accepted the proposal" stops being a valid reason. The guard acts only in projects with isSWF, and old initiatives are exempt.
 
 **The weak point:** the coordinator still declares whether the change is visible or has a cost, and that is the same judgment that failed. The guard does not solve it. The list of assumptions does, in part, because the operator reads it and can object before the work starts.
+
+Two written rules have failed already, so another sentence in a skill is not enough. The difference here is that the operator receives the assumptions.
 
 This replaces the check of the phrase "acceptance is written", so there is one rule and not two.
 
