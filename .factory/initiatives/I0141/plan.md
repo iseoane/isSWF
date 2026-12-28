@@ -13,13 +13,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: S, a reading of the declined interviews and of the skill that proposes them
 - Objective: Know why the interview is never proposed, and which questions the operator had to raise alone
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
-- Blocker: None.
-- Next step: Classify the questions and the late answers, and try the candidate checks.
+- Blocker: Does the operator accept the proposal of the study: one short message with the assumptions and up to four questions before each initiative, a section in the plan, and a guard that asks for it?
+- Next step: Record the answer. With a yes, add the job that builds it; with a no, close the initiative.
 
 ### Acceptance
 
@@ -32,3 +32,4 @@ Integration: initiative-branch
 ### Evidence
 
 None.
+- A001 and [the study](interview-study.md): offered once in 34 initiatives, 4 clear late answers; check-docs exit 0.
