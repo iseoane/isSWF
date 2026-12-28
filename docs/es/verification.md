@@ -23,13 +23,13 @@ node <factory-root>/tools/isswf-temp-clean.mjs --dry-run
 node <factory-root>/tools/isswf-temp-clean.mjs
 ```
 
-Solo mira las carpetas que están directamente en el directorio temporal de tu usuario (`TMPDIR` en Linux, `TEMP` en Windows) y cuyo nombre es `isswf` y un final aleatorio de seis caracteres, como `isswf-quality-aB3dE6`. Nunca toca una carpeta de otro programa o usuario, un archivo suelto ni aquello a lo que apunta un enlace. Una carpeta se queda, con su `reason`, cuando:
+Solo mira las carpetas que están directamente en el directorio temporal de tu usuario (`TMPDIR` en Linux, `TEMP` en Windows) y cuyo nombre es `isswf` y un final aleatorio de seis caracteres, como `isswf-quality-aB3dE6`. Nunca toca una carpeta con otra clase de nombre o de otro usuario, un archivo suelto ni aquello a lo que apunta un enlace. No des un nombre así a una carpeta tuya en ese directorio. Una carpeta se queda, con su `reason`, cuando:
 
 - `recent`: algo de su contenido cambió en las últimas seis horas.
 - `in-use`: un proceso la usa. Linux mira el directorio de trabajo, los archivos abiertos, el comando y el entorno de cada proceso que puede leer; Windows se niega a mover una carpeta que un proceso retiene. En otros sistemas solo la protegen las seis horas.
 - `holds-run-records`: contiene el registro de una ejecución o la entrega de una revisión.
 
-Cerca de una carpeta de cada diez se queda sin que se mencione, porque su final aleatorio también podría ser una palabra. El comando imprime un objeto JSON con `removed`, `kept` y `failed`; `--dry-run` no borra nada y muestra en `removed` lo que borraría una ejecución real. El código de salida es 0, 1 cuando no se pudo borrar alguna carpeta y 2 ante una llamada incorrecta.
+Cerca de una carpeta de cada diez se queda sin que se mencione, porque su final aleatorio también podría ser una palabra. El comando imprime un objeto JSON con `removed`, `kept` y `failed`; `--dry-run` no borra nada y muestra en `removed` lo que borraría una ejecución real. En Windows esa lista puede incluir una carpeta en uso, porque solo una ejecución real lo descubre. El código de salida es 0, 1 cuando no se pudo borrar alguna carpeta y 2 ante una llamada incorrecta.
 
 ## Ejecutor de verificación
 

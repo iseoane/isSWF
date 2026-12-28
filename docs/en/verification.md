@@ -23,13 +23,13 @@ node <factory-root>/tools/isswf-temp-clean.mjs --dry-run
 node <factory-root>/tools/isswf-temp-clean.mjs
 ```
 
-It looks only at the folders directly in the temporary directory of your user (`TMPDIR` on Linux, `TEMP` on Windows) whose name is `isswf` and a random ending of six characters, such as `isswf-quality-aB3dE6`. It never touches a folder of another program or user, a loose file, or what a link points to. A folder stays, with its `reason`, when:
+It looks only at the folders directly in the temporary directory of your user (`TMPDIR` on Linux, `TEMP` on Windows) whose name is `isswf` and a random ending of six characters, such as `isswf-quality-aB3dE6`. It never touches a folder with another kind of name or of another user, a loose file, or what a link points to. Do not give a folder of yours such a name in that directory. A folder stays, with its `reason`, when:
 
 - `recent`: something in it changed in the last six hours.
 - `in-use`: a process uses it. Linux looks at the working directory, open files, command and environment of each process it can read; Windows refuses to move a folder that a process holds. On other systems only the six hours protect it.
 - `holds-run-records`: it holds the record of a run or the handoff of a review.
 
-About one folder in ten stays without a mention, because its random ending could also be a word. The command prints one JSON object with `removed`, `kept` and `failed`; `--dry-run` removes nothing and lists as `removed` what a real run would remove. The exit code is 0, 1 when a folder could not be removed, and 2 for a wrong call.
+About one folder in ten stays without a mention, because its random ending could also be a word. The command prints one JSON object with `removed`, `kept` and `failed`; `--dry-run` removes nothing and lists as `removed` what a real run would remove. On Windows that list can hold a folder in use, because only a real run finds out. The exit code is 0, 1 when a folder could not be removed, and 2 for a wrong call.
 
 ## Verification runner
 

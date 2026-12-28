@@ -4,7 +4,7 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
-- Closing an initiative removes the old temporary folders that interrupted runs of isSWF left, and you can do it yourself with `isswf-temp-clean`. It removes only folders that isSWF created, that nothing changed for six hours and that no process uses, and it lists what it removed, kept and could not remove.
+- Closing an initiative removes the old temporary folders that interrupted runs of isSWF left, and you can do it yourself with `isswf-temp-clean`. It removes only folders named as isSWF names its own, in which nothing changed for six hours and that no process uses, and it lists what it removed, kept and could not remove.
 
 ## 1.14.4 (2026-12-27)
 
