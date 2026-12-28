@@ -20,6 +20,7 @@ import {
 } from './support/integration-gate-fixture.mjs';
 
 const { resolveDir } = await import(pathToFileURL(join(source, 'tools/isswf-branch-guard-core.mjs')));
+const { ghPullRequests } = await import(pathToFileURL(join(source, 'tools/isswf-integration-gate-core.mjs')));
 
 // Git answers for a repository that does not change while one block of checks runs: each distinct command runs once.
 const memoized = (inner = git) => {
@@ -271,6 +272,46 @@ try {
     'gh pr create --title t -F notes/body.md -b "Outside initiative: a"',
   ])
     assert.match((await checker(open, still)(command)).deny ?? '', noteLine, `${command}: two body options`);
+
+  // PowerShell takes `cd C:\repo` without quotes, so the gate checks the pull request in that directory. Git answers for `open` there, so the case runs on every platform.
+  const onDrive = checker(temp, { git: (argv, cwd) => git(argv, cwd === 'c:/repo' ? open : cwd) });
+  for (const directory of ['"C:\\repo"', 'C:\\repo'])
+    assert.match((await onDrive(`cd ${directory}; gh pr create --title t`)).deny ?? '', noteLine, directory);
+  // Only the directory of a `cd` is read that way: in another word, a backslash at the end of a line still joins the next one.
+  assert.deepEqual(
+    await checker(open, still)('gh pr create --title t --body-file C:/t.md\\\n --head initiative/I0002'),
+    {},
+    'the head on the next line is read',
+  );
+  assert.deepEqual(
+    ghPullRequests('"C:/Program Files/gh.exe"\\\n pr create'),
+    [{ operation: 'create', cd: [] }],
+    'a program with a drive letter goes on in the next line',
+  );
+  // The directory as typed, or null when the two shells can read it as different ones or the shell decides the text.
+  for (const [move, directory] of [
+    ['cd C:\\repo &&', 'C:\\repo'],
+    ['Set-Location c:\\new\\temp.d\\a-b_1;', 'c:\\new\\temp.d\\a-b_1'],
+    ['Set-Location -Path C:\\repo;', 'C:\\repo'],
+    ['pushd C:/work\\año\n', 'C:/work\\año'],
+    ['Push-Location C:\\repo;', 'C:\\repo'],
+    ['cd "C:\\my work"\\repo;', 'C:\\my work\\repo'],
+    ['cd C:\\repo\\ &&', 'C:\\repo\\'],
+    ['cd C:\\repo\\;', 'C:\\repo\\'],
+    ['cd C:\\repo\\\n', 'C:\\repo\\'],
+    ['cd C:\\\r\n', 'C:\\'],
+    ['cd C:\\my\\ work;', null],
+    ['cd C:\\a\\&b;', null],
+    ['cd C:\\repo\\$NAME;', null],
+    ['cd C:\\repo\\*;', null],
+    ['cd C:\\$(date);', null],
+    ['cd sub\\repo;', null],
+    ['cd my\\ work;', null],
+    ['cd /srv/a\\b;', null],
+    ['cd \\\\server\\share;', null],
+  ])
+    for (const operation of ['create', 'merge'])
+      assert.deepEqual(ghPullRequests(`${move} gh pr ${operation}`), [{ operation, cd: [directory] }], move);
 
   // The stamp is still needed: both reasons are in one message.
   const unstamped = edit(open, 'tools/x.mjs', 'x\n', 'code');

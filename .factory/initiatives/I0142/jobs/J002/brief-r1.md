@@ -82,9 +82,9 @@
 ## Inputs and bases
 
 - Document-input checkpoint (full Git SHA): the commit that adds this brief.
-- Target codebase base (full Git SHA): 3edae7ecd7ebe02395b374ab018a6211fc3e5d9c, the initiative branch with J001. The job branch starts at the merge of `main` into it, which adds only records.
+- Target codebase base (full Git SHA): 8e5b26f6f991f73d8a541827c22ddb4f16e8403f
 - Referenced input paths: `.factory/initiatives/I0142/plan.md`
-- Grounding or prior evidence: the paths above were read at the base.
+- Grounding or prior evidence: the paths above were read at the base. That commit is the initiative branch with J001 and the merge of `main` that brought this brief; this line and the base were corrected after the start, because the review preparation reads a bare SHA. Nothing of the scope changed.
 - Pending decisions: None.
 
 ## Dependencies and ownership
