@@ -27,13 +27,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: S, a reading of existing records with a decision rule written before the result
 - Objective: Know whether small jobs done with less effort or a cheaper model pass their first review as often as now
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Count the recorded first reviews by the rule of the brief.
+- Next step: None.
 
 ### Acceptance
 
@@ -45,7 +45,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-None.
+- [results.md](results.md): the first table stays; the size changes how often a first review passes (81% of S jobs against 48% of M jobs with the same worker and reviewer); no record has the kind of job.
+- Attempt [A001](jobs/J001/A001.md). The brief requires no independent review.
 
 ## J002
 
