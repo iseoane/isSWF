@@ -483,6 +483,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       closes = [],
       proposals = [],
       violations = [],
+      briefs = [],
       unresolved = [],
       retrospectives = [],
       nearMisses = [];
@@ -570,7 +571,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
             ? { exitCode: 0, stdout: await read(`${root}/${path}`) }
             : await git(['show', `:${path}`], root);
           if (brief.exitCode === 0)
-            violations.push(...(await briefViolations({ path, text: brief.stdout, root, git, read, all })));
+            briefs.push(...(await briefViolations({ path, text: brief.stdout, root, git, read, all })));
           continue;
         }
         if (!match) continue;
@@ -643,6 +644,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
       !closes.length &&
       !proposals.length &&
       !violations.length &&
+      !briefs.length &&
       !unresolved.length &&
       !retrospectives.length &&
       !nearMisses.length
@@ -658,6 +660,9 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         : `Run the initiative tier with \`isswf-verify --tier initiative --record ${initiative}\` (or record a passing CI run with \`source: "ci"\` and its run URL)`;
     const malformed = violations.length
       ? `isSWF plan commit guard: git commit refused. The isSWF record check rejects ${violations.length === 1 ? 'this record' : 'these records'} as the commit would record ${violations.length === 1 ? 'it' : 'them'}:\n${violations.map((item) => `- ${item}`).join('\n')}\nFix the record, stage it and commit again; \`node <factory-root>/tools/isswf-record-check.mjs\` reports the same violations.`
+      : '';
+    const incomplete = briefs.length
+      ? `isSWF plan commit guard: git commit refused. The commit would record ${briefs.length === 1 ? 'this brief problem' : 'these brief problems'}:\n${briefs.map((item) => `- ${item}`).join('\n')}\nFix this brief or the plan, stage it and commit again.`
       : '';
     const open = closes.map(
       ({ initiative, found }) =>
@@ -680,7 +685,7 @@ export async function checkPlanCommit({ command, cwd, git, read, launches, platf
         `isSWF plan commit guard: git commit refused. The \`## Decisions\` of ${initiative} answers the retrospective in a form \`isswf-status\` does not read:\n${lines.map((line) => `  ${line.trim()}`).join('\n')}\nRewrite it as one of \`Operator <date>: retrospective skipped at close.\`, \`Operator <date>: retrospective accepted.\` or \`Coordinator <date>: retrospective skipped at close (no answer).\`; any text, such as the operator's words, goes after the closing period of the form (\`- Operator 2026-12-20: retrospective skipped at close. Answer: "1 no".\`). Then commit the plan again.`,
     );
     return {
-      deny: `${[unreadable, malformed, ...open, ...undecided, ...unrecorded, ...unreadRetrospective, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.`,
+      deny: `${[unreadable, malformed, incomplete, ...open, ...undecided, ...unrecorded, ...unreadRetrospective, ...unknownDir].filter(Boolean).join('\n\n').trim()}\nThis is a process rule, not a retry signal: do not rephrase the command to get past it.`,
     };
   } catch {
     return {};
