@@ -289,6 +289,7 @@ try {
     ['cd C:\\repo\\\n', 'C:\\repo\\'],
     ['cd C:\\\r\n', 'C:\\'],
     ['cd C:\\my\\ work;', null],
+    ['cd C:\\a\\&b;', null],
     ['cd C:\\repo\\$NAME;', null],
     ['cd C:\\repo\\*;', null],
     ['cd C:\\$(date);', null],

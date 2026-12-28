@@ -175,9 +175,15 @@ const EXPANDS = /^[\w{@*#?!$'"-]$/u;
 const CD_COMMANDS = new Set(['cd', 'chdir', 'pushd', 'set-location', 'sl']);
 // Words that start a command in the position of the next one.
 const COMMAND_LEADERS = new Set(['if', 'then', 'else', 'elif', 'while', 'until', 'do', '!', 'time', '{']);
+// A word that starts with a drive letter is a Windows path, in which PowerShell reads a backslash outside quotes as a separator.
+const DRIVE_PATH = /^[A-Za-z]:(?:[\\/]|$)/u;
+// A separator as the scanner marks it, before the first character of a name or at the end of the path. An escaped space or symbol does not match.
+const MARKED_SEPARATOR = new RegExp(String.raw`(\\[\p{L}\p{N}._\\-]?)${DYNAMIC}`, 'gu');
 // A directory the command spells out, or null for `-`, a variable, a substitution, `~` or a word with text the scanner could not read literally (`DYNAMIC`): a guessed directory could name a different one than the shell enters.
-const literalDir = (word) =>
-  word === undefined || word === '-' || word.includes(DYNAMIC) || /[$`~]/u.test(word) ? null : word;
+function literalDir(word) {
+  const path = DRIVE_PATH.test(word ?? '') ? word.replace(MARKED_SEPARATOR, '$1') : word;
+  return path === undefined || path === '-' || path.includes(DYNAMIC) || /[$`~]/u.test(path) ? null : path;
+}
 
 // The directory a `cd`, `pushd` or `Set-Location` call moves to, as typed; flags, `/d` and `-Path` are skipped.
 function cdTarget(args) {
@@ -292,7 +298,15 @@ function ghCommands(command) {
         }
         i += 1;
       } else if (ch === '$' && text[i + 1] === '(') i = substitution(i);
-      else if (ch === '\\' && text[i + 1] !== '\n') {
+      else if (
+        ch === '\\' &&
+        DRIVE_PATH.test(word ?? '') &&
+        /^\\[ \t]*(?:$|&&|&(?!\S)|[\r\n;|)])/u.test(text.slice(i, i + 200))
+      ) {
+        // The separator that ends a Windows path escapes neither the space nor the operator after it.
+        addDynamic(ch);
+        i += 1;
+      } else if (ch === '\\' && text[i + 1] !== '\n') {
         addDynamic(ch + (text[i + 1] ?? ''));
         i += 2;
       } else if (ch === '#' && word === undefined) while (i < text.length && text[i] !== '\n') i += 1;
