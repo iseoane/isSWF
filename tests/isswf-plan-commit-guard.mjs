@@ -169,7 +169,11 @@ try {
     await accepted('a malformed surfaces file', { brief: touching, surfacesFile: '{ "surfaces": [' });
 
     const decline = /isswf-interview: not selected: see Before the start/u;
-    await refused('a decline with its own reason', { brief: briefOf({ interview: 'not selected: settled.' }) }, decline);
+    await refused(
+      'a decline with its own reason',
+      { brief: briefOf({ interview: 'not selected: settled.' }) },
+      decline,
+    );
     await accepted('a selected interview', { brief: briefOf({ interview: 'selected: the work is large.' }) });
     const shipped = readFileSync(join(source, '.factory/templates/job-brief.md'), 'utf8');
     await refused('the template as it ships', { brief: shipped }, ...lineForms, /line has no value/u);
@@ -542,7 +546,10 @@ try {
     const briefPath = join(briefDir, 'brief-r1.md');
     mkdirSync(briefDir, { recursive: true });
     const commitBrief = async (lines, tail, size) => {
-      writeFileSync(planPath, `${good.replace('## J001', '## Before the start\n\n- 2026-12-28 assumed: x.\n\n## J001')}`);
+      writeFileSync(
+        planPath,
+        `${good.replace('## J001', '## Before the start\n\n- 2026-12-28 assumed: x.\n\n## J001')}`,
+      );
       writeFileSync(briefPath, considered(lines, tail, size));
       run(repo, 'add', '-A');
       return check('git commit -m brief');

@@ -117,8 +117,7 @@ export function briefStartProblems({ briefText, planText, planPath, surfacesText
   const value = /^- Operator sees or pays:(.*)$/imu.exec(briefText)?.[1];
   const [, declared, detail] = /^(yes|no):(.*)$/iu.exec(value?.replaceAll('`', '').trim() ?? '') ?? [];
   const filled = detail !== undefined && !unfilled(detail);
-  if (value === undefined)
-    problems.push(`the brief has no "Operator sees or pays" line: write ${LINE_FORMS}`);
+  if (value === undefined) problems.push(`the brief has no "Operator sees or pays" line: write ${LINE_FORMS}`);
   else if (!filled) problems.push(`the "Operator sees or pays" line has no value: write ${LINE_FORMS}`);
 
   const decline = decisionFor(methodologyEntries(briefText) ?? [], 'isswf-interview') ?? '';

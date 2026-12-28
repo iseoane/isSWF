@@ -261,23 +261,17 @@ function commitCommands(project, { isswf }) {
       files: { [project.ci]: `${project.files[project.ci]}# changed\n` },
     },
   ];
+  // One commit holds a broken plan and the first brief of another initiative, with CRLF, whose plan lacks `## Before the start`.
   if (isswf)
-    staged.push(
-      {
-        guard: 'plan commit',
-        rule: 'plan commit guard',
-        files: { '.isswf/initiatives/I0001/plan.md': PLAN.replace('- Status: in-progress', '- Status: someday') },
+    staged.push({
+      guard: 'plan commit',
+      rule: ['plan commit guard', 'Before the start'],
+      files: {
+        '.isswf/initiatives/I0001/plan.md': PLAN.replace('- Status: in-progress', '- Status: someday'),
+        '.isswf/initiatives/I0002/plan.md': PLAN.replace('I0001', 'I0002').replace(/\n/gu, '\r\n'),
+        '.isswf/initiatives/I0002/jobs/J001/brief-r1.md': '# Job brief\r\n\r\n- Size: XS, wording.\r\n',
       },
-      // The first brief of another initiative, with CRLF, in a plan that lacks `## Before the start`.
-      {
-        guard: 'first brief',
-        rule: 'Before the start',
-        files: {
-          '.isswf/initiatives/I0002/plan.md': PLAN.replace('I0001', 'I0002').replace(/\n/gu, '\r\n'),
-          '.isswf/initiatives/I0002/jobs/J001/brief-r1.md': '# Job brief\r\n\r\n- Size: XS, wording.\r\n',
-        },
-      },
-    );
+    });
   return staged.map((item) => ({ ...item, command: 'git commit -m change' }));
 }
 
@@ -302,7 +296,8 @@ async function eachCommand(project, { isswf, denyOf }, judge) {
 async function refusalProblems(project, denyOf = decide) {
   const problems = [];
   await eachCommand(project, { isswf: true, denyOf }, ({ guard, command, rule }, deny) => {
-    if (!deny?.includes(rule)) problems.push(`${project.name}: ${guard}: did not refuse \`${command}\`: ${deny}`);
+    if (![rule].flat().every((part) => deny?.includes(part)))
+      problems.push(`${project.name}: ${guard}: did not refuse \`${command}\`: ${deny}`);
     else problems.push(...foreignText(project, guard, deny));
     if (guard === 'activation line' && !(deny?.includes('`source`') && deny.includes('by its path')))
       problems.push(`${project.name}: ${guard}: the message does not name \`source\` or the way out: ${deny}`);
