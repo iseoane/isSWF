@@ -13,13 +13,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: pending
+- Status: in-progress
 - Size: S, a reading of the declined interviews and of the skill that proposes them
 - Objective: Know why the interview is never proposed, and which questions the operator had to raise alone
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when I0140 closes.
+- Next step: Classify the questions and the late answers, and try the candidate checks.
 
 ### Acceptance
 
