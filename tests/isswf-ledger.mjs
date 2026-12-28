@@ -656,6 +656,13 @@ try {
     assert.deepEqual([out.unread, summary(out)], [5, [['S', 1, 0, 'not-enough-data']]]);
   });
 
+  test('models: a worker value that only names the coordinator is unread, not coordinator work', async () => {
+    const project = await looked();
+    await project.job({ attempts: ['inherited from the coordinator dispatch; effort unknown'] });
+    await project.job({ attempts: ['unknown (as supplied by the coordinator)'] });
+    assert.equal((await project.models('--all')).unread, 2);
+  });
+
   test('models: a correction after the first review does not change the model of the job', async () => {
     const project = await looked();
     await project.job({ attempts: [WORKER, { model: '`opus`/`medium`', round: 2 }] });
