@@ -320,22 +320,245 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The tests that declare Windows and that no job above runs there. Each step also runs after a failed one, so one run shows every failure.
+  # `tests/verification-ci-coverage.mjs` refuses a row that declares win32 and that no Windows job runs.
+  windows-integration:
+    name: Windows tests - integration and release
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run isswf-integrate-initiative
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integrate-initiative.mjs .
+      - name: Run isswf-integration-gate
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integration-gate.mjs .
+      - name: Run isswf-integration-gate-config
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integration-gate-config.mjs .
+      - name: Run isswf-integration-gate-pi
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-integration-gate-pi.mjs .
+      - name: Run release-package
+        if: ${{ !cancelled() }}
+        run: node tests/release-package.mjs .
+
+  windows-flow:
+    name: Windows tests - flow, coverage and panes
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run isswf-flow
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-flow.mjs .
+      - name: Run isswf-handoff-coverage
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-handoff-coverage.mjs .
+      - name: Run isswf-handoff-coverage-ranges
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-handoff-coverage-ranges.mjs .
+      - name: Run isswf-handoff-coverage-merges
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-handoff-coverage-merges.mjs .
+      - name: Run isswf-handoff-coverage-resolutions
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-handoff-coverage-resolutions.mjs .
+      - name: Run isswf-misses
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-misses.mjs .
+      - name: Run isswf-ledger
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-ledger.mjs .
+      - name: Run isswf-initiatives-pi
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-initiatives-pi.mjs .
+
+  windows-guards:
+    name: Windows tests - guards and director
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run isswf-command-guard
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-command-guard.mjs .
+      - name: Run isswf-dispatch-guard
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-dispatch-guard.mjs .
+      - name: Run isswf-verification-guard
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-verification-guard.mjs .
+      - name: Run isswf-gate-tamper
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-gate-tamper.mjs .
+      - name: Run isswf-risk-floor
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-risk-floor.mjs .
+      - name: Run isswf-person-paths
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-person-paths.mjs .
+      - name: Run isswf-undispatched
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-undispatched.mjs .
+      - name: Run isswf-compaction
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-compaction.mjs .
+      - name: Run isswf-visual-surfaces
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-visual-surfaces.mjs .
+      - name: Run isswf-ci-state
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-ci-state.mjs .
+      - name: Run isswf-wait
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-wait.mjs .
+      - name: Run isswf-director
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-director.mjs .
+      - name: Run isswf-director-mailbox
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-director-mailbox.mjs .
+
+  windows-tools:
+    name: Windows tests - tools and records
+    needs: classify
+    if: needs.classify.outputs.docs_only != 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.autocrlf
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run audit-dependencies
+        if: ${{ !cancelled() }}
+        run: node tests/audit-dependencies.mjs .
+      - name: Run check-identities
+        if: ${{ !cancelled() }}
+        run: node tests/check-identities.mjs .
+      - name: Run docs-only
+        if: ${{ !cancelled() }}
+        run: node tests/docs-only.mjs .
+      - name: Run factory-root-invocations
+        if: ${{ !cancelled() }}
+        run: node tests/factory-root-invocations.mjs .
+      - name: Run first-session
+        if: ${{ !cancelled() }}
+        run: node tests/first-session.mjs .
+      - name: Run fixture-repositories
+        if: ${{ !cancelled() }}
+        run: node tests/fixture-repositories.mjs .
+      - name: Run fsmonitor-orphans
+        if: ${{ !cancelled() }}
+        run: node tests/fsmonitor-orphans.mjs .
+      - name: Run git-optional-locks
+        if: ${{ !cancelled() }}
+        run: node tests/git-optional-locks.mjs .
+      - name: Run initiative-retrospective
+        if: ${{ !cancelled() }}
+        run: node tests/initiative-retrospective.mjs .
+      - name: Run isswf-codegraph-refresh
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-codegraph-refresh.mjs .
+      - name: Run isswf-dogfood
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-dogfood.mjs .
+      - name: Run isswf-memory-check
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-memory-check.mjs .
+      - name: Run isswf-projects
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-projects.mjs .
+      - name: Run isswf-record-templates
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-record-templates.mjs .
+      - name: Run isswf-run-waste
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-run-waste.mjs .
+      - name: Run isswf-trace-reads
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-trace-reads.mjs .
+      - name: Run path-within
+        if: ${{ !cancelled() }}
+        run: node tests/path-within.mjs .
+      - name: Run skill-rules
+        if: ${{ !cancelled() }}
+        run: node tests/skill-rules.mjs .
+      - name: Run stale-statements
+        if: ${{ !cancelled() }}
+        run: node tests/stale-statements.mjs .
+      - name: Run verification-ci-coverage
+        if: ${{ !cancelled() }}
+        run: node tests/verification-ci-coverage.mjs .
+      - name: Run verification-covers
+        if: ${{ !cancelled() }}
+        run: node tests/verification-covers.mjs .
+
   platforms-result:
     name: Platform checks
-    needs: [classify, platforms, platforms-dispatch, platforms-review]
+    needs: [classify, platforms, platforms-dispatch, platforms-review, windows-integration, windows-flow, windows-guards, windows-tools]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Require every platform leg of all three jobs to pass, or the matrices to be skipped for a documentation-only change
+      - name: Require every platform job to pass, or to be skipped for a documentation-only change
         env:
           CLASSIFY: ${{ needs.classify.result }}
           DOCS_ONLY: ${{ needs.classify.outputs.docs_only }}
           PLATFORMS: ${{ needs.platforms.result }}
           PLATFORMS_DISPATCH: ${{ needs.platforms-dispatch.result }}
           PLATFORMS_REVIEW: ${{ needs.platforms-review.result }}
+          WINDOWS_INTEGRATION: ${{ needs.windows-integration.result }}
+          WINDOWS_FLOW: ${{ needs.windows-flow.result }}
+          WINDOWS_GUARDS: ${{ needs.windows-guards.result }}
+          WINDOWS_TOOLS: ${{ needs.windows-tools.result }}
         run: |
-          echo "classify=$CLASSIFY docs_only=$DOCS_ONLY platforms=$PLATFORMS platforms-dispatch=$PLATFORMS_DISPATCH platforms-review=$PLATFORMS_REVIEW"
+          echo "classify=$CLASSIFY docs_only=$DOCS_ONLY platforms=$PLATFORMS platforms-dispatch=$PLATFORMS_DISPATCH platforms-review=$PLATFORMS_REVIEW windows-integration=$WINDOWS_INTEGRATION windows-flow=$WINDOWS_FLOW windows-guards=$WINDOWS_GUARDS windows-tools=$WINDOWS_TOOLS"
           test "$CLASSIFY" = success
           if [ "$DOCS_ONLY" = true ]; then want=skipped; else want=success; fi
-          for result in "$PLATFORMS" "$PLATFORMS_DISPATCH" "$PLATFORMS_REVIEW"; do test "$result" = "$want"; done
+          for result in "$PLATFORMS" "$PLATFORMS_DISPATCH" "$PLATFORMS_REVIEW" "$WINDOWS_INTEGRATION" "$WINDOWS_FLOW" "$WINDOWS_GUARDS" "$WINDOWS_TOOLS"; do test "$result" = "$want"; done

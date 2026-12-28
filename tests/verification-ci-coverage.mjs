@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 // Every `tests/*.mjs`, and the Claude Code hook test (`claude plugin test`), that the Quality workflow or `tools/check-quality.mjs` runs has a row in `.factory/verification.json`
 // or a written exemption, so a test added to CI cannot stay outside the local checks unnoticed.
-// A test the workflow runs directly in a platform matrix job (`platforms`, `platforms-dispatch` or `platforms-review`) needs a row for every platform of that matrix, because that is where a
+// A test the workflow runs directly in a platform job needs a row for every platform of that job, because that is where a
 // Windows or Linux failure is caught before CI. A test that only a manual `workflow_dispatch` or only `check-quality` runs (Linux
 // only in CI) may be exempt instead.
 // A test whose row declares win32 runs on Windows in a push or pull request job, or `WINDOWS_EXEMPT` gives the reason.
