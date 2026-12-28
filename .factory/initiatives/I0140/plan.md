@@ -105,13 +105,13 @@ None.
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: XS, two patterns and one condition of a test
 - Objective: A record can name a model such as `opus[1m]`, and the launch test passes on Windows
 - Depends on: J002
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: The coordinator makes the corrections on branch i0140-j004-a001, then the review.
+- Next step: None.
 
 ### Acceptance
 
@@ -121,6 +121,8 @@ None.
 ### Evidence
 
 None.
+- V001 pass without findings (opus medium), job tier stamped at 35b58a61; Windows is left to the CI of the pull request; merge risk: low
+- merge risk: low (V001)
 
 ## J005
 
