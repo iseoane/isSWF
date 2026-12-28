@@ -12,12 +12,14 @@ Integration: initiative-branch
 - Coordinator 2026-12-28: the first run of the 47 tests on Windows (run 52290626623). 45 passed and 2 failed, in four jobs of 73 to 528 seconds. `isswf-trace-reads` put a Windows path in JSON without escaping it, a fault of the test. `isswf-command-guard` showed a gap of a tool, written below as P1. The test now quotes the path, the tool does not change here, and the operator decides on P1.
 - 2026-12-28: P1. The coordinator asked: A, correct it inside I0142 as a second small job with its test and its review; B, write it in Future Actions; C, discard it. It recommended A. The operator answered: "A". That starts J002, and one pull request takes both jobs to `main`.
 - Coordinator 2026-12-28: J002 was merged into `initiative/I0142` before the coordinator read the result of its CI run (52302347073), which failed in `isswf-director-mailbox`. The merge command ran in the same call that printed the result. J002 does not touch that test or its tool, and its own tests passed on Windows, so the merge stays; J002 is not closed, and nothing reaches `main` without green CI on the exact head.
+- 2026-12-28: P2 and P3. For each one the coordinator asked: A, correct it inside I0142; B, write it in Future Actions; C, discard it. It recommended A for both, as two more small jobs, one after the other, in the same pull request and without a release. The operator answered: "A aunquje ya van varias veces que sale esto o me equivoco?". That starts J003 (P3) and J004 (P2).
+- Coordinator 2026-12-28: the question of the operator, answered from the Git history. For the guard, yes: P1, the corrections of its review and P2 have one cause, that the reader of `gh` commands assumes Bash. J004 corrects that cause and not one more form: it reads an ambiguous command both ways, as the reader of `git` commands does. The tool name of the host is not enough, because Codex always reports `Bash` and the OpenCode hook passes only the command. For the mailbox, no earlier case was found. J003 goes first, so that its fault cannot turn the Windows run of J004 red.
 
 ## Proposals
 
 - P1: on Windows, a `cd C:\repo` without quotes before `gh pr create` or `gh pr merge` leaves the guards without the directory, although they read it for `git push`. The integration gate then does not check that `gh pr create`, and a worker that is in another repository is refused. In PowerShell that path is valid. The change is in the reader of `gh` commands of `tools/isswf-integration-gate-core.mjs`. Accepted 2026-12-28 by the operator; I0142 J002.
-- P2: in PowerShell, `cd "C:\my repo\"; gh pr create`, with quotes and a final backslash, hides the `gh pr create` from the guards, because the reader of `gh` commands takes `\"` as an escaped quote. The reader of `git push` handles that form. The review of J002 found it (F4 of V001); it was there before. The same happens with a path without quotes that ends in a backslash before an operator in a command that is not a `cd`, such as `mkdir C:\tmp\; gh pr create` (F5 of V002).
-- P3: on Windows, two hooks of a director run at the same time can both hand over the same operator message. `isswf-director-mailbox` failed once for that reason (run 52302347073) and passed in run 52293654703, so the Windows CI can fail at random. Probable cause, not yet proven on Windows: `claimMessages` in `tools/isswf-director-mailbox-core.mjs` claims a message by renaming the file, and there two renames of the same file to the same name can both succeed. A claim by creating a file that must not exist would let only one win.
+- P2: in PowerShell, `cd "C:\my repo\"; gh pr create`, with quotes and a final backslash, hides the `gh pr create` from the guards, because the reader of `gh` commands takes `\"` as an escaped quote. The reader of `git push` handles that form. The review of J002 found it (F4 of V001); it was there before. The same happens with a path without quotes that ends in a backslash before an operator in a command that is not a `cd`, such as `mkdir C:\tmp\; gh pr create` (F5 of V002). Accepted 2026-12-28 by the operator; I0142 J004.
+- P3: on Windows, two hooks of a director run at the same time can both hand over the same operator message. `isswf-director-mailbox` failed once for that reason (run 52302347073) and passed in run 52293654703, so the Windows CI can fail at random. Probable cause, not yet proven on Windows: `claimMessages` in `tools/isswf-director-mailbox-core.mjs` claims a message by renaming the file, and there two renames of the same file to the same name can both succeed. A claim by creating a file that must not exist would let only one win. Accepted 2026-12-28 by the operator; I0142 J003.
 
 ## Before the start
 
@@ -56,13 +58,33 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The operator decides on P2 and P3. Merged into the initiative branch; close it once the CI of the pull request is green.
+- Next step: Merged into the initiative branch; close it once the CI of the pull request is green.
 
 ### Acceptance
 
 - After `cd C:\repo` without quotes, the integration gate checks a `gh pr create` in that directory, as it does with quotes
 - A worker that changes to another repository in that form is not refused, and one that changes to its own checkout still is
 - A backslash that is not in a path with a drive letter leaves the directory unresolved, as today
+
+### Evidence
+
+- None.
+
+## J003
+
+- Status: in-progress
+- Size: S
+- Objective: On Windows, two hooks of a director run at the same time hand over an operator message only once
+- Depends on: J002
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
+- Blocker: None.
+- Next step: The coordinator writes the failing test and the change.
+
+### Acceptance
+
+- Of two deliveries at the same time, only one gets each message, over several hundred messages, on Linux and on Windows
+- The Windows run also counts how often the claim by renaming hands a message over twice, so the cause is shown or stays reported as not proven
+- A message whose claimed file cannot be removed is not handed over again and does not count as waiting
 
 ### Evidence
 
