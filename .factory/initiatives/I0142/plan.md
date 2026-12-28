@@ -26,13 +26,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M (three small changes in tests and one pattern, and about 47 more tests in the Windows CI)
 - Objective: The review replay, the record check and the CI coverage test stop giving three wrong or missing signals
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Close J001, merged into the initiative branch, and then start J002.
+- Next step: None.
 
 ### Acceptance
 
@@ -42,7 +42,8 @@ Integration: initiative-branch
 
 ### Evidence
 
-- None.
+- job tier passed at 9e2818ea; V001 and V002 pass, F1 to F4 fixed; every Windows job passed at db9b4245 (run 52293654703)
+- merge risk: high (V002)
 
 ## J002
 
