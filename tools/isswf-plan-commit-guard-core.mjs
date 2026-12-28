@@ -13,6 +13,7 @@ import { correctionChains } from './isswf-handoff-coverage-core.mjs';
 import {
   briefMethodologyProblems,
   briefSectionProblems,
+  briefStartProblems,
   skillPathOf,
   triggerResources,
 } from './isswf-brief-methodology-core.mjs';
@@ -20,6 +21,7 @@ import { changedPathsArgs, checkRecord, homePathViolations, splitChangedPaths } 
 import { NOTE_DIR, parseNote } from './isswf-compaction-core.mjs';
 import { isRecordPath, joiner, RECORD_NAME } from './isswf-snapshot-core.mjs';
 import { openProposals } from './isswf-proposals-core.mjs';
+import { VISUAL_SURFACES_FILE } from './isswf-visual-surfaces-core.mjs';
 
 // The same ceiling as tools/isswf-record-check.mjs: a larger record is not checked.
 const MAX_RECORD_CHARS = 1024 * 1024;
@@ -245,33 +247,48 @@ const describe = (path, { code, job, field, line }) =>
 const BRIEF = /^(?:\.isswf|\.factory)\/initiatives\/[^/]+\/jobs\/[^/]+\/brief-r\d+\.md$/u;
 
 /**
- * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new S-or-larger brief, a missing or empty `Impact map` or `Quality inventory` field, and for any new brief, a path inside a user's home directory.
- * It also refuses an `isswf-interview` decline of "acceptance is written" that cites no entry of the initiative's `## Decisions`; the plan is read as the commit would record it, and a plan that cannot be read leaves that rule unjudged.
+ * The problems with a brief this commit adds or changes: a resource of the coordinator skill's trigger table that its `Methodology considered` field omits or leaves without a reason, and, for a new brief, a missing or empty `Impact map` or `Quality inventory` field from size S up and a path inside a user's home directory.
+ * A new brief of an initiative that has no brief at HEAD is also held to `briefStartProblems`, with the plan and the visual surfaces read as the commit would record them.
  * A brief the merge in progress carries unchanged from its other parent is not checked; a fault in any lookup returns [] (the commit is allowed).
  */
 async function briefViolations({ path, text, root, git, read, all }) {
   try {
     if (text.length > MAX_RECORD_CHARS || (await carriedByMerge({ path, text, root, git }))) return [];
     const resources = triggerResources(await read(skillPathOf(import.meta.url)));
-    // The impact map, the quality inventory and the home path rule hold a new brief only; one already committed keeps its older form.
+    const problems = briefMethodologyProblems(text, resources);
+    // The other rules hold a new brief only; one already committed keeps its older form.
     const tracked = await git(['ls-tree', 'HEAD', '--', path], root);
-    const planPath = `${path.slice(0, path.indexOf('/jobs/'))}/plan.md`;
-    const staged = all ? undefined : await git(['show', `:${planPath}`], root);
-    const plan = all
-      ? await read(`${root}/${planPath}`).catch(() => undefined)
-      : staged.exitCode === 0
-        ? staged.stdout
-        : undefined;
-    const problems = [
-      ...briefMethodologyProblems(text, resources, plan),
-      ...(tracked.exitCode === 0 && !tracked.stdout.trim()
-        ? [...briefSectionProblems(text), ...homePathViolations(text).map(({ code, message }) => `${code}: ${message}`)]
-        : []),
-    ];
+    if (tracked.exitCode === 0 && !tracked.stdout.trim())
+      problems.push(
+        ...briefSectionProblems(text),
+        ...homePathViolations(text).map(({ code, message }) => `${code}: ${message}`),
+        ...(await firstBriefProblems({ path, text, root, git, read, all })),
+      );
     return problems.map((problem) => `${path}: ${problem}`);
   } catch {
     return [];
   }
+}
+
+/** `briefStartProblems` for a new brief whose initiative has no brief at HEAD; [] for every other initiative. */
+async function firstBriefProblems({ path, text, root, git, read, all }) {
+  const initiative = path.slice(0, path.indexOf('/jobs/'));
+  const held = await git(['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', `${initiative}/jobs`], root);
+  if (held.exitCode !== 0 || held.stdout.split('\0').some((other) => BRIEF.test(other))) return [];
+  const recorded = async (file) => {
+    if (all) return read(`${root}/${file}`).catch(() => undefined);
+    const staged = await git(['show', `:${file}`], root);
+    return staged.exitCode === 0 ? staged.stdout : undefined;
+  };
+  const planPath = `${initiative}/plan.md`;
+  const surfacesPath = `${initiative.slice(0, initiative.indexOf('/'))}/${VISUAL_SURFACES_FILE}`;
+  return briefStartProblems({
+    briefText: text,
+    planText: await recorded(planPath),
+    planPath,
+    surfacesText: await recorded(surfacesPath),
+    surfacesPath,
+  });
 }
 
 const isAttemptOrReview = (path) => isRecordPath(path) && RECORD_NAME.test(path.slice(path.lastIndexOf('/') + 1));
