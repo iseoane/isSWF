@@ -10,6 +10,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -22,7 +23,7 @@ import { pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] || '.');
 const load = (file) => import(pathToFileURL(join(source, file)));
 const director = await load('tools/isswf-director.mjs');
-const { claudeSettings } = await load('tools/isswf-director-mailbox-core.mjs');
+const { claimMessages, claudeSettings } = await load('tools/isswf-director-mailbox-core.mjs');
 const { respond } = await load('tools/isswf-director-mailbox-claude-hook.mjs');
 const { default: registerMailbox } = await load('tools/isswf-director-mailbox-pi-extension.mjs');
 const { readDirectorRuns } = await load('tools/isswf-director-pane-core.mjs');
@@ -315,6 +316,13 @@ try {
     assert.equal(both.filter((result) => result.stdout.includes('Only once.')).length, 1);
     assert.equal(both.filter((result) => result.stdout === '').length, 1);
 
+    // A message whose waiting file stayed beside its claim was handed over: it is neither delivered again nor waiting.
+    const kept = await send(runId, 'Handed over before.');
+    await writeFile(join(directory, 'inbox', kept.message.replace(/msg$/u, 'handed')), '');
+    const { handed } = await counts(runId);
+    assert.equal(await respond(tool(), directory), undefined);
+    assert.deepEqual(await counts(runId), { waiting: 0, handed });
+
     // A subagent's event delivers nothing and leaves the message waiting.
     await send(runId, 'For the coordinator.');
     assert.deepEqual(await runHook(directory, tool({ agent_id: 'agent-1' })), { status: 0, stdout: '', stderr: '' });
@@ -326,6 +334,32 @@ try {
       [join(root, 'no such run'), stop()],
     ])
       assert.deepEqual(await runHook(directoryArgument, input), { status: 0, stdout: '', stderr: '' });
+  }
+
+  // Of two deliveries at the same time, one gets each message. The control counts how often two renames of one file both succeed
+  // on this platform, which a claim cannot allow; a 0 does not show that the deliveries above never met.
+  {
+    const { runId, directory } = await start();
+    const rounds = 400;
+    for (let index = 0; index < rounds; index += 1) {
+      await send(runId, `Round ${index}.`);
+      const taken = await Promise.all([claimMessages(directory), claimMessages(directory)]);
+      assert.equal(taken.filter((text) => text?.includes(`Round ${index}.`)).length, 1, `round ${index}`);
+    }
+    assert.deepEqual(await counts(runId), { waiting: 0, handed: rounds });
+    let twice = 0;
+    for (let index = 0; index < rounds; index += 1) {
+      const file = join(root, `control-${index}`);
+      await writeFile(file, '');
+      const claim = () =>
+        rename(file, `${file}.handed`).then(
+          () => 1,
+          () => 0,
+        );
+      const [first, second] = await Promise.all([claim(), claim()]);
+      if (first + second === 2) twice += 1;
+    }
+    console.log(JSON.stringify({ control: 'claim by renaming', platform: process.platform, rounds, twice }));
   }
 
   // A stop with background work waits for a message, and lets go when the host has a finished task to announce.

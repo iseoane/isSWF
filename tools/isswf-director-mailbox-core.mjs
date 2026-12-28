@@ -1,5 +1,5 @@
 // The mailbox of one director run: `inbox/` in the run directory holds one file per operator message. The director writes
-// them; the Claude hook and the Pi extension claim them by renaming, so the rules for size, order and labels live here.
+// them; the Claude hook and the Pi extension claim them, so the rules for size, order and labels live here.
 import { randomBytes } from 'node:crypto';
 import { lstat, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -41,6 +41,14 @@ export async function writeMessage(directory, text) {
   return name;
 }
 
+const handedName = (name) => name.replace(/msg$/u, 'handed');
+
+// The messages no delivery claimed. A waiting file that could not be removed stays beside its claim, and it does not count.
+const waitingNames = (names) => {
+  const all = new Set(names);
+  return names.filter((name) => PENDING.test(name) && !all.has(handedName(name)));
+};
+
 // A link is not followed: only the directory the director created is a mailbox.
 async function inboxNames(directory) {
   const inbox = join(directory, INBOX);
@@ -50,27 +58,31 @@ async function inboxNames(directory) {
 }
 
 /**
- * The labelled text of the oldest waiting messages that fit one delivery, or `undefined` without any. Each is claimed by a
- * rename before it is read, so of two deliveries at the same time only one gets it; the renamed file marks it handed over.
+ * The labelled text of the oldest waiting messages that fit one delivery, or `undefined` without any. Each is claimed by
+ * creating its `.handed` file, which fails when it exists, so of two deliveries at the same time only one gets it. With a
+ * rename as the claim, two hooks on Windows once handed over the same message.
  */
 export async function claimMessages(directory) {
   const found = await inboxNames(directory);
   const blocks = [];
   let length = 0;
-  for (const name of found?.names.filter((candidate) => PENDING.test(candidate)) ?? []) {
+  for (const name of waitingNames(found?.names ?? [])) {
     const file = join(found.inbox, name);
     try {
       const info = await lstat(file);
       if (!info.isFile() || info.size > MAX_MESSAGE_BYTES) continue;
-      const size = labelled(await readFile(file, 'utf8')).length + (blocks.length > 0 ? 2 : 0);
+      const block = labelled(await readFile(file, 'utf8'));
+      const size = block.length + (blocks.length > 0 ? 2 : 0);
       if (length + size > MAX_DELIVERY_CHARS) {
         if (blocks.length > 0) break;
         continue;
       }
-      const handed = file.replace(/msg$/u, 'handed');
-      await rename(file, handed);
-      blocks.push(labelled(await readFile(handed, 'utf8')));
+      const handed = join(found.inbox, handedName(name));
+      await writeFile(handed, '', { mode: 0o600, flag: 'wx' });
+      blocks.push(block);
       length += size;
+      // The claim takes the text and the waiting file goes away in one step; when that fails, the claim still holds.
+      await rename(file, handed).catch(() => {});
     } catch {
       // Another delivery claimed it first, or it cannot be read; the others are still handed over.
     }
@@ -83,7 +95,7 @@ export async function countMessages(directory) {
   const found = await inboxNames(directory).catch(() => undefined);
   if (!found) return undefined;
   return {
-    waiting: found.names.filter((name) => PENDING.test(name)).length,
+    waiting: waitingNames(found.names).length,
     handed: found.names.filter((name) => HANDED.test(name)).length,
   };
 }
