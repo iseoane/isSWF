@@ -65,18 +65,23 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: S
 - Objective: A long flag with a separate value after a prefix does not hide the command from the guard
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate; V001 passes, F1 is corrected and F2 is not material.
+- Next step: None.
 
 ### Acceptance
 
 - `sudo --user me npx x`, `env --unset X npx x` and `xargs --max-args 1 npx x` are refused as `npx x` is, and the same forms of an allowed command are allowed
 - The generated test writes these prefixes too
+
+### Evidence
+
+- job tier passed at f9a934fc; V001 pass, F1 fixed, F2 not-material; Windows and Linux CI with the initiative
+- merge risk: medium (V001)
 
 ## J004
 
