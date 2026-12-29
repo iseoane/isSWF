@@ -71,7 +71,7 @@ Integration: initiative-branch
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the failing cases and the correction.
+- Next step: The independent review of A002. The first call, dispatch 1d8cf188-d6e9-4d80-ae57-1ff10f135f75, was stopped for lack of memory and gives no verdict; it counts as one spent call.
 
 ### Acceptance
 
