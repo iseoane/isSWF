@@ -267,6 +267,25 @@ for (const command of [
 ])
   refused(command, 'ci-waiting');
 
+// A long flag of a prefix takes its separate value with it; one without a value takes only itself.
+for (const prefix of [
+  'sudo --user me --group staff',
+  'sudo --chdir /tmp --prompt pw',
+  'sudo --login',
+  'env --unset X --chdir /tmp',
+  'env --ignore-environment',
+  'xargs --max-args 1 --max-procs 4',
+  'xargs --delimiter , --arg-file list.txt',
+  'xargs --replace',
+  'xargs --max-lines',
+  'nice --adjustment 5',
+  'timeout --signal TERM --kill-after 5 60',
+  'timeout --foreground 60',
+]) {
+  refused(`${prefix} npx x`, 'package-acquisition');
+  allowed(`${prefix} ls npx`);
+}
+
 // An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
 {
   const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
