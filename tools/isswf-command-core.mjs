@@ -42,9 +42,10 @@ const maskQuoted = (quoted) => {
   return OPAQUE;
 };
 
-// The characters of a quoted string as the shell passes them on, in one word.
-const passQuoted = (quoted, ansi) => {
-  const inner = quoted.slice(1, -1);
+// The characters of a quoted string as the shell passes them on, in one word. The shell replaces each `$(...)` of `runs` by its output, which is not known.
+const passQuoted = (quoted, ansi, runs) => {
+  let inner = quoted.slice(1, -1);
+  for (const { from, to } of runs.toReversed()) inner = inner.slice(0, from - 1) + OPAQUE + inner.slice(to - 1);
   if (ansi) return escapeQuoted(inner.replace(/\\([\s\S])/gu, (_, c) => ({ n: '\n', r: '\r', t: '\t' })[c] ?? c));
   return escapeQuoted(quoted[0] === '"' ? inner.replace(/\\(["\\$`])/gu, '$1') : inner);
 };
@@ -73,7 +74,7 @@ const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]
 // Nesting past this depth reads the quote as a literal character, which keeps the scan finite.
 const MAX_NESTING = 50;
 
-// The index of the quote that closes the one at `start`, or -1, as `end`, and the text of each `$( )` in it as `runs`: inside double quotes it is read as a command of its own.
+// The index of the quote that closes the one at `start`, or -1, as `end`, and each `$( )` in it as `runs`, with its place from `start`: inside double quotes it is read as a command of its own.
 function readQuote(text, start, ansi, memo, depth, literal, hooks) {
   const known = memo.get(start);
   if (known !== undefined) return known;
@@ -100,8 +101,9 @@ function readQuote(text, start, ansi, memo, depth, literal, hooks) {
     } else if (mark === '"' && c === '$' && text[i + 1] === '(') {
       const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1, literal, hooks).end : -1;
       if (close < 0) break;
-      runs.push(text.slice(i + 2, close));
-      hooks.onSubstitution?.(runs.at(-1));
+      const run = { text: text.slice(i + 2, close), from: i - start, to: close + 1 - start };
+      runs.push(run);
+      hooks.onSubstitution?.(run.text);
       i = close;
     }
   }
@@ -179,8 +181,8 @@ function scan(text, from, memo, depth, literal, hooks) {
       else {
         const quoted = text.slice(i, end + 1);
         if (!literal && plain.endsWith('$')) plain = plain.slice(0, -1);
-        add(hooks.readQuoted?.(quoted) ?? maskQuoted(quoted), passQuoted(quoted, ansi));
-        runs.push(...inside);
+        add(hooks.readQuoted?.(quoted) ?? maskQuoted(quoted), passQuoted(quoted, ansi, inside));
+        runs.push(...inside.map((run) => run.text));
         i = end;
       }
     } else if (c === '#' && !inWord && !arithmetic) {
