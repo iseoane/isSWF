@@ -3,11 +3,11 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "28cc1ffd42ae46f9dae8d00058a98ab7d086744fb6f1ac428ce31b7897a9546b"
+      "sha256": "51779182ba0b41efaf8f73ab6510f5fc02b0f69415de9f988620af57f51612f1"
     },
     {
       "path": ".github/workflows/quality.yml",
-      "sha256": "39f5f05fbd37cd3ce23e0e2af1791750e2692798f603b06e2b4d43e2baaa2f8d"
+      "sha256": "c757844bc77e4ae001a159be0ad874fae4c57ec8ea257faf51e3a3a8adb65f28"
     }
   ],
   "checks": [
@@ -144,6 +144,24 @@
         "tools/",
         "delegation/package.json",
         "delegation/package-lock.json"
+      ],
+      "timeoutSeconds": 120
+    },
+    {
+      "id": "isswf-command-guard-properties",
+      "argv": [
+        "node",
+        "tests/isswf-command-guard-properties.mjs",
+        "."
+      ],
+      "platforms": [
+        "linux",
+        "win32"
+      ],
+      "cost": "job",
+      "covers": [
+        "tools/isswf-command-core.mjs",
+        "tests/isswf-command-guard-properties.mjs"
       ],
       "timeoutSeconds": 120
     },

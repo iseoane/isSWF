@@ -245,6 +245,28 @@ for (const command of [
 ])
   allowed(command);
 
+// `time` runs the command after it, also behind another prefix and with flags of its own.
+for (const command of [
+  'time npx x',
+  'sudo time npx x',
+  'env A=1 time npx x',
+  'nohup time npx x',
+  'time -p npx x',
+  '/usr/bin/time -v -o t.txt npx x',
+  '/usr/bin/time -f %e npx x',
+  '/usr/bin/time --output t.txt --format %e npx x',
+  'time -p ! npx x',
+  'time -p { npx x; }',
+])
+  refused(command, 'package-acquisition');
+for (const command of ['time ls', 'time', 'time -p npm test', 'sudo time ls npx', '/usr/bin/time -o npx ls'])
+  allowed(command);
+for (const command of [
+  'time while true; do gh pr checks 1; sleep 30; done',
+  'time -p while ! gh pr checks 1; do sleep 30; done',
+])
+  refused(command, 'ci-waiting');
+
 // An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
 {
   const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
