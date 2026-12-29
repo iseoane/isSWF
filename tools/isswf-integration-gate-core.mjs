@@ -1,7 +1,7 @@
 // No Node imports, like isswf-records-push-guard-core.mjs: the caller passes a `git` runner and a `read` function.
 import { targetDir } from './isswf-branch-guard-core.mjs';
 import { baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
-import { basename, stripPrefixes, tokenize } from './isswf-command-core.mjs';
+import { basename, stripPrefixes, timesWithFlags, tokenize } from './isswf-command-core.mjs';
 import { commitOwnPaths } from './isswf-handoff-coverage-core.mjs';
 import { parsePlan, planIntegration, stateOf } from './isswf-plan-core.mjs';
 import { parsePush } from './isswf-records-push-guard-core.mjs';
@@ -197,7 +197,7 @@ function cdTarget(args) {
 // The name and the arguments of the command that `words` hold, after its leaders and prefixes; the name is undefined when there is none.
 function commandOf(words) {
   let lead = 0;
-  while (COMMAND_LEADERS.has(words[lead])) lead += 1;
+  while (COMMAND_LEADERS.has(words[lead]) && !timesWithFlags(words[lead], words[lead + 1])) lead += 1;
   const [first, ...args] = stripPrefixes(words.slice(lead));
   return { name: first === undefined ? undefined : basename(stripDynamic(first)), args };
 }
