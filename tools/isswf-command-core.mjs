@@ -212,7 +212,7 @@ export const basename = (word) =>
     .toLowerCase()
     .replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
 
-// The flags of each prefix whose value is the next word. The long flags with an optional value, such as `xargs --replace`, take it only after `=`.
+// The flags of each prefix whose value is the next word. The long flags with an optional value, such as `xargs --replace`, take it only after `=`. The value of `env --split-string` is the command itself.
 const NICE_VALUE_FLAGS = ['-n', '--adjustment'];
 const TIMEOUT_VALUE_FLAGS = ['-k', '--kill-after', '-s', '--signal'];
 const XARGS_VALUE_FLAGS = [
@@ -250,6 +250,10 @@ const SUDO_VALUE_FLAGS = [
   '--command-timeout',
   '-U',
   '--other-user',
+  '-r',
+  '--role',
+  '-t',
+  '--type',
 ];
 
 // Drops the leading assignments and the wrapper prefixes (`sudo`, `env`, `command`, `exec`, `timeout <n>`, `nohup`, `nice`,
@@ -276,7 +280,7 @@ export function stripPrefixes(words) {
       dropFlags(SUDO_VALUE_FLAGS);
     } else if (name === 'env') {
       rest = rest.slice(1);
-      dropFlags(['-u', '--unset', '-C', '--chdir', '-S', '--split-string']);
+      dropFlags(['-u', '--unset', '-C', '--chdir', '-a', '--argv0']);
     } else if (name === 'command') {
       rest = rest.slice(1);
       if (/^-[vV]$/u.test(rest[0] ?? '')) return [];
