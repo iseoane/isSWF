@@ -12,7 +12,7 @@ State the rule in one sentence that the operator can judge, such as "every equiv
 2. Use the property library that the project already has. Without one, write a small generator with a seeded random source inside the test. Do not install a library without permission.
 3. Build valid inputs by layers: start from a known input and wrap it in one random layer after another, each of which keeps it valid. Joining random pieces mostly gives invalid inputs, which test nothing. When a parser or compiler can confirm that the inputs are valid, run it on all of them.
 4. Fix the seed and the number of cases, and keep the time close to that of the neighboring tests. A failure prints the seed, the literal input, and the expected and actual results.
-5. For each failure, find out whether the code, the rule or the generator is wrong. Keep a real defect as an ordinary test with its literal input. Do not remove a form only to make the test pass; when the contract excludes it, say so in the test.
+5. For each failure, find out whether the code, the rule or the generator is wrong. Keep a real defect as an ordinary test with its literal input. Never remove a form to make the test pass; when the contract excludes it, say so in the test.
 6. Break the code on purpose in a disposable copy, once for each part of the rule, and confirm that the test fails. Cover a fault that it misses with another rule or an ordinary test, or report it.
 
 ## Limits
