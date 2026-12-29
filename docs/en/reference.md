@@ -109,7 +109,7 @@ The instructions in `.agents/` come in four kinds, each with its own folder:
 | --- | --- | --- |
 | Skill | A task you can ask for by name, or the coordinator can select. It has an observable outcome. | [`.agents/skills/`](../../.agents/skills/) |
 | Role | The responsibility a delegated agent takes: worker, researcher, planner, diagnostician, reviewer, delivery or retrospective. | [`.agents/roles/`](../../.agents/roles/) |
-| Reference | Detailed rules that a skill or role reads only when they apply, such as [review](../../.agents/roles/references/review.md) or [planning](../../.agents/roles/references/planning.md). | [`.agents/roles/references/`](../../.agents/roles/references/) |
+| Reference | Detailed rules that a skill or role reads only when they apply, such as [review](../../.agents/roles/references/review.md), [planning](../../.agents/roles/references/planning.md) or [property tests](../../.agents/roles/references/property-tests.md). | [`.agents/roles/references/`](../../.agents/roles/references/) |
 | Principle | A reference that holds general judgment rather than a procedure: [design](../../.agents/roles/references/design-principles.md), [execution](../../.agents/roles/references/execution-principles.md) and [verification](../../.agents/roles/references/verification-principles.md). The coordinator supplies one only when it applies; none is a checklist. | `.agents/roles/references/` |
 
 The host guides in [`.agents/hosts/`](../../.agents/hosts/) describe how Pi and Claude Code dispatch each role through `isswf dispatch`. The next section lists the skills.

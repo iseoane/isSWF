@@ -101,6 +101,7 @@ const payloadPaths = [
   '.agents/roles/references/execution-principles.md',
   '.agents/roles/references/verification-principles.md',
   '.agents/roles/references/tdd.md',
+  '.agents/roles/references/property-tests.md',
   '.agents/roles/references/code-quality.md',
   '.agents/roles/references/comments.md',
   '.agents/roles/references/review.md',

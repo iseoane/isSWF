@@ -109,7 +109,7 @@ Las instrucciones de `.agents/` son de cuatro tipos, cada uno en su carpeta:
 | --- | --- | --- |
 | Skill | Una tarea que puedes pedir por su nombre o que el coordinador puede seleccionar. Tiene un resultado observable. | [`.agents/skills/`](../../.agents/skills/) |
 | Rol | La responsabilidad que asume un agente delegado: worker, researcher, planner, diagnostician, reviewer, delivery o retrospective. | [`.agents/roles/`](../../.agents/roles/) |
-| Referencia | Reglas detalladas que una skill o un rol leen solo cuando se aplican, como [revisión](../../.agents/roles/references/review.md) o [planificación](../../.agents/roles/references/planning.md). | [`.agents/roles/references/`](../../.agents/roles/references/) |
+| Referencia | Reglas detalladas que una skill o un rol leen solo cuando se aplican, como [revisión](../../.agents/roles/references/review.md), [planificación](../../.agents/roles/references/planning.md) o [pruebas de propiedades](../../.agents/roles/references/property-tests.md). | [`.agents/roles/references/`](../../.agents/roles/references/) |
 | Principio | Una referencia con criterio general en vez de un procedimiento: [diseño](../../.agents/roles/references/design-principles.md), [ejecución](../../.agents/roles/references/execution-principles.md) y [verificación](../../.agents/roles/references/verification-principles.md). El coordinador aporta uno solo cuando se aplica; ninguno es una lista de comprobación. | `.agents/roles/references/` |
 
 Las guías de host de [`.agents/hosts/`](../../.agents/hosts/) describen cómo Pi y Claude Code despachan cada rol mediante `isswf dispatch`. La sección siguiente enumera las skills.

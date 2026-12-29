@@ -492,6 +492,16 @@
           ]
         },
         {
+          "id": "plan-properties",
+          "ask": {
+            "en": "Does it change a parser, a validation, a permission rule or a calculation, with one rule that holds for many forms of input?",
+            "es": "¿Cambia un analizador de texto, una validación, una regla de permisos o un cálculo, con una regla que se cumple para muchas formas de entrada?"
+          },
+          "yes": { "en": "It asks for a property test.", "es": "Pide una prueba de propiedades." },
+          "no": { "en": "It leaves it out.", "es": "No la pide." },
+          "cites": [{ "label": "property-tests.md", "path": ".agents/roles/references/property-tests.md" }]
+        },
+        {
           "id": "plan-topics",
           "ask": {
             "en": "Does it involve trust boundaries or sensitive data, or observed slowness or a performance budget?",
