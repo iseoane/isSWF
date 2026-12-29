@@ -91,7 +91,7 @@ Integration: initiative-branch
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the failing cases and the change.
+- Next step: The independent review of A001.
 
 ### Acceptance
 
