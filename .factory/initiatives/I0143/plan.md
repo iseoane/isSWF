@@ -10,6 +10,11 @@ Integration: initiative-branch
 - 2026-12-29: the operator asked about removing tests. The coordinator recommended a read-only audit of the 10 slowest tests and of `tests/isswf-dispatch.mjs`, as a separate initiative after J001, that removes nothing without a decision. The operator answered: "si".
 - Coordinator 2026-12-29: a disposable probe before the brief compared 1935 single variants and 20000 pairs of variants of known commands. It found no false alarm and one defect that meets the answer below: the guard refuses `time npx x` but not `sudo time npx x`. It also showed that random pairs give invalid commands, so the test builds each command by layers. J001 grows from S to M because it corrects the guard.
 
+## Proposals
+
+- P1: a long flag with a separate value after a prefix hides the command from the guard, as in `sudo --user me npx x`, `env --unset X npx x` and `xargs --max-args 1 npx x`. The review of J001 found it (F3 of V001); it was there before.
+- P2: the guard does not read a command inside `"$(npx x)"` or backticks, nor in the text of `bash -c`, `eval` or `pwsh -Command`, nor after `stdbuf` or `setsid`. The probe of J001 found it. Reading them changes what the guard refuses.
+
 ## Before the start
 
 - 2026-12-29 asked: when a property test finds a real defect of the guard, correct it inside J001 when it is small and does not change what the guard is meant to refuse, and bring any other to the operator? Recommended: yes. Answer: "Si"
@@ -25,7 +30,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: Write the test and correct the prefix `time`.
+- Next step: The second review, of the corrections, and then the Windows run.
 
 ### Acceptance
 
