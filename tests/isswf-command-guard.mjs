@@ -291,12 +291,85 @@ for (const prefix of [
   allowed(`${prefix} ls npx`);
 }
 
+// Quoted text that runs is read: a `$(...)` in double quotes and the text of a shell's `-c`. Text that only mentions a command is not.
+for (const command of [
+  'echo "$(npx x)"',
+  'FOO="$(npx x)" ls',
+  'git commit -m "$(npx x)"',
+  'echo "a $(echo "$(npx x)") b"',
+  'bash -c "npx x"',
+  "sh -c 'cd web && npx x'",
+  '/bin/bash -lc "npx x"',
+  'bash --norc -o pipefail -c "npx x"',
+  'zsh -c "npx x"',
+  'dash -c "npx x"',
+  'sudo -u me bash -c "npx x"',
+  'ls | xargs -n 1 bash -c "npx x"',
+  'bash -c "bash -c \'npx x\'"',
+  String.raw`bash -c "bash -c \"npx x\""`,
+  'bash -c \'echo "$(npx x)"\'',
+  'echo "$(bash -c "npx x")"',
+  'bash -euo pipefail -c "npx x"',
+  'bash -euo pipefail -lc "npx x"',
+  'bash -ceuo pipefail "npx x"',
+  'bash +O extglob -c "npx x"',
+  String.raw`bash -c 'bash -c '\''npx x'\'''`,
+  "bash -c $'cd web\\nnpx x'",
+])
+  refused(command, 'package-acquisition');
+// The loop and the sleeps around a quoted text count for the command in it.
+for (const command of [
+  'while true; do s="$(gh pr checks 1)"; sleep 30; done',
+  'until [ "$(gh pr checks 1 --json state)" = ok ]; do sleep 30; done',
+  'while true; do bash -c "gh pr checks 1"; sleep 30; done',
+  'while true; do gh pr checks 1; bash -c "sleep 30"; done',
+  'sleep 901; echo "$(gh pr checks 1)"',
+])
+  refused(command, 'ci-waiting');
+refused('while [ -n "$(pgrep -f build)" ]; do sleep 5; done', 'process-waiting');
+refused("bash -c 'while true; do gh pr checks 1; sleep 30; done'", 'ci-waiting');
+refused('bash -c "until ! pgrep -f build; do sleep 1; done"', 'process-waiting');
+for (const command of [
+  'git commit -m "bash -c \'npx x\'"',
+  'git commit -m "$(cat <<\'EOF\'\nfix: `npx x` and "$(npx x)" are refused, don\'t run them\nEOF\n)"',
+  'bash -c \'git commit -m "npx x"\'',
+  'grep -r "npx x" docs',
+  'grep -c "npx x" notes.md',
+  'bash script.sh -c "npx x"',
+  'bash -n script.sh "npx x"',
+  'bash -c "ls" "npx x"',
+  "echo '$(npx x)'",
+  'echo "$(ls npx)"',
+  'bash -c "npm run build"',
+  String.raw`bash -c 'git commit -m '\''fix: a; npx b'\'''`,
+  'bash -euo pipefail script.sh "npx x"',
+  'for pr in "$(gh pr list)"; do sleep 1; done',
+  'while read -r f; do sleep 1; done; echo "$(gh pr checks 1)"',
+  'sleep 60; echo "$(gh pr checks 1)"',
+  // The outer shell runs this substitution once, before the inner shell starts, so its sleep counts once.
+  'bash -c "s=$(sleep 600; gh pr checks 1); echo $s"',
+  'bash -c',
+])
+  allowed(command);
+{
+  // Each level is read once, so the time does not double with each one.
+  for (const wrap of [(inner) => `echo "$(${inner})"`, (inner) => `bash -c "$(${inner})"`]) {
+    let nested = 'npx x';
+    for (let level = 0; level < 40; level++) nested = wrap(nested);
+    const started = Date.now();
+    refused(nested, 'package-acquisition');
+    assert.ok(Date.now() - started < 1000, 'forty levels take less than a second');
+  }
+}
+
 // An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
 {
   const { pinnedInstallPrefixes } = await load('tools/isswf-command-core.mjs');
   assert.deepEqual(pinnedInstallPrefixes('npm clean-install --prefix /x/isswf/acpx --ignore-scripts'), [
     '/x/isswf/acpx',
   ]);
+  for (const command of [`bash -c "${pinnedCi('/x/isswf/acpx')}"`, `echo "$(${pinnedCi('/x/isswf/acpx')})"`])
+    assert.deepEqual(pinnedInstallPrefixes(command), ['/x/isswf/acpx'], command);
 }
 
 // CI waiting.
@@ -532,10 +605,19 @@ for (const command of [
       `. ./enter-sub.sh && ${poetry}`,
       `source enter-sub.sh; ${poetry}`,
       `Invoke-Expression 'cd sub'; ${poetry}`,
+      `bash -c "${poetry}"`,
+      `bash -c "pip install left-pad" && ${poetry}`,
+      `${poetry} && echo "$(pip install left-pad)"`,
     ])
       await refusedAt(command);
     await refusedAt(poetry, join(project, 'sub'));
     await refusedAt(poetry, join(linked, 'sub'));
+
+    // A declared install does not hide what another rule refuses in a quoted text of the same line.
+    assert.match(
+      (await denyOf(`${poetry} && bash -c 'while true; do gh pr checks 1; sleep 30; done'`)) ?? '',
+      /ci-waiting/u,
+    );
 
     // Neither the working tree nor a job branch declares an install: only the base does.
     for (const dir of [project, linked]) await writeGuards(dir, declaration([poetry, pip, 'pip install evil']));
