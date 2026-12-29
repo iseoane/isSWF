@@ -272,8 +272,13 @@ for (const prefix of [
   'sudo --user me --group staff',
   'sudo --chdir /tmp --prompt pw',
   'sudo --login',
+  'sudo --role r --type t',
   'env --unset X --chdir /tmp',
   'env --ignore-environment',
+  'env --argv0 foo',
+  // The value of this flag is where the command starts.
+  'env --split-string',
+  'env -S',
   'xargs --max-args 1 --max-procs 4',
   'xargs --delimiter , --arg-file list.txt',
   'xargs --replace',
