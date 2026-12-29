@@ -89,7 +89,7 @@ Integration: initiative-branch
 - Size: M (it changes what the guard refuses, so false alarms are the risk)
 - Objective: The guard reads a command inside a substitution in double quotes and in the text of `bash -c`
 - Depends on: J003
-- Brief: [brief-r1.md](jobs/J004/brief-r1.md)
+- Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
 - Next step: The independent review of A001.
 
