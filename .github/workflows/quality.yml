@@ -411,6 +411,9 @@ jobs:
       - name: Run isswf-command-guard
         if: ${{ !cancelled() }}
         run: node tests/isswf-command-guard.mjs .
+      - name: Run isswf-command-guard-properties
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-command-guard-properties.mjs .
       - name: Run isswf-dispatch-guard
         if: ${{ !cancelled() }}
         run: node tests/isswf-dispatch-guard.mjs .
