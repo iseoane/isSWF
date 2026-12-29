@@ -212,6 +212,50 @@ export const basename = (word) =>
     .toLowerCase()
     .replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
 
+// The flags of each prefix whose value is the next word. The long flags with an optional value, such as `xargs --replace`, take it only after `=`. The value of `env --split-string` is the command itself.
+const NICE_VALUE_FLAGS = ['-n', '--adjustment'];
+const TIMEOUT_VALUE_FLAGS = ['-k', '--kill-after', '-s', '--signal'];
+const XARGS_VALUE_FLAGS = [
+  '-n',
+  '--max-args',
+  '-I',
+  '-L',
+  '-P',
+  '--max-procs',
+  '-d',
+  '--delimiter',
+  '-E',
+  '-s',
+  '--max-chars',
+  '-a',
+  '--arg-file',
+  '--process-slot-var',
+];
+const SUDO_VALUE_FLAGS = [
+  '-u',
+  '--user',
+  '-g',
+  '--group',
+  '-h',
+  '--host',
+  '-p',
+  '--prompt',
+  '-C',
+  '--close-from',
+  '-D',
+  '--chdir',
+  '-R',
+  '--chroot',
+  '-T',
+  '--command-timeout',
+  '-U',
+  '--other-user',
+  '-r',
+  '--role',
+  '-t',
+  '--type',
+];
+
 // Drops the leading assignments and the wrapper prefixes (`sudo`, `env`, `command`, `exec`, `timeout <n>`, `nohup`, `nice`,
 // `xargs`, `time`, `cmd /c`); `command -v` only looks a name up and `timeout /t` is a sleep, not a prefix.
 export function stripPrefixes(words) {
@@ -226,17 +270,17 @@ export function stripPrefixes(words) {
     else if (name === 'nohup') rest = rest.slice(1);
     else if (name === 'nice' || name === 'xargs') {
       rest = rest.slice(1);
-      dropFlags(name === 'nice' ? ['-n'] : ['-n', '-I', '-L', '-P', '-d', '-E', '-s', '-a']);
+      dropFlags(name === 'nice' ? NICE_VALUE_FLAGS : XARGS_VALUE_FLAGS);
     } else if (name === 'time') {
       rest = rest.slice(1);
       dropFlags(['-o', '--output', '-f', '--format']);
     } else if (name === 'cmd' && /^\/[ck]$/iu.test(rest[1] ?? '')) rest = rest.slice(2);
     else if (name === 'sudo') {
       rest = rest.slice(1);
-      dropFlags(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U']);
+      dropFlags(SUDO_VALUE_FLAGS);
     } else if (name === 'env') {
       rest = rest.slice(1);
-      dropFlags(['-u', '-C', '-S']);
+      dropFlags(['-u', '--unset', '-C', '--chdir', '-a', '--argv0']);
     } else if (name === 'command') {
       rest = rest.slice(1);
       if (/^-[vV]$/u.test(rest[0] ?? '')) return [];
@@ -248,10 +292,10 @@ export function stripPrefixes(words) {
   }
 }
 
-// The words of a GNU `timeout` call after its flags, which are `-k <t>`, `-s <signal>` and flags without a value.
+// The words of a GNU `timeout` call after its flags.
 function timeoutOperands(words) {
   let i = 1;
-  while (words[i]?.startsWith('-')) i += words[i] === '-k' || words[i] === '-s' ? 2 : 1;
+  while (words[i]?.startsWith('-')) i += TIMEOUT_VALUE_FLAGS.includes(words[i]) ? 2 : 1;
   return words.slice(i);
 }
 

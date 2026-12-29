@@ -66,6 +66,12 @@ const FIRST = ['', '', 'FOO=1 ', 'FOO="a b" ', '! ', 'time ', 'time -p ', 'time 
 const PROGRAMS = [
   'sudo ',
   'sudo -u me ',
+  'sudo --user me ',
+  'env --unset X ',
+  'nice --adjustment 5 ',
+  'timeout --signal TERM 60 ',
+  'xargs --max-args 1 ',
+  'xargs --replace ',
   'env ',
   'env A=1 ',
   'nohup ',

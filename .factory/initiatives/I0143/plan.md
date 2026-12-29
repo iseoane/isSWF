@@ -65,13 +65,13 @@ Integration: initiative-branch
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: S
 - Objective: A long flag with a separate value after a prefix does not hide the command from the guard
 - Depends on: J001
-- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J001 is integrated.
+- Next step: Integrate the reviewed candidate; V001 passes, F1 is corrected and F2 is not material.
 
 ### Acceptance
 
