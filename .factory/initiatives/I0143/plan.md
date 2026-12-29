@@ -53,7 +53,7 @@ Integration: initiative-branch
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The third and last review, of one sentence; V002 passes with F2 corrected.
+- Next step: Integrate the reviewed candidate; V003 passes without findings. Then the check of the whole initiative and, when the operator agrees, its pull request.
 
 ### Acceptance
 
