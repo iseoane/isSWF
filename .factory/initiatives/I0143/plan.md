@@ -25,13 +25,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M (one new test and a small correction of a guard)
 - Objective: Generated variants of a command show whether the command guard gives the same verdict to equivalent forms
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The Windows run of the reviewed candidate, and then the merge into the initiative branch.
+- Next step: None.
 
 ### Acceptance
 
@@ -39,6 +39,11 @@ Integration: initiative-branch
 - The seed is fixed, and a failure prints the seed and the literal command that reproduces it
 - The test fails when a rule of the guard is broken on purpose
 - The report gives the defects found, the false alarms, the time of the test and the cost of writing it
+
+### Evidence
+
+- job tier passed at df0604fe; V001 and V002 pass, F1 to F4 fixed; every Linux and Windows job passed at 29dde54a (run 52618056711); merge risk: high (V002), the floor of the workflow path
+- merge risk: high (V002)
 
 ## J002
 
