@@ -53,7 +53,7 @@ Integration: initiative-branch
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: The independent review of A001.
+- Next step: The review of the correction A002; V001 passes with F1 corrected.
 
 ### Acceptance
 
