@@ -85,16 +85,21 @@ Integration: initiative-branch
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: M (it changes what the guard refuses, so false alarms are the risk)
 - Objective: The guard reads a command inside a substitution in double quotes and in the text of `bash -c`
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: The third and last review, of the correction A003; V002 failed with F5.
+- Next step: None.
 
 ### Acceptance
 
 - `echo "$(npx x)"` and `bash -c "npx x"` are refused as `npx x` is
 - A text that only mentions a refused command is still allowed, such as a commit message, also one written with a heredoc inside `"$(cat <<'EOF' ...)"`
 - Backticks, `eval`, `pwsh -Command`, `stdbuf` and `setsid` stay as they are, and the guide says so
+
+### Evidence
+
+- job tier passed at 11809486; V001 and V002 failed with F1 to F5, all fixed; V003 pass; Windows and Linux CI with the initiative
+- merge risk: medium (V003)
