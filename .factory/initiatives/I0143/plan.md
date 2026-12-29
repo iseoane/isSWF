@@ -91,7 +91,7 @@ Integration: initiative-branch
 - Depends on: J003
 - Brief: [brief-r2.md](jobs/J004/brief-r2.md)
 - Blocker: None.
-- Next step: The third and last review, of the correction A003; V002 failed with F5.
+- Next step: Integrate the reviewed candidate; V003 passes with F1 to F5 corrected.
 
 ### Acceptance
 
