@@ -49,6 +49,7 @@ const KNOWN = [
   [undefined, ['grep', '-r', 'npm install && acpx', 'docs']],
   [undefined, ['echo', 'npx', 'acpx']],
   [undefined, 'sleep 60 && gh pr checks 1'],
+  [undefined, 'state="$(sleep 600; gh pr checks 1)"; echo $state'],
   [undefined, 'for f in a b; do sleep 1; echo npx; done'],
 ];
 
@@ -106,6 +107,7 @@ const AROUND = [
   (inner, end) => `if true; then ls; else ${inner}${end}fi`,
   (inner, end) => `run() { ${inner}${end}}; run`,
   (inner) => `echo "$( ${inner}\n)"`,
+  (inner) => `sh -c "echo $( ${inner}\n)"`,
   (inner) => `bash -c '${inner.replaceAll("'", String.raw`'"'"'`)}'`,
   (inner) => `bash -euo pipefail -c '${inner.replaceAll("'", String.raw`'\''`)}'`,
   // The guard also reads an escaped double quote as PowerShell does, which can refuse text that Bash only mentions, so none is written here.

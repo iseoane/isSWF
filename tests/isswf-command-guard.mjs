@@ -346,16 +346,20 @@ for (const command of [
   'for pr in "$(gh pr list)"; do sleep 1; done',
   'while read -r f; do sleep 1; done; echo "$(gh pr checks 1)"',
   'sleep 60; echo "$(gh pr checks 1)"',
+  // The outer shell runs this substitution once, before the inner shell starts, so its sleep counts once.
+  'bash -c "s=$(sleep 600; gh pr checks 1); echo $s"',
   'bash -c',
 ])
   allowed(command);
 {
   // Each level is read once, so the time does not double with each one.
-  let nested = 'npx x';
-  for (let level = 0; level < 40; level++) nested = `echo "$(${nested})"`;
-  const started = Date.now();
-  refused(nested, 'package-acquisition');
-  assert.ok(Date.now() - started < 1000, 'forty levels take less than a second');
+  for (const wrap of [(inner) => `echo "$(${inner})"`, (inner) => `bash -c "$(${inner})"`]) {
+    let nested = 'npx x';
+    for (let level = 0; level < 40; level++) nested = wrap(nested);
+    const started = Date.now();
+    refused(nested, 'package-acquisition');
+    assert.ok(Date.now() - started < 1000, 'forty levels take less than a second');
+  }
 }
 
 // An alias of `ci` keeps the check of the pinned prefix's manifest and lockfile.
