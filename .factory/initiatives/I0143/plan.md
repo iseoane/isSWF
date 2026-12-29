@@ -53,7 +53,7 @@ Integration: initiative-branch
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the reference and its pointers.
+- Next step: The independent review of A001.
 
 ### Acceptance
 
