@@ -62,7 +62,7 @@ const writeWord = (word) => {
 const GAPS = [' ', ' ', '   ', '\t', ' \\\n  '];
 
 // A shell keyword or builtin can only come first; the programs after it take any order.
-const FIRST = ['', '', 'FOO=1 ', 'FOO="a b" ', '! ', 'time ', 'time -p ', 'command ', 'exec '];
+const FIRST = ['', '', 'FOO=1 ', 'FOO="a b" ', '! ', 'time ', 'time -p ', 'time -p ! ', 'command ', 'exec '];
 const PROGRAMS = [
   'sudo ',
   'sudo -u me ',
@@ -120,11 +120,14 @@ for (let count = 0; count < cases; count++) {
 
 // Bash parses every generated command, so the verdicts above are about commands that exist. Windows has no Bash of its own.
 if (process.platform !== 'win32') {
-  const parsed = spawnSync('bash', ['-n'], { input: generated.join('\n').replaceAll('\r\n', '\n'), encoding: 'utf8' });
-  assert.equal(
-    parsed.status,
-    0,
-    `seed ${seed}: bash does not parse a generated command: ${parsed.error ?? parsed.stderr}`,
-  );
+  const parse = (text) => spawnSync('bash', ['-n'], { input: text.replaceAll('\r\n', '\n'), encoding: 'utf8' });
+  // One process for all of them; only a failure looks for the command that caused it.
+  const together = parse(generated.join('\n'));
+  if (together.status !== 0) {
+    const count = generated.findIndex((command) => parse(command).status !== 0);
+    assert.fail(
+      `seed ${seed}, case ${count}: bash does not parse ${JSON.stringify(generated[count])}: ${parse(generated[count] ?? '').stderr || together.stderr}`,
+    );
+  }
 }
 console.log(`PASS command guard properties: ${cases} commands, seed ${seed}`);

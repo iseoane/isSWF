@@ -24,8 +24,11 @@ const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
 const VALUE_LOOPS = new Set(['for', 'foreach']);
 const PASSTHROUGH_KEYWORDS = new Set(['if', 'then', 'else', 'elif', '!', 'time']);
-// A leading `time` is a keyword that a loop or a group can follow; with flags of its own, only a command follows and `stripPrefixes` drops them.
-export const timesWithFlags = (word, next) => word?.toLowerCase() === 'time' && (next ?? '').startsWith('-');
+// How many words a leading keyword takes. Bash allows a loop, a group or `!` after `time -p`; any other flag belongs to the program `time`, which `stripPrefixes` drops.
+export const keywordLength = (word, next) => {
+  if (word?.toLowerCase() !== 'time' || !next?.startsWith('-')) return 1;
+  return next === '-p' ? 2 : 0;
+};
 const BRACE_LOOP_COMMANDS = new Set(['foreach-object', '%']);
 
 // A quoted script path with spaces stays one word that ends in the tool name, so the CI-wait rule still sees it.
@@ -226,7 +229,7 @@ export function stripPrefixes(words) {
       dropFlags(name === 'nice' ? ['-n'] : ['-n', '-I', '-L', '-P', '-d', '-E', '-s', '-a']);
     } else if (name === 'time') {
       rest = rest.slice(1);
-      dropFlags(['-o', '-f']);
+      dropFlags(['-o', '--output', '-f', '--format']);
     } else if (name === 'cmd' && /^\/[ck]$/iu.test(rest[1] ?? '')) rest = rest.slice(2);
     else if (name === 'sudo') {
       rest = rest.slice(1);
@@ -352,8 +355,8 @@ function segmentsOf(command, literal, hooks) {
           pending.style = 'do';
           pending.awaiting = false;
         } else openLoop();
-      } else if (!PASSTHROUGH_KEYWORDS.has(leading) || timesWithFlags(leading, rest[1])) break;
-      rest = rest.slice(1);
+      } else if (!PASSTHROUGH_KEYWORDS.has(leading) || !keywordLength(leading, rest[1])) break;
+      rest = rest.slice(keywordLength(leading, rest[1]));
     }
     rest = dropRedirections(rest);
     const words = valueHeader ? [] : stripPrefixes(rest);
