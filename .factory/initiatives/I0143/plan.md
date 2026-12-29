@@ -30,7 +30,7 @@ Integration: initiative-branch
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The second review, of the corrections, and then the Windows run.
+- Next step: The Windows run of the reviewed candidate, and then the merge into the initiative branch.
 
 ### Acceptance
 
