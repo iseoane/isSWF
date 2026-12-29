@@ -102,6 +102,10 @@ const AROUND = [
   (inner, end) => `if ${inner}${end}then ls; fi`,
   (inner, end) => `if true; then ls; else ${inner}${end}fi`,
   (inner, end) => `run() { ${inner}${end}}; run`,
+  (inner) => `echo "$( ${inner}\n)"`,
+  (inner) => `bash -c '${inner.replaceAll("'", String.raw`'"'"'`)}'`,
+  // The guard also reads an escaped double quote as PowerShell does, which can refuse text that Bash only mentions, so none is written here.
+  (inner) => (/["\\]/u.test(inner) ? inner : `sh -ec "${inner.replace(/[$`]/gu, String.raw`\$&`)}"`),
 ];
 
 function generate(known) {

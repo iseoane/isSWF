@@ -784,11 +784,41 @@ const refusePinned = (detail) => ({
   reason: `Package acquisition is refused. ${detail} ${SHARED_NOTE}`,
 });
 
-/** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` in `command`. */
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
+const SHELL_VALUE_FLAGS = new Set(['-o', '+o', '-O', '+O', '--rcfile', '--init-file']);
+// The characters of a quoted string as the shell passes them on, in one word.
+const revealQuoted = (quoted) => {
+  const inner = quoted.slice(1, -1);
+  return escapeQuoted(quoted[0] === '"' ? inner.replace(/\\(["\\$`])/gu, '$1') : inner);
+};
+// The text that a shell called with `-c` runs, or undefined.
+function shellText({ command, args }) {
+  if (!SHELLS.has(command)) return undefined;
+  let reads = false;
+  for (let i = 0; i < args.length; i++) {
+    if (!/^[-+]./u.test(args[i])) return reads ? args[i] : undefined;
+    if (/^-[A-Za-z]*c[A-Za-z]*$/u.test(args[i])) reads = true;
+    else if (SHELL_VALUE_FLAGS.has(args[i])) i++;
+  }
+  return undefined;
+}
+
+/** The texts that `command` runs from inside quotes, at any depth and read as Bash does: each `$(...)` in double quotes and what a shell runs with `-c`. */
+export function nestedCommands(command) {
+  // The set grows while the loop reads it, and holds each text once, so deep nesting does not multiply the work.
+  const texts = new Set([command]);
+  for (const text of texts) {
+    const options = { bash: true, readQuoted: revealQuoted, onSubstitution: (inner) => texts.add(inner) };
+    for (const run of tokenize(text, options).map(shellText)) if (run !== undefined) texts.add(run);
+  }
+  return [...texts].slice(1);
+}
+
+/** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` that `command` runs. */
 export function pinnedInstallPrefixes(command) {
   if (typeof command !== 'string') return [];
   const prefixes = [];
-  for (const segment of tokenize(command)) {
+  for (const segment of [command, ...nestedCommands(command)].flatMap((text) => tokenize(text))) {
     if (segment.command !== 'npm' || !NPM_CI.has(subcommand(segment.args).name)) continue;
     const install = lockedInstall(segment.args);
     if (install?.kind === 'pinned') prefixes.push(install.prefix);
@@ -877,14 +907,15 @@ const delegationRoute = (segments) => {
 
 const RULES = [ciWaiting, processWaiting, delegationRoute, packageAcquisition];
 
-/** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
+/** The first rule that refuses `command` or a text it runs from inside quotes, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {
   if (typeof command !== 'string') return undefined;
-  for (const segments of readings(command))
-    for (const rule of rules) {
-      const refusal = rule(segments);
-      if (refusal) return refusal;
-    }
+  for (const text of [command, ...nestedCommands(command)])
+    for (const segments of readings(text))
+      for (const rule of rules) {
+        const refusal = rule(segments);
+        if (refusal) return refusal;
+      }
   return undefined;
 }
 

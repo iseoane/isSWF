@@ -2,7 +2,7 @@
 // No Node imports: the Claude hooks module shares it. `git(argv, cwd)` gives `{ exitCode, stdout }` and is the only way it reads the machine.
 import { BASE_BRANCH_CONFIG, baseBranchRef, resolveBaseBranch } from './isswf-base-branch.mjs';
 import { resolveDir, samePath, targetDir } from './isswf-branch-guard-core.mjs';
-import { acquires, checkCommand, denyText, packageRefusal, tokenize } from './isswf-command-core.mjs';
+import { acquires, checkCommand, denyText, nestedCommands, packageRefusal, tokenize } from './isswf-command-core.mjs';
 import { parseProjectGuards, PROJECT_GUARDS_FILE } from './isswf-gate-tamper-core.mjs';
 
 // isSWF's own installs, which the guard allows in every project; a refusal names each one only where the base locks it.
@@ -162,7 +162,9 @@ export async function guardShellCommand(command, { cwd, git, toNative = (dir) =>
       const segments = tokenize(command);
       const untracked = segments.some((segment) => DIRECTORY_COMMANDS_UNTRACKED.has(segment.command));
       const home = await checkoutAt(git, cwd);
-      let allowed = home !== undefined && !untracked;
+      // A declared command is typed as such, so an install inside quotes is never one.
+      const hidden = nestedCommands(command).some((text) => tokenize(text).some(acquires));
+      let allowed = home !== undefined && !untracked && !hidden;
       for (const segment of allowed ? segments.filter(acquires) : []) {
         const dir = isDeclared(segment, declaration.installs)
           ? targetDir(cwd, { cd: segment.cd, git: { dirs: [] } })
