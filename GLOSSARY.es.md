@@ -69,6 +69,10 @@ _Avoid_: revisión como sinónimo de todos los modos, porque solo el modo semán
 **Commit RED**:
 Un commit que contiene solo una prueba de comportamiento cuyo fallo se debe a que falta el comportamiento solicitado; cuando el brief selecciona TDD, precede a un commit GREEN independiente con la corrección de producción.
 
+**Prueba de propiedades**:
+Una prueba que genera muchas entradas a partir de una semilla fija y comprueba que una regla se cumple en todas. Solo prueba las formas que escribe su generador.
+_Avoid_: prueba aleatoria, porque la semilla hace que cada ejecución sea igual.
+
 **Cierre técnico**:
 La condición de una entrega que cumple el encargo y las comprobaciones requeridas sin hallazgos bloqueantes abiertos.
 _Avoid_: terminado cuando todavía falta aceptación o integración.
