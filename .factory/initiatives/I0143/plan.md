@@ -47,13 +47,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: pending
+- Status: in-progress
 - Size: M (shared methodology for the coordinator, the worker and the reviewer, and a case in another project)
 - Objective: The factory proposes property tests when a change suits them, in any project and language
 - Depends on: J004
-- Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
+- Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J004 is integrated.
+- Next step: Write the reference and its pointers.
 
 ### Acceptance
 
