@@ -7,23 +7,25 @@ Integration: initiative-branch
 ## Decisions
 
 - 2026-12-29: the operator shared an article on verification loops (https://x.com/BHolmesDev/status/2138010573598032078) and said that the factory must serve its own code and also the developments made with it. The coordinator proposed two jobs: try property tests on the command guard, and then offer the method in the factory only when the operator has seen the result of the first. The operator answered: "Si pero solo para laa properties de momento". TLA+ stays in `docs/en/future-actions.md`.
+- 2026-12-29: the operator asked about removing tests. The coordinator recommended a read-only audit of the 10 slowest tests and of `tests/isswf-dispatch.mjs`, as a separate initiative after J001, that removes nothing without a decision. The operator answered: "si".
+- Coordinator 2026-12-29: a disposable probe before the brief compared 1935 single variants and 20000 pairs of variants of known commands. It found no false alarm and one defect that meets the answer below: the guard refuses `time npx x` but not `sudo time npx x`. It also showed that random pairs give invalid commands, so the test builds each command by layers. J001 grows from S to M because it corrects the guard.
 
 ## Before the start
 
-- 2026-12-29 asked: when a property test finds a real defect of the guard, correct it inside J001 when it is small and does not change what the guard is meant to refuse, and bring any other to the operator? Recommended: yes. Answer: pending.
+- 2026-12-29 asked: when a property test finds a real defect of the guard, correct it inside J001 when it is small and does not change what the guard is meant to refuse, and bring any other to the operator? Recommended: yes. Answer: "Si"
 - 2026-12-29 assumed: a small generator of our own with a fixed seed, without `fast-check` or another new dependency.
 - 2026-12-29 assumed: J001 covers only the command guard, `checkCommand` in `tools/isswf-command-core.mjs`, and the new test adds a few seconds to the checks.
 - 2026-12-29 assumed: each defect found stays as an ordinary test with its literal command.
 
 ## J001
 
-- Status: awaiting-human
-- Size: S (one new test over a function without input or output; a correction of the guard would raise it to M)
+- Status: in-progress
+- Size: M (one new test and a small correction of a guard)
 - Objective: Generated variants of a command show whether the command guard gives the same verdict to equivalent forms
 - Depends on: None
-- Brief: [brief-r1.md](jobs/J001/brief-r1.md) (pending until prepared)
-- Blocker: The answer to the question in Before the start.
-- Next step: With the answer, write the brief.
+- Brief: [brief-r1.md](jobs/J001/brief-r1.md)
+- Blocker: None.
+- Next step: Write the test and correct the prefix `time`.
 
 ### Acceptance
 
