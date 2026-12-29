@@ -1491,6 +1491,16 @@
       "phrase": "The specification has gaps: a new feature",
       "reason": "the interview trigger is large or unclear work, or the operator asking",
       "since": "I0141/J002"
+    },
+    {
+      "phrase": "through `eval`, `bash -c`, `sh -c`",
+      "reason": "the command guard reads `$(...)` in double quotes and the text of `bash -c`",
+      "since": "I0143/J004"
+    },
+    {
+      "phrase": "con `eval`, `bash -c`, `sh -c`",
+      "reason": "the command guard reads `$(...)` in double quotes and the text of `bash -c`",
+      "since": "I0143/J004"
     }
   ]
 }
