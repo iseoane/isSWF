@@ -33,6 +33,9 @@ const KNOWN = [
   ['ci-waiting', 'while true; do gh pr checks 1; sleep 30; done'],
   ['ci-waiting', 'sleep 901 && gh pr checks 1'],
   ['process-waiting', 'until ! pgrep -f build; do sleep 1; done'],
+  ['ci-waiting', 'until [ "$(gh pr checks 1)" ]; do sleep 30; done'],
+  ['ci-waiting', "while true; do bash -c 'gh pr checks 1'; sleep 30; done"],
+  ['process-waiting', 'while [ "$(pgrep -f build)" ]; do sleep 1; done'],
   ['raw-acpx', ['acpx', 'run', 'x']],
   ['raw-acpx', ['node', '/a/node_modules/acpx/dist/cli.js', 'run']],
   ['retired-launcher', ['node', '/a/tools/isswf-pi-launch.mjs', '--x']],
@@ -104,6 +107,7 @@ const AROUND = [
   (inner, end) => `run() { ${inner}${end}}; run`,
   (inner) => `echo "$( ${inner}\n)"`,
   (inner) => `bash -c '${inner.replaceAll("'", String.raw`'"'"'`)}'`,
+  (inner) => `bash -euo pipefail -c '${inner.replaceAll("'", String.raw`'\\''`)}'`,
   // The guard also reads an escaped double quote as PowerShell does, which can refuse text that Bash only mentions, so none is written here.
   (inner) => (/["\\]/u.test(inner) ? inner : `sh -ec "${inner.replace(/[$`]/gu, String.raw`\$&`)}"`),
 ];

@@ -309,8 +309,24 @@ for (const command of [
   String.raw`bash -c "bash -c \"npx x\""`,
   'bash -c \'echo "$(npx x)"\'',
   'echo "$(bash -c "npx x")"',
+  'bash -euo pipefail -c "npx x"',
+  'bash -euo pipefail -lc "npx x"',
+  'bash -ceuo pipefail "npx x"',
+  'bash +O extglob -c "npx x"',
+  String.raw`bash -c 'bash -c '\''npx x'\'''`,
+  "bash -c $'cd web\\nnpx x'",
 ])
   refused(command, 'package-acquisition');
+// The loop and the sleeps around a quoted text count for the command in it.
+for (const command of [
+  'while true; do s="$(gh pr checks 1)"; sleep 30; done',
+  'until [ "$(gh pr checks 1 --json state)" = ok ]; do sleep 30; done',
+  'while true; do bash -c "gh pr checks 1"; sleep 30; done',
+  'while true; do gh pr checks 1; bash -c "sleep 30"; done',
+  'sleep 901; echo "$(gh pr checks 1)"',
+])
+  refused(command, 'ci-waiting');
+refused('while [ -n "$(pgrep -f build)" ]; do sleep 5; done', 'process-waiting');
 refused("bash -c 'while true; do gh pr checks 1; sleep 30; done'", 'ci-waiting');
 refused('bash -c "until ! pgrep -f build; do sleep 1; done"', 'process-waiting');
 for (const command of [
@@ -325,6 +341,11 @@ for (const command of [
   "echo '$(npx x)'",
   'echo "$(ls npx)"',
   'bash -c "npm run build"',
+  String.raw`bash -c 'git commit -m '\''fix: a; npx b'\'''`,
+  'bash -euo pipefail script.sh "npx x"',
+  'for pr in "$(gh pr list)"; do sleep 1; done',
+  'while read -r f; do sleep 1; done; echo "$(gh pr checks 1)"',
+  'sleep 60; echo "$(gh pr checks 1)"',
   'bash -c',
 ])
   allowed(command);
@@ -587,6 +608,12 @@ for (const command of [
       await refusedAt(command);
     await refusedAt(poetry, join(project, 'sub'));
     await refusedAt(poetry, join(linked, 'sub'));
+
+    // A declared install does not hide what another rule refuses in a quoted text of the same line.
+    assert.match(
+      (await denyOf(`${poetry} && bash -c 'while true; do gh pr checks 1; sleep 30; done'`)) ?? '',
+      /ci-waiting/u,
+    );
 
     // Neither the working tree nor a job branch declares an install: only the base does.
     for (const dir of [project, linked]) await writeGuards(dir, declaration([poetry, pip, 'pip install evil']));
