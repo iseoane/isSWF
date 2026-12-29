@@ -9,11 +9,12 @@ Integration: initiative-branch
 - 2026-12-29: the operator shared an article on verification loops (https://x.com/BHolmesDev/status/2138010573598032078) and said that the factory must serve its own code and also the developments made with it. The coordinator proposed two jobs: try property tests on the command guard, and then offer the method in the factory only when the operator has seen the result of the first. The operator answered: "Si pero solo para laa properties de momento". TLA+ stays in `docs/en/future-actions.md`.
 - 2026-12-29: the operator asked about removing tests. The coordinator recommended a read-only audit of the 10 slowest tests and of `tests/isswf-dispatch.mjs`, as a separate initiative after J001, that removes nothing without a decision. The operator answered: "si".
 - Coordinator 2026-12-29: a disposable probe before the brief compared 1935 single variants and 20000 pairs of variants of known commands. It found no false alarm and one defect that meets the answer below: the guard refuses `time npx x` but not `sudo time npx x`. It also showed that random pairs give invalid commands, so the test builds each command by layers. J001 grows from S to M because it corrects the guard.
+- 2026-12-29: the operator saw the result of the pilot: one real defect found and corrected, no false alarm, about ten minutes of work, and gaps that the generated test missed and the reviewer found. The coordinator recommended, in this order: correct P1 (J003); read only `"$(...)"` and `bash -c` of P2, in a job of its own (J004); and go on with J002 as a short optional reference that the coordinator proposes only for parsers, validation, permissions and calculations, with two lessons of the pilot: build the variants by layers so that all are valid, and say that only the taught forms are tested, so it does not replace the review. The audit of the tests follows as a separate initiative. The operator answered: "Si".
 
 ## Proposals
 
-- P1: a long flag with a separate value after a prefix hides the command from the guard, as in `sudo --user me npx x`, `env --unset X npx x` and `xargs --max-args 1 npx x`. The review of J001 found it (F3 of V001); it was there before.
-- P2: the guard does not read a command inside `"$(npx x)"` or backticks, nor in the text of `bash -c`, `eval` or `pwsh -Command`, nor after `stdbuf` or `setsid`. The probe of J001 found it. Reading them changes what the guard refuses.
+- P1: a long flag with a separate value after a prefix hides the command from the guard, as in `sudo --user me npx x`, `env --unset X npx x` and `xargs --max-args 1 npx x`. The review of J001 found it (F3 of V001); it was there before. Accepted 2026-12-29 by the operator; I0143 J003.
+- P2: the guard does not read a command inside `"$(npx x)"` or backticks, nor in the text of `bash -c`, `eval` or `pwsh -Command`, nor after `stdbuf` or `setsid`. The probe of J001 found it. Reading them changes what the guard refuses. Accepted 2026-12-29 by the operator only for `"$(...)"` and `bash -c`; I0143 J004.
 
 ## Before the start
 
@@ -24,13 +25,13 @@ Integration: initiative-branch
 
 ## J001
 
-- Status: in-progress
+- Status: completed
 - Size: M (one new test and a small correction of a guard)
 - Objective: Generated variants of a command show whether the command guard gives the same verdict to equivalent forms
 - Depends on: None
 - Brief: [brief-r1.md](jobs/J001/brief-r1.md)
 - Blocker: None.
-- Next step: The Windows run of the reviewed candidate, and then the merge into the initiative branch.
+- Next step: None.
 
 ### Acceptance
 
@@ -39,15 +40,20 @@ Integration: initiative-branch
 - The test fails when a rule of the guard is broken on purpose
 - The report gives the defects found, the false alarms, the time of the test and the cost of writing it
 
+### Evidence
+
+- job tier passed at df0604fe; V001 and V002 pass, F1 to F4 fixed; every Linux and Windows job passed at 29dde54a (run 52618056711); merge risk: high (V002), the floor of the workflow path
+- merge risk: high (V002)
+
 ## J002
 
-- Status: awaiting-human
+- Status: pending
 - Size: M (shared methodology for the coordinator, the worker and the reviewer, and a case in another project)
 - Objective: The factory proposes property tests when a change suits them, in any project and language
-- Depends on: J001
+- Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md) (pending until prepared)
-- Blocker: The operator decides with the result of J001 whether this job goes on.
-- Next step: Show the result of J001 to the operator.
+- Blocker: None.
+- Next step: Write the brief when J004 is integrated.
 
 ### Acceptance
 
@@ -55,3 +61,35 @@ Integration: initiative-branch
 - The worker uses the library that the project already has, keeps the seed and turns each failure into an ordinary test; nothing is installed without permission
 - The reviewer checks that the rule does not copy the implementation and that the test fails with a fault made on purpose
 - The method is optional and is tried in a project with another language and without the folders of isSWF
+- The reference is short and says two things that the pilot showed: how to build valid variants by layers, and that only the taught forms are tested, so it does not replace the review
+
+## J003
+
+- Status: pending
+- Size: S
+- Objective: A long flag with a separate value after a prefix does not hide the command from the guard
+- Depends on: J001
+- Brief: [brief-r1.md](jobs/J003/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when J001 is integrated.
+
+### Acceptance
+
+- `sudo --user me npx x`, `env --unset X npx x` and `xargs --max-args 1 npx x` are refused as `npx x` is, and the same forms of an allowed command are allowed
+- The generated test writes these prefixes too
+
+## J004
+
+- Status: pending
+- Size: M (it changes what the guard refuses, so false alarms are the risk)
+- Objective: The guard reads a command inside a substitution in double quotes and in the text of `bash -c`
+- Depends on: J003
+- Brief: [brief-r1.md](jobs/J004/brief-r1.md) (pending until prepared)
+- Blocker: None.
+- Next step: Write the brief when J003 is integrated.
+
+### Acceptance
+
+- `echo "$(npx x)"` and `bash -c "npx x"` are refused as `npx x` is
+- A text that only mentions a refused command is still allowed, such as a commit message, also one written with a heredoc inside `"$(cat <<'EOF' ...)"`
+- Backticks, `eval`, `pwsh -Command`, `stdbuf` and `setsid` stay as they are, and the guide says so
