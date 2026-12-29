@@ -319,6 +319,12 @@ try {
         );
 
   // On Windows the command is also read as PowerShell, where a backslash escapes nothing: a command that Bash would hide is seen, and one that both see counts once.
+  for (const prefix of ['time', 'time -p', 'sudo time', '/usr/bin/time -v'])
+    assert.deepEqual(
+      ghPullRequests(`${prefix} gh pr create`, 'linux').map(({ operation }) => operation),
+      ['create'],
+      prefix,
+    );
   const onWindows = (command) => ghPullRequests(command, 'win32');
   for (const separator of [';', ' &&', ' |', '\n', '\r\n'])
     for (const [move, cd] of [
