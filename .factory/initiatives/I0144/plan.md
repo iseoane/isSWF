@@ -55,7 +55,7 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Independent review of 268a76bf (round 1).
+- Next step: Delta review of the correction of the three suggestions of V001 (round 2).
 
 ### Acceptance
 
