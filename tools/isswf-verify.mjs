@@ -1,7 +1,17 @@
 #!/usr/bin/env node
 import { execFile, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -217,9 +227,10 @@ function parseVerification(bytes, source) {
     if (entry.counts !== undefined) {
       if (typeof entry.counts !== 'string' || !isCanonicalPath(entry.counts))
         throw invalid(`${id}: counts must be a project-relative path to a module, written with \`/\``);
-      if (counting !== undefined)
-        throw invalid(`${id}: counts is taken from one check, and ${counting} already has it`);
-      counting = id;
+      // Each process is counted by one module, so every check that reads the counts names the same one.
+      counting ??= entry;
+      if (entry.counts !== counting.counts)
+        throw invalid(`${id}: counts must name the same module as ${counting.id}, ${counting.counts}`);
     }
   }
   return file;
@@ -367,19 +378,34 @@ function withVariables(env, changes) {
   );
 }
 
+// A check can leave a folder without write permission, whose entries cannot be removed. A link is not a directory entry here, so
+// nothing it points to changes.
+function makeWritable(folder) {
+  chmodSync(folder, 0o700);
+  for (const entry of readdirSync(folder, { withFileTypes: true }))
+    if (entry.isDirectory()) makeWritable(join(folder, entry.name));
+}
+
 /**
- * The hand-over of process counts for one run, or undefined when no check of the run asks for it: the check with `counts`, the
- * `node` checks before it that the run starts, and what each of them finished with. A module missing from the working tree counts
- * nothing, so the asking check measures for itself instead of every earlier check failing to load it.
+ * The hand-over of process counts for one run, or undefined when no check of the run asks for it: the checks with `counts`, the
+ * `node` checks before them that the run starts, and what each of those finished with. A check with `counts` is not counted. A
+ * module missing from the working tree counts nothing, so the asking checks measure for themselves instead of every earlier check
+ * failing to load it.
  */
-function planCounts(selected, project, willRun) {
-  const index = selected.findIndex((check) => check.counts !== undefined && willRun(check));
-  if (index === -1) return undefined;
-  const asking = selected[index];
-  const module = resolve(project, asking.counts);
-  const counted = new Set(selected.slice(0, index).filter((check) => check.argv[0] === 'node' && willRun(check)));
-  if (counted.size === 0 || !existsSync(module)) return undefined;
-  const folder = mkdtempSync(join(tmpdir(), 'isswf-verify-counts-'));
+function planCounts(selected, project, willRun, warn) {
+  const starts = selected.filter((check) => willRun(check));
+  const isCounted = (check) => check.counts === undefined && check.argv[0] === 'node';
+  // Each asking check with the counted checks that stand before it.
+  const asking = new Map(
+    starts.flatMap((check, index) =>
+      check.counts === undefined ? [] : [[check, starts.slice(0, index).filter(isCounted)]],
+    ),
+  );
+  const counted = new Set([...asking.values()].flat());
+  if (counted.size === 0) return undefined;
+  const module = resolve(project, [...asking.keys()][0].counts);
+  if (!existsSync(module)) return undefined;
+  const folder = mkdtempSync(join(tmpdir(), 'isswf-counts-'));
   const preload = `--import=${pathToFileURL(module).href}`;
   // Settles with what each counted check finished with.
   const finished = new Map(
@@ -391,16 +417,17 @@ function planCounts(selected, project, willRun) {
       return [check, { outcome, settle }];
     }),
   );
-  let listed = [];
+  const listed = new Map();
   return {
-    // The list holds finished checks, so the asking one waits for those still running; every one of them started before it.
+    // The list holds finished checks, so an asking one waits for those still running; every one of them started before it.
     async ready(check) {
-      if (check === asking) listed = await Promise.all([...finished.values()].map(({ outcome }) => outcome));
+      if (asking.has(check))
+        listed.set(check, await Promise.all(asking.get(check).map((before) => finished.get(before).outcome)));
     },
     environment(check, env) {
-      if (check === asking) {
-        const list = join(folder, 'list.json');
-        writeFileSync(list, JSON.stringify({ project, checks: listed }));
+      if (asking.has(check)) {
+        const list = join(folder, `${check.id}.json`);
+        writeFileSync(list, JSON.stringify({ project, checks: listed.get(check) }));
         return withVariables(env, { [COUNT_LIST]: list });
       }
       if (!counted.has(check)) return withVariables(env, { [COUNT_LIST]: undefined });
@@ -419,7 +446,16 @@ function planCounts(selected, project, willRun) {
       const { id, argv, timeoutSeconds } = check;
       finished.get(check).settle({ id, argv, status, durationMs, timeoutSeconds, log: join(folder, `${id}.log`) });
     },
-    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 5 }),
+    // The module may have kept files of the checks beside the logs, whatever their permissions, and a process that outlived its
+    // check may still use them. The results of the run are worth more than the folder, so a failure is only told.
+    remove() {
+      try {
+        makeWritable(folder);
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+      } catch (error) {
+        warn(`the temporary folder ${folder} was not removed: ${error.message}`);
+      }
+    },
   };
 }
 
@@ -823,7 +859,7 @@ async function verify(options, warn) {
   }
   const unselected = new Set(notRun.keys());
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
-  const counts = planCounts(selected, project, willRun);
+  const counts = planCounts(selected, project, willRun, warn);
   const results = await mapLimit(
     selected,
     jobs,

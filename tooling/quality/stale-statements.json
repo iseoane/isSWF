@@ -1501,6 +1501,28 @@
       "phrase": "con `eval`, `bash -c`, `sh -c`",
       "reason": "the command guard reads `$(...)` in double quotes and the text of `bash -c`",
       "since": "I0143/J004"
+    },
+    {
+      "phrase": "Only one check of the file may have it",
+      "reason": "several checks can have `counts` when they name the same module",
+      "since": "I0144/J002"
+    },
+    {
+      "phrase": "Solo una comprobación del archivo puede tenerlo",
+      "reason": "several checks can have `counts` when they name the same module",
+      "since": "I0144/J002"
+    },
+    {
+      "phrase": "`consumption` counts, from every attempt record",
+      "scope": "docs/**",
+      "reason": "the methodology report has no consumption counts",
+      "since": "I0144/J004"
+    },
+    {
+      "phrase": "`consumption` cuenta, a partir del campo",
+      "scope": "docs/**",
+      "reason": "the Spanish guide: the methodology report has no consumption counts",
+      "since": "I0144/J004"
     }
   ]
 }
