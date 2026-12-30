@@ -49,13 +49,13 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, a field of the verification runner, its preload and the full check, with tests and two guides
 - Objective: The close of an initiative does not run again, in the same run, a script that already passed
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Delta review of the correction of the three suggestions of V001 (round 2).
+- Next step: None.
 
 ### Acceptance
 
@@ -65,15 +65,20 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 - A project that does not use the field sees no difference
 - The full check is measured before and after
 
+### Evidence
+
+- Merged into initiative/I0144; V001 and V002 pass; job-tier stamp at d9923be6 (exit 0, 391 s)
+- merge risk: medium (V002)
+
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: XS, one step of the workflow changes its job
 - Objective: A pull request waits less for its slowest Windows job
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J002 is integrated.
+- Next step: Move the step, then the review.
 
 ### Acceptance
 
