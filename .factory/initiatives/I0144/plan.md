@@ -72,13 +72,13 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 ## J003
 
-- Status: pending
+- Status: in-progress
 - Size: XS, one step of the workflow changes its job
 - Objective: A pull request waits less for its slowest Windows job
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J002 is integrated.
+- Next step: Move the step, then the review.
 
 ### Acceptance
 
