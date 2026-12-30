@@ -3,7 +3,7 @@
   "derivedFrom": [
     {
       "path": "tools/check-quality.mjs",
-      "sha256": "51779182ba0b41efaf8f73ab6510f5fc02b0f69415de9f988620af57f51612f1"
+      "sha256": "6e054f0660b3cb6ddb4d11d3719cc2c199ac9470e9ea75388056501d85081446"
     },
     {
       "path": ".github/workflows/quality.yml",
@@ -2604,7 +2604,8 @@
         "docs/"
       ],
       "timeoutSeconds": 900,
-      "exclusive": true
+      "exclusive": true,
+      "counts": "tooling/quality/spawn-counter.mjs"
     }
   ]
 }

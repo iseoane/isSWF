@@ -13,9 +13,11 @@ import { NOT_RUN_TOOLS, missingToolMessage, toolsSeparate } from '../tooling/qua
 import {
   BUDGET_FILE,
   budgetsEnforced,
+  cleanRow,
   countingEnvironment,
   countSpawns,
   evaluateScripts,
+  finishedRows,
   poolConcurrency,
   removeRunFolder,
   runInTemporaryFolder,
@@ -39,6 +41,13 @@ try {
   console.error(error.message);
   process.exit(1);
 }
+
+// Inside a run of `isswf-verify` that gives its counts, the checks that it finished before this one. The names belong to that run,
+// so the scripts started here do not get them.
+const rows = await finishedRows(source, process.env.ISSWF_VERIFY_COUNTS);
+delete process.env.ISSWF_VERIFY_COUNTS;
+delete process.env.ISSWF_VERIFY_PRELOAD;
+const fromRows = [];
 
 const timeoutFor = (win32Timeout) => (process.platform === 'win32' ? win32Timeout : 60000);
 async function run(binary, args, win32Timeout = 900000, env = {}) {
@@ -84,6 +93,13 @@ function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = fa
     key,
     label: script,
     run: async () => {
+      // A row of the surrounding run that ran the same command on the same files and passed is not repeated.
+      const row = cleanRow(script, args, source, rows);
+      if (row) {
+        measurements[script] = { ...row, budgeted };
+        fromRows.push(script);
+        return 'PASS in its own check of this isswf-verify run';
+      }
       const logFile = join(runFolder, `${key}.log`);
       const folder = join(runFolder, String(++temporaryFolders));
       const started = performance.now();
@@ -486,6 +502,7 @@ console.log(
       status: 'PASS',
       ...Object.fromEntries(reported.map((key) => [key, results.get(key)])),
       revision,
+      ...(rows === undefined ? {} : { fromRows: fromRows.sort() }),
       scripts: evaluation.scripts,
       warnings: evaluation.warnings,
       syntaxFiles: syntaxFiles.length,

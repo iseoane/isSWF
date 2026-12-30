@@ -7,7 +7,7 @@
 // Under `isswf-verify`, a selected script that a row of the same run already ran and passed is judged by that run's count. Every other
 // budgeted script with such a row is judged by its count alone, because a change outside tests/ can also move it.
 import { execFile, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,9 +17,10 @@ import {
   countingEnvironment,
   countSpawns,
   evaluateScripts,
+  finishedRows,
+  fromRow,
   poolConcurrency,
   runPool,
-  startsIn,
 } from '../tooling/quality/test-budgets.mjs';
 import { BASE_BRANCH_CONFIG, baseBranchRef, configuredBaseBranchFromResult } from './isswf-base-branch.mjs';
 
@@ -133,36 +134,6 @@ const baseEnvironment = {
 delete baseEnvironment.ISSWF_VERIFY_COUNTS;
 delete baseEnvironment.ISSWF_VERIFY_PRELOAD;
 
-/** The measurement of a script taken from the row that ran it, or undefined when the row did not pass or left nothing to count. */
-function fromRow(script, rows) {
-  const row = rows.find(
-    ({ argv }) =>
-      argv?.[0] === 'node' && argv[1] === script && (argv.length === 2 || (argv.length === 3 && argv[2] === '.')),
-  );
-  if (row?.status !== 'passed' || !(row.durationMs >= 0) || !(row.timeoutSeconds > 0)) return undefined;
-  let log;
-  try {
-    log = readFileSync(row.log, 'utf8');
-  } catch {
-    return undefined;
-  }
-  // A log without a line of the counter is a script it never watched, which is not a count of zero.
-  if (!/^(?:start|\.)$/mu.test(log)) return undefined;
-  return { ms: row.durationMs, spawns: startsIn(log), timeoutMs: row.timeoutSeconds * 1000, budgeted: true };
-}
-
-// The finished checks of the surrounding `isswf-verify` run for this project. Anything unreadable gives none, so every script runs.
-function finishedRows() {
-  const path = process.env.ISSWF_VERIFY_COUNTS;
-  if (!path || process.argv.includes('--all')) return undefined;
-  try {
-    const { project, checks } = JSON.parse(readFileSync(path, 'utf8'));
-    return realpathSync.native(project) === realpathSync.native(source) && Array.isArray(checks) ? checks : [];
-  } catch {
-    return [];
-  }
-}
-
 const directory = mkdtempSync(join(tmpdir(), 'isswf-test-budgets-'));
 const measurements = {};
 // A script that does not pass is reported instead of judged, so a budget never hides a real failure nor is read from a partial run.
@@ -191,7 +162,7 @@ async function measure(script) {
     budgeted: true,
   };
 }
-const rows = finishedRows();
+const rows = await finishedRows(source, process.argv.includes('--all') ? undefined : process.env.ISSWF_VERIFY_COUNTS);
 const counted =
   rows === undefined
     ? []

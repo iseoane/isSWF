@@ -806,7 +806,7 @@ if (process.env.ISSWF_SPAWN_LOG) appendFileSync(process.env.ISSWF_SPAWN_LOG, 'ow
 const path = process.env.ISSWF_VERIFY_COUNTS;
 const list = path ? JSON.parse(readFileSync(path, 'utf8')) : null;
 const logs = Object.fromEntries((list?.checks ?? []).map((c) => [c.id, existsSync(c.log) ? readFileSync(c.log, 'utf8') : null]));
-writeFileSync('seen.json', JSON.stringify({ path: path ?? null, list, logs, options: process.env.NODE_OPTIONS ?? '' }));
+writeFileSync(process.argv[2] ?? 'seen.json', JSON.stringify({ path: path ?? null, list, logs, options: process.env.NODE_OPTIONS ?? '' }));
 `;
   const countsReader = (extra = {}) => check('reader', node('tools/read.mjs'), { counts: 'tools/count.mjs', ...extra });
   const countFiles = { 'tools/count.mjs': counter, 'tools/read.mjs': reader };
@@ -854,6 +854,64 @@ writeFileSync('seen.json', JSON.stringify({ path: path ?? null, list, logs, opti
   assert.equal(seenList.options, '--no-warnings', 'the check with the field is not preloaded');
   assert.deepEqual(written(counted.repo, 'after'), { options: '--no-warnings', log: null, list: null });
   assert.equal(existsSync(dirname(seenList.path)), false, 'the temporary folder is removed, also after a failure');
+
+  // Several checks can have the field with the same module: each one gets the counted checks before it, and none of them is counted.
+  const readerInto = (name) =>
+    check(name, node('tools/read.mjs', `${name}.json`), { counts: 'tools/count.mjs', exclusive: true });
+  const several = makeRepo(
+    'counted-twice',
+    [
+      check('first', probe('first')),
+      readerInto('early'),
+      check('second', probe('second')),
+      readerInto('late'),
+      check('after', probe('after')),
+    ],
+    [],
+    countFiles,
+  );
+  const severalRun = verifyProcessWith(clean, several.repo, '--base', several.head, '--tier', 'job', '--no-stamp');
+  assert.deepEqual(
+    severalRun.out.results?.map(({ status }) => status),
+    ['passed', 'passed', 'passed', 'passed', 'passed'],
+    severalRun.out.message,
+  );
+  const [early, late] = ['early', 'late'].map((name) => written(several.repo, name));
+  assert.deepEqual(early.logs, { first: 'own\n' });
+  assert.deepEqual(late.logs, { first: 'own\n', second: 'own\n' });
+  assert.deepEqual([early.options, late.options], ['--no-warnings', '--no-warnings'], 'no reader is preloaded');
+  assert.equal(written(several.repo, 'after').log, null, 'a check after the last reader is not counted');
+
+  // What the module kept of a check, with no write permission, does not stop the run from ending, even when the reader ignores it.
+  const locking = makeRepo('counted-locked', [check('one', node('-e', '')), readerInto('reader')], [], {
+    ...countFiles,
+    'tools/count.mjs': `import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+const kept = join(dirname(process.env.ISSWF_SPAWN_LOG), 'kept');
+mkdirSync(kept);
+writeFileSync(join(kept, 'file'), '');
+chmodSync(kept, 0o500);
+`,
+    'tools/read.mjs': '',
+  });
+  const lockingRun = verifyProcessWith(clean, locking.repo, '--base', locking.head, '--tier', 'job', '--no-stamp');
+  assert.equal(lockingRun.out.ok, true, JSON.stringify(lockingRun.out));
+
+  // A folder that cannot be removed costs a warning, not the results of the run. Here the reader takes it away first.
+  const removing = makeRepo('counted-removed', [check('one', node('-e', '')), readerInto('reader')], [], {
+    ...countFiles,
+    'tools/read.mjs': `import { rmSync } from 'node:fs';
+import { dirname } from 'node:path';
+rmSync(dirname(process.env.ISSWF_VERIFY_COUNTS), { recursive: true });
+`,
+  });
+  const removingRun = verifyProcessWith(clean, removing.repo, '--base', removing.head, '--tier', 'job', '--no-stamp');
+  assert.deepEqual(
+    removingRun.out.results?.map(({ status }) => status),
+    ['passed', 'passed'],
+    removingRun.out.message,
+  );
+  assert.match(removingRun.stderr, /isswf-counts-.* was not removed/u);
 
   // A run that does not start the field's check, and a project without the field, change no environment.
   for (const [name, checks, ...args] of [
@@ -907,9 +965,9 @@ writeFileSync('seen.json', JSON.stringify({ path: path ?? null, list, logs, opti
       /row-id: counts .* is not a file/u,
     ],
     [
-      'counts-twice',
-      [countsReader(), check('row-id', node('-e', ''), { counts: 'tools/count.mjs' })],
-      /row-id: counts .* one check/u,
+      'counts-two-modules',
+      [countsReader(), check('row-id', node('-e', ''), { counts: 'tools/read.mjs' })],
+      /row-id: counts .* same module as reader/u,
     ],
   ]) {
     const unusable = makeRepo(name, checks, [], countFiles);
