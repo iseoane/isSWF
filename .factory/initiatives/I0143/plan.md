@@ -12,6 +12,7 @@ Integration: initiative-branch
 - 2026-12-29: the operator saw the result of the pilot: one real defect found and corrected, no false alarm, about ten minutes of work, and gaps that the generated test missed and the reviewer found. The coordinator recommended, in this order: correct P1 (J003); read only `"$(...)"` and `bash -c` of P2, in a job of its own (J004); and go on with J002 as a short optional reference that the coordinator proposes only for parsers, validation, permissions and calculations, with two lessons of the pilot: build the variants by layers so that all are valid, and say that only the taught forms are tested, so it does not replace the review. The audit of the tests follows as a separate initiative. The operator answered: "Si".
 - Coordinator 2026-12-30: J004 makes the guard read a quoted text in its place in the line. So it also refuses a loop that only reports with `"$(pgrep -f ...)"`, as it already did without quotes; the rule itself stays as it was.
 - Coordinator 2026-12-30: for the audit of the tests, `tests/isswf-command-guard.mjs` is the first candidate: it starts more than a thousand processes and passed 80 % of its limit in several runs on a busy computer.
+- 2026-12-30: the coordinator asked whether to open the pull request of the initiative to `main` and merge it when its CI passes, and recommended yes; it reported that CI passed on Linux and Windows at 7d71481c and that the local full check had failed twice by time limits on a busy computer. The operator answered: "Dale!".
 
 ## Proposals
 
@@ -49,13 +50,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: awaiting-human
+- Status: in-progress
 - Size: M (shared methodology for the coordinator, the worker and the reviewer, and a case in another project)
 - Objective: The factory proposes property tests when a change suits them, in any project and language
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: The operator decides whether to open the pull request of the initiative to `main` and merge it when its CI passes.
-- Next step: The answer of the operator on the pull request of the initiative to `main`. Every Linux and Windows job passed at 7d71481c (run 52642653089). J002 is merged into the initiative branch. The local check of the whole initiative failed twice, only because tests passed their time limit while other work used the computer; each one passes alone.
+- Blocker: None.
+- Next step: Stamp the initiative branch at 7d71481c, open its pull request to `main` and merge it when its CI passes at the exact head.
 
 ### Acceptance
 
