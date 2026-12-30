@@ -9,6 +9,7 @@ Integration: initiative-branch
 - 2026-12-29: Origin, in I0143. The operator asked about removing tests. The coordinator recommended a read-only audit of the 10 slowest tests and of `tests/isswf-dispatch.mjs`, as a separate initiative, that removes nothing without a decision. The operator answered: "Si y si", the second for the audit.
 - 2026-12-30: at the close of I0143 the coordinator told the operator how it would do the audit, "salvo que me corrijas", and offered a retrospective first. The operator answered: "Ok". The retrospective is written, and this starts J001. It grants no change of a test, a check or the CI.
 - 2026-12-30: the operator decided on the audit and on the retrospective of I0143. The coordinator asked whether to do P1 and P2 (recommended; P3 optional, P4 not worth it) and whether to remove the consumption counts of `isswf-misses methodology` (recommended, as a small job apart), all with a review and up to `main` with green CI, without a release, and said that the yes covers the change of the CI workflow. The operator answered: "Ok adelante con tus recomendaciones". J002, J003 and J004 do them here, with one pull request.
+- Operator 2026-12-30: retrospective accepted. The operator answered "Ok" to a short retrospective at the close: `.factory/retrospectives/2026-12-30-i0144.md`.
 
 ## Proposals
 
