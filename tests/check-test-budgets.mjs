@@ -86,6 +86,9 @@ try {
     overrun.out.failures.some((failure) => failure.includes('tests/spawner.mjs') && failure.includes(budgetFile)),
     JSON.stringify(overrun.out.failures),
   );
+  // Each failure is also a line of stderr that starts with FAILED, the form the tier report looks for.
+  for (const failure of overrun.out.failures)
+    assert.ok(overrun.stderr.split(/\r?\n/u).includes(`FAILED budget ${failure}`), overrun.stderr);
 
   // A docs-only change measures nothing, so the job tier spends no budget check on it.
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
@@ -237,6 +240,7 @@ try {
     JSON.stringify(failing.out.failures),
   );
   assert.ok(!Object.hasOwn(failing.out.scripts, 'tests/failing.mjs'), 'a failed script has no judged measurement');
+  assert.match(failing.stderr, /^FAILED tests\/failing\.mjs\r?$/mu, 'a failed script is named on stderr too');
   // A script whose verification row already ran it, and passed, is judged by the row's counts and is not started again.
   const rows = join(temp, 'rows list');
   const logs = join(temp, 'row-logs');
