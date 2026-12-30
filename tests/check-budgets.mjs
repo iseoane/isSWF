@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,9 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const source = resolve(process.argv[2] ?? dirname(dirname(fileURLToPath(import.meta.url))));
 const {
   budgetsEnforced,
+  cleanRow,
   countingEnvironment,
   countSpawns,
   evaluateScripts,
+  finishedRows,
   poolConcurrency,
   removeRunFolder,
   runInTemporaryFolder,
@@ -212,6 +214,80 @@ await promisify(execFile)(process.execPath, ['-e', '0']);
   assert.equal(existsSync(runFolder), false, 'the folder of the run is gone');
   assert.deepEqual(await readdir(outside), ['inside']);
   assert.equal((await stat(outside)).mode, outsideMode, 'a folder outside the run keeps its permissions');
+
+  // In a run of `isswf-verify`, the preload gives each check the temporary folder and the Git settings that check-quality gives,
+  // so a script that passed and left nothing there need not run again. The folder is named in the check's log.
+  assert.equal(typeof finishedRows, 'function', 'the reader of the finished rows');
+  const logs = join(directory, 'row logs');
+  await mkdir(logs);
+  const rowOf = (name, body, extra = {}) => {
+    const log = join(logs, `${name}.log`);
+    const { NODE_OPTIONS } = countingEnvironment(source, log, {});
+    const env = { ...process.env, NODE_OPTIONS, ISSWF_SPAWN_LOG: log, ISSWF_VERIFY_PRELOAD: NODE_OPTIONS };
+    const stdout = execFileSync(process.execPath, ['-e', body], { env, encoding: 'utf8' });
+    const row = {
+      id: name,
+      argv: ['node', `tests/${name}.mjs`, '.'],
+      status: 'passed',
+      durationMs: 5,
+      timeoutSeconds: 9,
+    };
+    return { row: { ...row, log, ...extra }, stdout };
+  };
+  const shown =
+    "console.log(JSON.stringify([require('node:os').tmpdir(), process.env.GIT_CONFIG_GLOBAL, process.env.GIT_CONFIG_NOSYSTEM]))";
+  const nested = `${shown}; const { execFileSync } = require('node:child_process');
+const child = (env) => process.stdout.write(execFileSync(process.execPath, ['-e', ${JSON.stringify(shown)}], { env }));
+child(process.env); child({ ...process.env, TMPDIR: 'own', TEMP: 'own', TMP: 'own' });`;
+  const tidy = rowOf('tidy', nested);
+  const [mine, inherited, chosen] = tidy.stdout
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  assert.equal(dirname(mine[0]), logs, 'the folder is beside the log');
+  assert.deepEqual(mine.slice(1), ['/dev/null', '1']);
+  assert.deepEqual(inherited, mine, 'a process below the check shares the folder');
+  assert.equal(chosen[0], 'own', 'a folder that the check chose for a child stays');
+  const leave =
+    "const left = require('node:path').join(require('node:os').tmpdir(), 'left'); const fs = require('node:fs');";
+  const untidy = rowOf(
+    'untidy',
+    `${leave} fs.mkdirSync(left); fs.writeFileSync(left + '/x', ''); fs.chmodSync(left, 0o500);`,
+  );
+  const unwatched = rowOf('unwatched', '0');
+  await writeFile(unwatched.row.log, 'start\n');
+  const list = join(logs, 'list.json');
+  const checks = [
+    tidy.row,
+    untidy.row,
+    unwatched.row,
+    rowOf('failed', '0', { status: 'failed' }).row,
+    rowOf('flags', '0', { argv: ['node', 'tests/flags.mjs', '.', '--check'] }).row,
+  ];
+  await writeFile(list, JSON.stringify({ project: source, checks }));
+  const rows = await finishedRows(source, list);
+  assert.deepEqual(cleanRow('tests/tidy.mjs', rows), {
+    ms: 5,
+    spawns: 2,
+    timeoutMs: 9000,
+    budgeted: true,
+    timed: false,
+  });
+  for (const name of ['untidy', 'unwatched', 'failed', 'flags', 'absent'])
+    assert.equal(cleanRow(`tests/${name}.mjs`, rows), undefined, `${name} runs again`);
+  await rm(logs, { recursive: true }); // What a check left locked does not stop the runner from removing its folder.
+
+  // Without a list every script runs, and so it does with a list of another project or one that cannot be read.
+  assert.equal(await finishedRows(source, undefined), undefined);
+  assert.equal(cleanRow('tests/tidy.mjs', undefined), undefined);
+  assert.deepEqual(await finishedRows(source, list), []);
+  await mkdir(logs);
+  await writeFile(list, JSON.stringify({ project: directory, checks }));
+  assert.deepEqual(await finishedRows(source, list), []);
+
+  // The full check asks for the rows before it starts a script of its table.
+  const quality = await readFile(join(source, 'tools/check-quality.mjs'), 'utf8');
+  assert.match(quality, /finishedRows\(source, process\.env\.ISSWF_VERIFY_COUNTS\)/u);
 } finally {
   for (const path of locked) await chmod(path, 0o700).catch(() => {});
   await rm(directory, { recursive: true, force: true });
