@@ -204,10 +204,13 @@ const evaluation = evaluateScripts(
   budgets,
 );
 if (evaluation.warnings.length > 0) console.error(['budget warnings:', ...evaluation.warnings].join('\n'));
+// The same lines as tools/check-quality.mjs, so the report of a tier run names the first failure.
+const reported = [...failures, ...evaluation.failures.map((failure) => `FAILED budget ${failure}`)];
+if (reported.length > 0) console.error(reported.join('\n\n'));
 console.log(
   JSON.stringify(
     {
-      status: failures.length + evaluation.failures.length === 0 ? 'PASS' : 'FAIL',
+      status: reported.length === 0 ? 'PASS' : 'FAIL',
       measured: scripts,
       ...(rows === undefined ? {} : { fromRows: counted, countOnly }),
       scripts: evaluation.scripts,
@@ -218,4 +221,4 @@ console.log(
     2,
   ),
 );
-if (failures.length + evaluation.failures.length > 0) process.exitCode = 1;
+if (reported.length > 0) process.exitCode = 1;
