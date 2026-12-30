@@ -92,13 +92,13 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 ## J004
 
-- Status: pending
+- Status: in-progress
 - Size: XS, it removes a count and its test
 - Objective: `isswf-misses methodology` no longer prints counts that mislead
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Write the brief when J003 is integrated.
+- Next step: Remove the counts, then the review.
 
 ### Acceptance
 
