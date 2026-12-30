@@ -72,18 +72,23 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 ## J003
 
-- Status: in-progress
+- Status: completed
 - Size: XS, one step of the workflow changes its job
 - Objective: A pull request waits less for its slowest Windows job
 - Depends on: J002
 - Brief: [brief-r1.md](jobs/J003/brief-r1.md)
 - Blocker: None.
-- Next step: Move the step, then the review.
+- Next step: None.
 
 ### Acceptance
 
 - `tests/isswf-review-prepare-replay.mjs` runs on Windows in another job and on Linux in `Portable checks`
 - The times of the jobs in the first pull request are written down
+
+### Evidence
+
+- Merged into initiative/I0144; V001 pass; job-tier stamp at 70bc4f30 (exit 0, 381 s); the CI times are written at the close
+- merge risk: high (V001)
 
 ## J004
 
