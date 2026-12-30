@@ -10,6 +10,8 @@ Integration: initiative-branch
 - 2026-12-29: the operator asked about removing tests. The coordinator recommended a read-only audit of the 10 slowest tests and of `tests/isswf-dispatch.mjs`, as a separate initiative after J001, that removes nothing without a decision. The operator answered: "si".
 - Coordinator 2026-12-29: a disposable probe before the brief compared 1935 single variants and 20000 pairs of variants of known commands. It found no false alarm and one defect that meets the answer below: the guard refuses `time npx x` but not `sudo time npx x`. It also showed that random pairs give invalid commands, so the test builds each command by layers. J001 grows from S to M because it corrects the guard.
 - 2026-12-29: the operator saw the result of the pilot: one real defect found and corrected, no false alarm, about ten minutes of work, and gaps that the generated test missed and the reviewer found. The coordinator recommended, in this order: correct P1 (J003); read only `"$(...)"` and `bash -c` of P2, in a job of its own (J004); and go on with J002 as a short optional reference that the coordinator proposes only for parsers, validation, permissions and calculations, with two lessons of the pilot: build the variants by layers so that all are valid, and say that only the taught forms are tested, so it does not replace the review. The audit of the tests follows as a separate initiative. The operator answered: "Si".
+- Coordinator 2026-12-30: J004 makes the guard read a quoted text in its place in the line. So it also refuses a loop that only reports with `"$(pgrep -f ...)"`, as it already did without quotes; the rule itself stays as it was.
+- Coordinator 2026-12-30: for the audit of the tests, `tests/isswf-command-guard.mjs` is the first candidate: it starts more than a thousand processes and passed 80 % of its limit in several runs on a busy computer.
 
 ## Proposals
 
@@ -53,7 +55,7 @@ Integration: initiative-branch
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Integrate the reviewed candidate; V003 passes without findings. Then the check of the whole initiative and, when the operator agrees, its pull request.
+- Next step: The CI of the head of the initiative, run 52642653089, and then the answer of the operator on its pull request. J002 is merged into the initiative branch. The local check of the whole initiative failed twice, only because tests passed their time limit while other work used the computer; each one passes alone.
 
 ### Acceptance
 
