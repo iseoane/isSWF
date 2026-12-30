@@ -50,13 +50,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M (shared methodology for the coordinator, the worker and the reviewer, and a case in another project)
 - Objective: The factory proposes property tests when a change suits them, in any project and language
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: Stamp the initiative branch at 7d71481c, open its pull request to `main` and merge it when its CI passes at the exact head.
+- Next step: None.
 
 ### Acceptance
 
@@ -65,6 +65,11 @@ Integration: initiative-branch
 - The reviewer checks that the rule does not copy the implementation and that the test fails with a fault made on purpose
 - The method is optional and is tried in a project with another language and without the folders of isSWF
 - The reference is short and says two things that the pilot showed: how to build valid variants by layers, and that only the taught forms are tested, so it does not replace the review
+
+### Evidence
+
+- job tier passed at 3e3bc866; V001, V002 and V003 pass, F1 and F2 fixed, F3 not-material; the pull request of the initiative (#141) merged as 08979283 with every Linux and Windows job passed at 7d71481c (run 52702168608)
+- merge risk: high (V003), the floor of the worker role and the package list
 
 ## J003
 
