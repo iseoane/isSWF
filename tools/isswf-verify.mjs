@@ -392,7 +392,7 @@ function makeWritable(folder) {
  * module missing from the working tree counts nothing, so the asking checks measure for themselves instead of every earlier check
  * failing to load it.
  */
-function planCounts(selected, project, willRun) {
+function planCounts(selected, project, willRun, warn) {
   const starts = selected.filter((check) => willRun(check));
   const isCounted = (check) => check.counts === undefined && check.argv[0] === 'node';
   // Each asking check with the counted checks that stand before it.
@@ -446,10 +446,15 @@ function planCounts(selected, project, willRun) {
       const { id, argv, timeoutSeconds } = check;
       finished.get(check).settle({ id, argv, status, durationMs, timeoutSeconds, log: join(folder, `${id}.log`) });
     },
-    // The module may have kept files of the checks beside the logs, whatever their permissions.
+    // The module may have kept files of the checks beside the logs, whatever their permissions, and a process that outlived its
+    // check may still use them. The results of the run are worth more than the folder, so a failure is only told.
     remove() {
-      makeWritable(folder);
-      rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+      try {
+        makeWritable(folder);
+        rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+      } catch (error) {
+        warn(`the temporary folder ${folder} was not removed: ${error.message}`);
+      }
     },
   };
 }
@@ -854,7 +859,7 @@ async function verify(options, warn) {
   }
   const unselected = new Set(notRun.keys());
   const jobs = options.jobs === undefined ? defaultJobs() : Number(options.jobs);
-  const counts = planCounts(selected, project, willRun);
+  const counts = planCounts(selected, project, willRun, warn);
   const results = await mapLimit(
     selected,
     jobs,

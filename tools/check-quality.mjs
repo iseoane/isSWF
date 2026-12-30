@@ -5,7 +5,7 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { isDeepStrictEqual, promisify } from 'node:util';
+import { promisify } from 'node:util';
 import { verifyPackage } from './factory-package.mjs';
 import { unrunTests } from '../tooling/quality/unrun-tests.mjs';
 import { coverageEnforced, coverageRefusal } from '../tooling/quality/coverage-mode.mjs';
@@ -94,7 +94,7 @@ function scriptTask(key, script, args = [], win32Timeout = 900000, budgeted = fa
     label: script,
     run: async () => {
       // A row of the surrounding run that ran the same command on the same files and passed is not repeated.
-      const row = isDeepStrictEqual(args, [source]) ? cleanRow(script, rows) : undefined;
+      const row = cleanRow(script, args, source, rows);
       if (row) {
         measurements[script] = { ...row, budgeted };
         fromRows.push(script);

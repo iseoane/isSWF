@@ -108,7 +108,7 @@
     "linux": 436
   },
   "tests/isswf-verify-stale.mjs": 266,
-  "tests/isswf-verify.mjs": 955,
+  "tests/isswf-verify.mjs": 960,
   "tests/package-metadata.mjs": 98,
   "tests/path-containment-portability.mjs": 0,
   "tests/path-within.mjs": 0,

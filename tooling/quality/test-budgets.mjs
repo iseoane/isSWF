@@ -2,6 +2,7 @@ import { chmod, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises'
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 export const BUDGET_FILE = 'tooling/quality/test-budgets.json';
 const TOLERANCE_RATIO = 0.1;
@@ -104,10 +105,12 @@ export function fromRow(script, rows) {
 }
 
 /**
- * The measurement of a script that need not run again, because its row passed and left nothing in the temporary folder it had. The
- * row ran beside others and with a limit of its own, so its time is not judged.
+ * The measurement of a script that need not run again with `args`, because its row ran the same command on the project `source`,
+ * passed and left nothing in the temporary folder it had. The row ran beside others and with a limit of its own, so its time is
+ * not judged.
  */
-export function cleanRow(script, rows) {
+export function cleanRow(script, args, source, rows) {
+  if (!isDeepStrictEqual(args, [source])) return undefined;
   const measurement = rowOf(script, rows)?.clean ? fromRow(script, rows) : undefined;
   return measurement && { ...measurement, timed: false };
 }

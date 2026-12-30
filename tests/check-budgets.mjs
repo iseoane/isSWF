@@ -289,6 +289,6 @@ child(process.env); child({ ...process.env, TMPDIR: 'own', TEMP: 'own', TMP: 'ow
   assert.deepEqual(await finishedRows(source, list), []);
 } finally {
   for (const path of locked) await chmod(path, 0o700).catch(() => {});
-  await rm(directory, { recursive: true, force: true });
+  await removeRunFolder(directory);
 }
 console.log('check-budgets: PASS');
