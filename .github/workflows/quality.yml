@@ -171,8 +171,6 @@ jobs:
         run: node tests/isswf-handoff.mjs .
       - name: Verify review preparation
         run: node tests/isswf-review-prepare.mjs .
-      - name: Verify the replay, dependencies, record and floors of review preparation
-        run: node tests/isswf-review-prepare-replay.mjs .
 
   platforms:
     name: Package and host discovery (${{ matrix.os }})
@@ -520,6 +518,9 @@ jobs:
       - name: Run isswf-record-templates
         if: ${{ !cancelled() }}
         run: node tests/isswf-record-templates.mjs .
+      - name: Run isswf-review-prepare-replay
+        if: ${{ !cancelled() }}
+        run: node tests/isswf-review-prepare-replay.mjs .
       - name: Run isswf-run-waste
         if: ${{ !cancelled() }}
         run: node tests/isswf-run-waste.mjs .
