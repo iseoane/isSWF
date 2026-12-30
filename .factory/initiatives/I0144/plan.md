@@ -111,4 +111,4 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 - V001 pass; job tier passed at 1d91aa97; pull request 142 merged at 6cc96e9c with every Linux and Windows job green at 49c2a53b (run 52771225000)
 - merge risk: medium (V001)
-- Close: the initiative tier took 615 s at 49c2a53b, where the repeated scripts still ran, and 399 s at 6cc96e9c, where they did not; the full check inside it went from 357 s to 123 s. One run each, one script at a time, on the same computer
+- Close: the initiative tier took 615 s at 49c2a53b, where the repeated scripts still ran, and 399 s at 6cc96e9c, where they did not; the full check inside it went from 357 s to 123 s. One run each, with the same settings, on the same computer
