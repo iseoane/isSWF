@@ -49,13 +49,13 @@ Integration: initiative-branch
 
 ## J002
 
-- Status: in-progress
+- Status: awaiting-human
 - Size: M (shared methodology for the coordinator, the worker and the reviewer, and a case in another project)
 - Objective: The factory proposes property tests when a change suits them, in any project and language
 - Depends on: J004
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
-- Blocker: None.
-- Next step: The CI of the head of the initiative, run 52642653089, and then the answer of the operator on its pull request. J002 is merged into the initiative branch. The local check of the whole initiative failed twice, only because tests passed their time limit while other work used the computer; each one passes alone.
+- Blocker: The operator decides whether to open the pull request of the initiative to `main` and merge it when its CI passes.
+- Next step: The answer of the operator on the pull request of the initiative to `main`. Every Linux and Windows job passed at 7d71481c (run 52642653089). J002 is merged into the initiative branch. The local check of the whole initiative failed twice, only because tests passed their time limit while other work used the computer; each one passes alone.
 
 ### Acceptance
 
