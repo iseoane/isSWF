@@ -882,6 +882,21 @@ writeFileSync(process.argv[2] ?? 'seen.json', JSON.stringify({ path: path ?? nul
   assert.deepEqual([early.options, late.options], ['--no-warnings', '--no-warnings'], 'no reader is preloaded');
   assert.equal(written(several.repo, 'after').log, null, 'a check after the last reader is not counted');
 
+  // What the module kept of a check, with no write permission, does not stop the run from ending, even when the reader ignores it.
+  const locking = makeRepo('counted-locked', [check('one', node('-e', '')), readerInto('reader')], [], {
+    ...countFiles,
+    'tools/count.mjs': `import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+const kept = join(dirname(process.env.ISSWF_SPAWN_LOG), 'kept');
+mkdirSync(kept);
+writeFileSync(join(kept, 'file'), '');
+chmodSync(kept, 0o500);
+`,
+    'tools/read.mjs': '',
+  });
+  const lockingRun = verifyProcessWith(clean, locking.repo, '--base', locking.head, '--tier', 'job', '--no-stamp');
+  assert.equal(lockingRun.out.ok, true, JSON.stringify(lockingRun.out));
+
   // A run that does not start the field's check, and a project without the field, change no environment.
   for (const [name, checks, ...args] of [
     ['idle-only', [check('first', probe('first')), countsReader()], '--only', 'first'],

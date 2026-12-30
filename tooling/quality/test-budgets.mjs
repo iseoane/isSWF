@@ -1,4 +1,4 @@
-import { chmod, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdir, readdir, readFile, realpath, rm } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -64,6 +64,53 @@ export async function countSpawns(logFile) {
 
 /** The process starts a counting log records, leaving out the `start` line of each watched Node process. */
 export const startsIn = (text) => text.split('\n').filter((line) => line === '.').length;
+
+/**
+ * The finished checks in the list that `isswf-verify` wrote for its run of the project `source`, each with the text of its `log`
+ * and whether it is `clean`: every temporary folder that the counter gave it is empty. Undefined without a list. A list that cannot
+ * be read, or of another project, gives none, so every script runs. It removes nothing, because another check reads the same folders.
+ */
+export async function finishedRows(source, list) {
+  if (!list) return undefined;
+  try {
+    const { project, checks } = JSON.parse(await readFile(list, 'utf8'));
+    if ((await realpath(project)) !== (await realpath(source)) || !Array.isArray(checks)) return [];
+    return await Promise.all(
+      checks.map(async (row) => {
+        const log = await readFile(row.log, 'utf8').catch(() => '');
+        const folders = [...log.matchAll(/^folder (.+)$/gmu)].map((match) => match[1]);
+        const left = await Promise.all(folders.map((folder) => readdir(folder).catch(() => ['unreadable'])));
+        return { ...row, log, clean: folders.length > 0 && left.flat().length === 0 };
+      }),
+    );
+  } catch {
+    return [];
+  }
+}
+
+const rowOf = (script, rows) =>
+  rows?.find(
+    ({ argv }) =>
+      argv?.[0] === 'node' && argv[1] === script && (argv.length === 2 || (argv.length === 3 && argv[2] === '.')),
+  );
+
+/** The measurement of a script taken from the row that ran it, or undefined when the row did not pass or left nothing to count. */
+export function fromRow(script, rows) {
+  const row = rowOf(script, rows);
+  if (row?.status !== 'passed' || !(row.durationMs >= 0) || !(row.timeoutSeconds > 0)) return undefined;
+  // A log without a line of the counter is a script it never watched, which is not a count of zero.
+  if (!/^(?:start|\.)$/mu.test(row.log)) return undefined;
+  return { ms: row.durationMs, spawns: startsIn(row.log), timeoutMs: row.timeoutSeconds * 1000, budgeted: true };
+}
+
+/**
+ * The measurement of a script that need not run again, because its row passed and left nothing in the temporary folder it had. The
+ * row ran beside others and with a limit of its own, so its time is not judged.
+ */
+export function cleanRow(script, rows) {
+  const measurement = rowOf(script, rows)?.clean ? fromRow(script, rows) : undefined;
+  return measurement && { ...measurement, timed: false };
+}
 
 const LEFTOVERS_NAMED = 5;
 

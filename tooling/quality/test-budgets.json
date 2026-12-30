@@ -7,7 +7,7 @@
     "win32": 1,
     "linux": 34
   },
-  "tests/check-budgets.mjs": 1,
+  "tests/check-budgets.mjs": 6,
   "tests/check-coverage-mode.mjs": 1,
   "tests/check-quality-tools.mjs": 0,
   "tests/isswf-worktree.mjs": 204,
@@ -108,7 +108,7 @@
     "linux": 436
   },
   "tests/isswf-verify-stale.mjs": 266,
-  "tests/isswf-verify.mjs": 947,
+  "tests/isswf-verify.mjs": 955,
   "tests/package-metadata.mjs": 98,
   "tests/path-containment-portability.mjs": 0,
   "tests/path-within.mjs": 0,

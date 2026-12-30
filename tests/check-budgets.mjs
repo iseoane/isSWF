@@ -275,7 +275,7 @@ child(process.env); child({ ...process.env, TMPDIR: 'own', TEMP: 'own', TMP: 'ow
   });
   for (const name of ['untidy', 'unwatched', 'failed', 'flags', 'absent'])
     assert.equal(cleanRow(`tests/${name}.mjs`, rows), undefined, `${name} runs again`);
-  await rm(logs, { recursive: true }); // What a check left locked does not stop the runner from removing its folder.
+  await removeRunFolder(logs);
 
   // Without a list every script runs, and so it does with a list of another project or one that cannot be read.
   assert.equal(await finishedRows(source, undefined), undefined);
