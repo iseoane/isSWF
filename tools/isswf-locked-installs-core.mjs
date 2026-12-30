@@ -162,7 +162,9 @@ export async function guardShellCommand(command, { cwd, git, toNative = (dir) =>
       const segments = tokenize(command);
       const untracked = segments.some((segment) => DIRECTORY_COMMANDS_UNTRACKED.has(segment.command));
       const home = await checkoutAt(git, cwd);
-      let allowed = home !== undefined && !untracked;
+      // A declared command is typed as such, so an install inside quotes is never one.
+      const hidden = tokenize(command, { nested: true }).some((segment) => segment.nested && acquires(segment));
+      let allowed = home !== undefined && !untracked && !hidden;
       for (const segment of allowed ? segments.filter(acquires) : []) {
         const dir = isDeclared(segment, declaration.installs)
           ? targetDir(cwd, { cd: segment.cd, git: { dirs: [] } })

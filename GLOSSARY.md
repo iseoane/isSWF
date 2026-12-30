@@ -69,6 +69,10 @@ _Avoid_: review as a synonym for every mode, because only the semantic mode need
 **RED commit**:
 A test-only commit whose focused behavioral test fails because the requested behavior is missing; it precedes the separate GREEN production-fix commit when a brief selects TDD.
 
+**Property test**:
+A test that generates many inputs from a fixed seed and checks that one rule holds for all of them. It tests only the forms its generator writes.
+_Avoid_: random test, because the seed makes each run the same.
+
 **Technical closure**:
 The condition of a delivery that meets its assignment and required checks without open blocking findings.
 _Avoid_: done when acceptance or integration is still missing.

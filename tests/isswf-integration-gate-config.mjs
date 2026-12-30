@@ -318,6 +318,14 @@ try {
           move,
         );
 
+  // The flags of `time` do not hide the command after it, nor the group that Bash allows there.
+  for (const prefix of ['time', 'time -p', 'sudo time', '/usr/bin/time -v'])
+    assert.deepEqual(
+      ghPullRequests(`${prefix} gh pr create`, 'linux').map(({ operation }) => operation),
+      ['create'],
+      prefix,
+    );
+  assert.deepEqual(ghPullRequests('time -p { gh pr create; }', 'linux'), [{ operation: 'create', cd: [] }]);
   // On Windows the command is also read as PowerShell, where a backslash escapes nothing: a command that Bash would hide is seen, and one that both see counts once.
   const onWindows = (command) => ghPullRequests(command, 'win32');
   for (const separator of [';', ' &&', ' |', '\n', '\r\n'])

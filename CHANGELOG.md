@@ -4,6 +4,10 @@ What changes for a user of isSWF, newest first. The [releases page](https://gith
 
 ## Unreleased
 
+- The coordinator can ask for a property test when a job changes a parser, a validation, a permission rule or a calculation. Such a test generates many inputs from a fixed seed and checks one rule for all of them. It works in any language, uses the library your project already has or a small generator, and installs nothing. Each new or changed brief now says whether it selects `property tests`.
+- The guards read a command behind `time` also when `time` has flags or follows another prefix, as in `time -p npx x` or `sudo time npx x`. Before, those forms hid the command.
+- The guards read a command behind a prefix whose long flag has a separate value, as in `sudo --user me npx x` or `xargs --max-args 1 npx x`. Before, they took the value for the command.
+- The shell command guard reads the commands that run inside quoted text: a `$(...)` in double quotes, as in `echo "$(npx x)"`, and the text of `bash -c`, `sh -c`, `zsh -c` and `dash -c`. Before, it took them for text that only mentions a command. A commit message or a search that mentions one is still allowed. A loop around such a text counts, so `until [ "$(gh pr checks 1)" ]; do sleep 30; done` is refused as a wait for CI. A locked install that the project declares must be typed outside `bash -c`.
 - On Windows, the guards also read a command as PowerShell does before `gh pr create` and `gh pr merge`. Before, a path that ends in a backslash, as in `cd "C:\my repo\"; gh pr create` or `mkdir C:\tmp\; gh pr create`, hid that command from the integration gate and from the publication rule of a dispatched worker.
 - On Windows, a message you send to a coordinator that the director started reaches it once. Before, when two events of the run came at the same moment, both could hand it over.
 - On Windows, the guards now read the directory of `cd C:\repo` without quotes before `gh pr create` or `gh pr merge`. Before, the integration gate did not check that `gh pr create`, and a worker that was in another repository was refused.

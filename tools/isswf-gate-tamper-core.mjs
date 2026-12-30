@@ -149,7 +149,7 @@ function commandFault(command) {
     return 'must be plain words separated by single spaces (letters, digits and _ @ . / : = + , -), with no shell operator, quote, expansion or redirection';
   const words = command.split(' ');
   if (/^[A-Za-z_]\w*\+?=/u.test(words[0])) return 'must not start with an environment assignment';
-  if (words[0] === 'time' || stripPrefixes(words) !== words) return 'must not start with a wrapper prefix';
+  if (stripPrefixes(words) !== words) return 'must not start with a wrapper prefix';
   return undefined;
 }
 

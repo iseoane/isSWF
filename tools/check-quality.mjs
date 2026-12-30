@@ -275,6 +275,7 @@ const testTable = [
   ['reviewPrepareResult', 'tests/isswf-review-prepare.mjs'],
   ['reviewPrepareReplayResult', 'tests/isswf-review-prepare-replay.mjs'],
   ['commandGuardResult', 'tests/isswf-command-guard.mjs'],
+  ['commandGuardPropertiesResult', 'tests/isswf-command-guard-properties.mjs'],
   ['compactionResult', 'tests/isswf-compaction.mjs'],
   ['initiativesPiResult', 'tests/isswf-initiatives-pi.mjs'],
   ['runUsageResult', 'tests/run-usage.mjs'],

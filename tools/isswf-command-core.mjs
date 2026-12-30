@@ -24,6 +24,11 @@ const LOOP_KEYWORDS = new Set(['while', 'until', 'for', 'foreach']);
 // A `for` or `foreach` header lists values, not a command.
 const VALUE_LOOPS = new Set(['for', 'foreach']);
 const PASSTHROUGH_KEYWORDS = new Set(['if', 'then', 'else', 'elif', '!', 'time']);
+// How many words a leading keyword takes. Bash allows a loop, a group or `!` after `time -p`; any other flag belongs to the program `time`, which `stripPrefixes` drops.
+export const keywordLength = (word, next) => {
+  if (word?.toLowerCase() !== 'time' || !next?.startsWith('-')) return 1;
+  return next === '-p' ? 2 : 0;
+};
 const BRACE_LOOP_COMMANDS = new Set(['foreach-object', '%']);
 
 // A quoted script path with spaces stays one word that ends in the tool name, so the CI-wait rule still sees it.
@@ -37,6 +42,29 @@ const maskQuoted = (quoted) => {
   return OPAQUE;
 };
 
+// The characters of a quoted string as the shell passes them on, in one word. The shell replaces each `$(...)` of `runs` by its output, which is not known.
+const passQuoted = (quoted, ansi, runs) => {
+  let inner = quoted.slice(1, -1);
+  for (const { from, to } of runs.toReversed()) inner = inner.slice(0, from - 1) + OPAQUE + inner.slice(to - 1);
+  if (ansi) return escapeQuoted(inner.replace(/\\([\s\S])/gu, (_, c) => ({ n: '\n', r: '\r', t: '\t' })[c] ?? c));
+  return escapeQuoted(quoted[0] === '"' ? inner.replace(/\\(["\\$`])/gu, '$1') : inner);
+};
+
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'dash']);
+// The text that a shell with these `args`, its words as `plain`, runs with `-c`, or undefined. The value of `-o` or `-O` follows its group of flags, as in `-euo pipefail`.
+function shellText(args) {
+  let reads = false;
+  for (let i = 0; i < args.length; i++) {
+    if (!/^[-+]./u.test(args[i])) return reads ? unescapeQuoted(args[i]) : undefined;
+    if (args[i] === '--rcfile' || args[i] === '--init-file') i++;
+    else if (/^[-+][A-Za-z]+$/u.test(args[i])) {
+      reads ||= args[i].startsWith('-') && args[i].includes('c');
+      i += args[i].match(/o/giu)?.length ?? 0;
+    }
+  }
+  return undefined;
+}
+
 // `\"` inside double quotes is an escaped quote in Bash; PowerShell ends the string there, which a Windows path before a word break shows.
 const WINDOWS_PATH_START = /^(?:[A-Za-z]:\\|\\\\|\.{1,2}\\)/u;
 const WORD_BREAK = /^[\s;|&)},\]]?$/u;
@@ -46,21 +74,22 @@ const HEREDOC_OPEN = /<<-?[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|\\?(\w[^\s;&|<>()'"`]
 // Nesting past this depth reads the quote as a literal character, which keeps the scan finite.
 const MAX_NESTING = 50;
 
-// The index of the quote that closes the one at `start`, or -1. A `$( )` inside double quotes is read as a command of its own.
-function quoteEnd(text, start, ansi, memo, depth, literal, hooks) {
+// The index of the quote that closes the one at `start`, or -1, as `end`, and each `$( )` in it as `runs`, with its place from `start`: inside double quotes it is read as a command of its own.
+function readQuote(text, start, ansi, memo, depth, literal, hooks) {
   const known = memo.get(start);
   if (known !== undefined) return known;
-  const quote = text[start];
+  const mark = text[start];
   let end = -1;
+  const runs = [];
   for (let i = start + 1; i < text.length; i++) {
     const c = text[i];
-    if (c === quote) {
+    if (c === mark) {
       end = i;
       break;
     }
-    if (c === '\\' && !literal && (quote === '"' || ansi)) {
+    if (c === '\\' && !literal && (mark === '"' || ansi)) {
       const closes =
-        text[i + 1] === quote &&
+        text[i + 1] === mark &&
         !ansi &&
         WINDOWS_PATH_START.test(text.slice(start + 1, start + 4)) &&
         WORD_BREAK.test(text[i + 2] ?? '');
@@ -69,15 +98,18 @@ function quoteEnd(text, start, ansi, memo, depth, literal, hooks) {
         end = i;
         break;
       }
-    } else if (quote === '"' && c === '$' && text[i + 1] === '(') {
+    } else if (mark === '"' && c === '$' && text[i + 1] === '(') {
       const close = depth < MAX_NESTING ? scan(text, i + 1, memo, depth + 1, literal, hooks).end : -1;
       if (close < 0) break;
-      hooks.onSubstitution?.(text.slice(i + 2, close));
+      const run = { text: text.slice(i + 2, close), from: i - start, to: close + 1 - start };
+      runs.push(run);
+      hooks.onSubstitution?.(run.text);
       i = close;
     }
   }
-  memo.set(start, end);
-  return end;
+  const quote = { end, runs };
+  memo.set(start, quote);
+  return quote;
 }
 
 // The index of the newline that ends the last of the heredoc bodies that start after the newline at `at`.
@@ -102,6 +134,9 @@ function skipBodies(text, at, delimiters) {
 function scan(text, from, memo, depth, literal, hooks) {
   const tokens = [];
   let word = '';
+  // The same word with its quoted text as the shell passes it on, and the texts that run inside its double quotes.
+  let plain = '';
+  let runs = [];
   // An empty quoted string leaves `word` empty but starts a word, so a `#` after it is no comment.
   let inWord = false;
   let blocks = 0;
@@ -111,16 +146,19 @@ function scan(text, from, memo, depth, literal, hooks) {
   let arithmetic = 0;
   const heredocs = [];
   const flush = () => {
-    if (word) tokens.push({ word: unescapeQuoted(word) });
+    if (word) tokens.push({ word: unescapeQuoted(word), plain, runs });
     word = '';
+    plain = '';
+    runs = [];
     inWord = false;
   };
   const operator = (op) => {
     flush();
     tokens.push({ op });
   };
-  const add = (chars) => {
+  const add = (chars, passed = chars) => {
     word += chars;
+    plain += passed;
     inWord = true;
   };
   for (let i = from; i < text.length; i++) {
@@ -133,15 +171,18 @@ function scan(text, from, memo, depth, literal, hooks) {
         flush();
         i += newline;
       } else if (next === '\\' || next === '"' || next === "'") {
-        add(c + next);
+        add(c + next, escapeQuoted(next));
         i++;
-      } else add(c);
+      } else add(c, '');
     } else if (c === '"' || c === "'") {
-      const end = quoteEnd(text, i, !literal && c === "'" && word.endsWith('$'), memo, depth, literal, hooks);
+      const ansi = !literal && c === "'" && word.endsWith('$');
+      const { end, runs: inside } = readQuote(text, i, ansi, memo, depth, literal, hooks);
       if (end < 0) add(c);
       else {
         const quoted = text.slice(i, end + 1);
-        add(hooks.readQuoted?.(quoted) ?? maskQuoted(quoted));
+        if (!literal && plain.endsWith('$')) plain = plain.slice(0, -1);
+        add(hooks.readQuoted?.(quoted) ?? maskQuoted(quoted), passQuoted(quoted, ansi, inside));
+        runs.push(...inside.map((run) => run.text));
         i = end;
       }
     } else if (c === '#' && !inWord && !arithmetic) {
@@ -171,7 +212,7 @@ function scan(text, from, memo, depth, literal, hooks) {
       operator(next === '|' ? '||' : '|');
       if (next === '|' || next === '&') i++;
     } else if (c === '(') {
-      if (word === '$' || word === '@') word = '';
+      if (word === '$' || word === '@') word = plain = '';
       operator('(');
       parens++;
       if (arithmetic || next === '(') arithmetic++;
@@ -207,8 +248,52 @@ export const basename = (word) =>
     .toLowerCase()
     .replace(/\.(?:cmd|exe|bat|ps1)$/u, '');
 
+// The flags of each prefix whose value is the next word. The long flags with an optional value, such as `xargs --replace`, take it only after `=`. The value of `env --split-string` is the command itself.
+const NICE_VALUE_FLAGS = ['-n', '--adjustment'];
+const TIMEOUT_VALUE_FLAGS = ['-k', '--kill-after', '-s', '--signal'];
+const XARGS_VALUE_FLAGS = [
+  '-n',
+  '--max-args',
+  '-I',
+  '-L',
+  '-P',
+  '--max-procs',
+  '-d',
+  '--delimiter',
+  '-E',
+  '-s',
+  '--max-chars',
+  '-a',
+  '--arg-file',
+  '--process-slot-var',
+];
+const SUDO_VALUE_FLAGS = [
+  '-u',
+  '--user',
+  '-g',
+  '--group',
+  '-h',
+  '--host',
+  '-p',
+  '--prompt',
+  '-C',
+  '--close-from',
+  '-D',
+  '--chdir',
+  '-R',
+  '--chroot',
+  '-T',
+  '--command-timeout',
+  '-U',
+  '--other-user',
+  '-r',
+  '--role',
+  '-t',
+  '--type',
+];
+
 // Drops the leading assignments and the wrapper prefixes (`sudo`, `env`, `command`, `exec`, `timeout <n>`, `nohup`, `nice`,
-// `xargs`, `cmd /c`); `command -v` only looks a name up and `timeout /t` is a sleep, not a prefix.
+// `xargs`, `time`, `cmd /c`); `command -v` only looks a name up and `timeout /t` is a sleep, not a prefix.
 export function stripPrefixes(words) {
   let rest = words;
   const dropFlags = (valueFlags) => {
@@ -221,14 +306,17 @@ export function stripPrefixes(words) {
     else if (name === 'nohup') rest = rest.slice(1);
     else if (name === 'nice' || name === 'xargs') {
       rest = rest.slice(1);
-      dropFlags(name === 'nice' ? ['-n'] : ['-n', '-I', '-L', '-P', '-d', '-E', '-s', '-a']);
+      dropFlags(name === 'nice' ? NICE_VALUE_FLAGS : XARGS_VALUE_FLAGS);
+    } else if (name === 'time') {
+      rest = rest.slice(1);
+      dropFlags(['-o', '--output', '-f', '--format']);
     } else if (name === 'cmd' && /^\/[ck]$/iu.test(rest[1] ?? '')) rest = rest.slice(2);
     else if (name === 'sudo') {
       rest = rest.slice(1);
-      dropFlags(['-u', '-g', '-h', '-p', '-C', '-D', '-R', '-T', '-U']);
+      dropFlags(SUDO_VALUE_FLAGS);
     } else if (name === 'env') {
       rest = rest.slice(1);
-      dropFlags(['-u', '-C', '-S']);
+      dropFlags(['-u', '--unset', '-C', '--chdir', '-a', '--argv0']);
     } else if (name === 'command') {
       rest = rest.slice(1);
       if (/^-[vV]$/u.test(rest[0] ?? '')) return [];
@@ -240,10 +328,10 @@ export function stripPrefixes(words) {
   }
 }
 
-// The words of a GNU `timeout` call after its flags, which are `-k <t>`, `-s <signal>` and flags without a value.
+// The words of a GNU `timeout` call after its flags.
 function timeoutOperands(words) {
   let i = 1;
-  while (words[i]?.startsWith('-')) i += words[i] === '-k' || words[i] === '-s' ? 2 : 1;
+  while (words[i]?.startsWith('-')) i += TIMEOUT_VALUE_FLAGS.includes(words[i]) ? 2 : 1;
   return words.slice(i);
 }
 
@@ -300,22 +388,24 @@ function parseGit(args, vars) {
   return git;
 }
 
-function segmentsOf(command, literal, hooks) {
+// `around` is what a quoted text takes from the segment that runs it: the counter of loop ids, its loops, its directories and its variables.
+function segmentsOf(command, literal, hooks, around = { ids: { next: 0 }, loops: [], cd: [], vars: {} }) {
   const segments = [];
   const loops = [];
-  let nextId = 0;
   let depth = 0;
   let braces = 0;
   let current = [];
+  let plains = [];
+  let runs = [];
   // A loop opens before its body arrives: a header, then `do` (Bash) or `{` (PowerShell). One that is still waiting for its body
   // when something else follows is no loop (`% Name`, the trailing `while (...)` of `do { } while (...)`) and is dropped.
   let header;
   // A subshell starts in its parent's directory, and a `cd` inside it does not outlive it.
-  const cds = [[]];
+  const cds = [[...around.cd]];
   // The values that earlier segments gave each variable, per depth like `cds`; `null` when the value is not literal (computed, appended, read, unset or a loop variable).
-  const vars = [{}];
+  const vars = [{ ...around.vars }];
   const openLoop = () => {
-    const loop = { id: nextId++, style: undefined, base: braces, paren: undefined, awaiting: false };
+    const loop = { id: around.ids.next++, style: undefined, base: braces, paren: undefined, awaiting: false };
     loops.push(loop);
     return loop;
   };
@@ -328,7 +418,8 @@ function segmentsOf(command, literal, hooks) {
   const endSegment = (after) => {
     let rest = current;
     const raw = current;
-    current = [];
+    const [passed, inside] = [plains, runs];
+    [current, plains, runs] = [[], [], []];
     if (!rest.length) return;
     let valueHeader = false;
     const changed = [];
@@ -347,9 +438,10 @@ function segmentsOf(command, literal, hooks) {
           pending.style = 'do';
           pending.awaiting = false;
         } else openLoop();
-      } else if (!PASSTHROUGH_KEYWORDS.has(leading)) break;
-      rest = rest.slice(1);
+      } else if (!PASSTHROUGH_KEYWORDS.has(leading) || !keywordLength(leading, rest[1])) break;
+      rest = rest.slice(keywordLength(leading, rest[1]));
     }
+    const leadingWords = raw.length - rest.length;
     rest = dropRedirections(rest);
     const words = valueHeader ? [] : stripPrefixes(rest);
     const name = words.length && words[0] !== OPAQUE ? basename(words[0]) : undefined;
@@ -362,7 +454,7 @@ function segmentsOf(command, literal, hooks) {
       command: name,
       args: words.slice(1),
       depth,
-      loops: loops.map((loop) => loop.id),
+      loops: [...around.loops, ...loops.map((loop) => loop.id)],
       cd: [...cds[depth]],
     };
     if (name === 'git') segment.git = parseGit(segment.args, vars[depth]);
@@ -380,12 +472,30 @@ function segmentsOf(command, literal, hooks) {
       }
     }
     segments.push(segment);
+    if (!hooks.nested) return;
+    const nested = {
+      ids: around.ids,
+      // The list of a `for` is read once, before its loop.
+      loops: valueHeader ? segment.loops.slice(0, -1) : segment.loops,
+      cd: segment.cd,
+      vars: vars[depth],
+    };
+    const read = (text, asLiteral) => {
+      for (const inner of segmentsOf(text, asLiteral, hooks, nested)) segments.push({ ...inner, nested: true });
+    };
+    for (const text of inside) read(text, literal);
+    const text = SHELLS.has(name)
+      ? shellText(stripPrefixes(dropRedirections(passed.slice(leadingWords))).slice(1))
+      : undefined;
+    if (text !== undefined) read(text, false);
   };
 
   for (const token of lex(command, literal, hooks)) {
     if (token.word !== undefined) {
       if ((current[0] ?? token.word) !== 'do') dropAwaiting();
       current.push(token.word);
+      plains.push(token.plain);
+      runs.push(...token.runs);
       continue;
     }
     header = undefined;
@@ -444,11 +554,12 @@ const readings = (command, { bash = false, ...hooks } = {}) =>
  * same depth, or in an enclosing one, gave `NAME` a literal value; the last assignment wins), and a `git` segment has `git`: `dirs` (`-C`), `config` (`-c`), `gitDir`, `workTree`, `subcommand` and `args`.
  *
  * The guards call it without `options`. A caller that needs more can ask for: `bash`, only the Bash reading; `readQuoted(quoted)`, the characters to
- * read in place of a quoted string, or undefined to hide it as usual; and `onSubstitution(text)`, called with the text of each `$(...)` inside double quotes.
+ * read in place of a quoted string, or undefined to hide it as usual; `onSubstitution(text)`, called with the text of each `$(...)` inside double quotes;
+ * and `nested`, also the segments of the texts that run inside quotes, at any depth: each `$(...)` in double quotes and what a shell runs with `-c`. They follow the segment that runs them, inside its loops, and have `nested: true`.
  */
 export function tokenize(command, options) {
   const [segments, other = []] = readings(command, options);
-  const key = ({ raw, cd }) => JSON.stringify([raw, cd]);
+  const key = ({ raw, cd, nested }) => JSON.stringify([raw, cd, nested]);
   const known = new Set(segments.map(key));
   return [...segments, ...other.filter((segment) => !known.has(key(segment)))];
 }
@@ -732,11 +843,11 @@ const refusePinned = (detail) => ({
   reason: `Package acquisition is refused. ${detail} ${SHARED_NOTE}`,
 });
 
-/** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` in `command`. */
+/** The normalized prefixes of every syntactically allowed pinned delegation `npm ci` that `command` runs. */
 export function pinnedInstallPrefixes(command) {
   if (typeof command !== 'string') return [];
   const prefixes = [];
-  for (const segment of tokenize(command)) {
+  for (const segment of tokenize(command, { nested: true })) {
     if (segment.command !== 'npm' || !NPM_CI.has(subcommand(segment.args).name)) continue;
     const install = lockedInstall(segment.args);
     if (install?.kind === 'pinned') prefixes.push(install.prefix);
@@ -825,11 +936,13 @@ const delegationRoute = (segments) => {
 
 const RULES = [ciWaiting, processWaiting, delegationRoute, packageAcquisition];
 
-/** The first rule that refuses `command`, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
+/** The first rule that refuses `command` or a text it runs from inside quotes, as `{ rule, reason }`, or undefined. `rules` is replaceable for tests. */
 export function checkCommand(command, rules = RULES) {
   if (typeof command !== 'string') return undefined;
-  for (const segments of readings(command))
-    for (const rule of rules) {
+  const read = readings(command, { nested: true });
+  // A project can allow what the last rule refuses, so no reading may show that refusal before one of another rule.
+  for (const rule of rules)
+    for (const segments of read) {
       const refusal = rule(segments);
       if (refusal) return refusal;
     }

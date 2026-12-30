@@ -459,6 +459,7 @@ try {
       'verification principles',
       'isswf-debug',
       'isswf-tdd',
+      'property tests',
       'isswf-e2e',
       'isswf-security',
       'isswf-performance',
