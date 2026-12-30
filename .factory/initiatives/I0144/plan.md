@@ -49,13 +49,13 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 ## J002
 
-- Status: in-progress
+- Status: completed
 - Size: M, a field of the verification runner, its preload and the full check, with tests and two guides
 - Objective: The close of an initiative does not run again, in the same run, a script that already passed
 - Depends on: J001
 - Brief: [brief-r1.md](jobs/J002/brief-r1.md)
 - Blocker: None.
-- Next step: V001 and V002 pass; get the job-tier stamp at d9923be6 when no other build uses the computer, then integrate.
+- Next step: None.
 
 ### Acceptance
 
@@ -64,6 +64,11 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 - Alone and in CI, `check-quality` runs every script
 - A project that does not use the field sees no difference
 - The full check is measured before and after
+
+### Evidence
+
+- Merged into initiative/I0144; V001 and V002 pass; job-tier stamp at d9923be6 (exit 0, 391 s)
+- merge risk: medium (V002)
 
 ## J003
 
