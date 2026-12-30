@@ -63,7 +63,7 @@ export async function countSpawns(logFile) {
 }
 
 /** The process starts a counting log records, leaving out the `start` line of each watched Node process. */
-export const startsIn = (text) => text.split('\n').filter((line) => line === '.').length;
+const startsIn = (text) => text.split('\n').filter((line) => line === '.').length;
 
 /**
  * The finished checks in the list that `isswf-verify` wrote for its run of the project `source`, each with the text of its `log`

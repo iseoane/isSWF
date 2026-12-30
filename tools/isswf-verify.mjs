@@ -405,7 +405,7 @@ function planCounts(selected, project, willRun) {
   if (counted.size === 0) return undefined;
   const module = resolve(project, [...asking.keys()][0].counts);
   if (!existsSync(module)) return undefined;
-  const folder = mkdtempSync(join(tmpdir(), 'isswf-verify-counts-'));
+  const folder = mkdtempSync(join(tmpdir(), 'isswf-counts-'));
   const preload = `--import=${pathToFileURL(module).href}`;
   // Settles with what each counted check finished with.
   const finished = new Map(
