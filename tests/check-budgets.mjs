@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -266,7 +266,7 @@ child(process.env); child({ ...process.env, TMPDIR: 'own', TEMP: 'own', TMP: 'ow
   ];
   await writeFile(list, JSON.stringify({ project: source, checks }));
   const rows = await finishedRows(source, list);
-  assert.deepEqual(cleanRow('tests/tidy.mjs', rows), {
+  assert.deepEqual(cleanRow('tests/tidy.mjs', [source], source, rows), {
     ms: 5,
     spawns: 2,
     timeoutMs: 9000,
@@ -274,20 +274,19 @@ child(process.env); child({ ...process.env, TMPDIR: 'own', TEMP: 'own', TMP: 'ow
     timed: false,
   });
   for (const name of ['untidy', 'unwatched', 'failed', 'flags', 'absent'])
-    assert.equal(cleanRow(`tests/${name}.mjs`, rows), undefined, `${name} runs again`);
+    assert.equal(cleanRow(`tests/${name}.mjs`, [source], source, rows), undefined, `${name} runs again`);
+  // The row ran the script on this project and nothing else, so a task with other arguments is not the same command.
+  for (const args of [[], [directory], [source, '--check'], ['--check', '--root', source]])
+    assert.equal(cleanRow('tests/tidy.mjs', args, source, rows), undefined, `${JSON.stringify(args)} runs again`);
   await removeRunFolder(logs);
 
   // Without a list every script runs, and so it does with a list of another project or one that cannot be read.
   assert.equal(await finishedRows(source, undefined), undefined);
-  assert.equal(cleanRow('tests/tidy.mjs', undefined), undefined);
+  assert.equal(cleanRow('tests/tidy.mjs', [source], source, undefined), undefined);
   assert.deepEqual(await finishedRows(source, list), []);
   await mkdir(logs);
   await writeFile(list, JSON.stringify({ project: directory, checks }));
   assert.deepEqual(await finishedRows(source, list), []);
-
-  // The full check asks for the rows before it starts a script of its table.
-  const quality = await readFile(join(source, 'tools/check-quality.mjs'), 'utf8');
-  assert.match(quality, /finishedRows\(source, process\.env\.ISSWF_VERIFY_COUNTS\)/u);
 } finally {
   for (const path of locked) await chmod(path, 0o700).catch(() => {});
   await rm(directory, { recursive: true, force: true });

@@ -897,6 +897,22 @@ chmodSync(kept, 0o500);
   const lockingRun = verifyProcessWith(clean, locking.repo, '--base', locking.head, '--tier', 'job', '--no-stamp');
   assert.equal(lockingRun.out.ok, true, JSON.stringify(lockingRun.out));
 
+  // A folder that cannot be removed costs a warning, not the results of the run. Here the reader takes it away first.
+  const removing = makeRepo('counted-removed', [check('one', node('-e', '')), readerInto('reader')], [], {
+    ...countFiles,
+    'tools/read.mjs': `import { rmSync } from 'node:fs';
+import { dirname } from 'node:path';
+rmSync(dirname(process.env.ISSWF_VERIFY_COUNTS), { recursive: true });
+`,
+  });
+  const removingRun = verifyProcessWith(clean, removing.repo, '--base', removing.head, '--tier', 'job', '--no-stamp');
+  assert.deepEqual(
+    removingRun.out.results?.map(({ status }) => status),
+    ['passed', 'passed'],
+    removingRun.out.message,
+  );
+  assert.match(removingRun.stderr, /isswf-counts-.* was not removed/u);
+
   // A run that does not start the field's check, and a project without the field, change no environment.
   for (const [name, checks, ...args] of [
     ['idle-only', [check('first', probe('first')), countsReader()], '--only', 'first'],
