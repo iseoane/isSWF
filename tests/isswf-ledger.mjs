@@ -371,18 +371,6 @@ try {
       ]),
     );
     put('initiatives/I0021/jobs/J002/brief-r1.md', '# Job brief\n\n- Objective: no methodology field\n');
-    put(
-      'initiatives/I0020/jobs/J001/A001.md',
-      '# attempt\n\n- Required-resource consumption: isswf-tdd → consumed → observed (host trace); planner → missing → self-reported; isswf-interview consumed, vibes\n- Other: field ends\n',
-    );
-    put(
-      'initiatives/I0020/jobs/J002/A001.md',
-      '# attempt\n\n- Required-resource consumption: `<resource → consumed/missing → observed or self-reported>`.\n',
-    );
-    put(
-      'initiatives/I0020/jobs/J002/A002.md',
-      '# attempt\n\n- Required-resource consumption:\n  - isswf-tdd read in full (self-reported)\n  - planner not opened (self-reported)\n- Other: field ends\n',
-    );
     return files;
   };
   const resources = ['isswf-tdd', 'planner', 'isswf-interview'];
@@ -395,7 +383,6 @@ try {
       declined: 2,
       absent: 1,
       declineReasons: [{ reason: 'no test path', count: 2 }],
-      consumption: { observed: 1, selfReported: 1, consumed: 2, missing: 0, unclassified: 0 },
     },
     {
       resource: 'planner',
@@ -403,7 +390,6 @@ try {
       declined: 3,
       absent: 1,
       declineReasons: [{ reason: 'trigger does not apply.', count: 3 }],
-      consumption: { observed: 0, selfReported: 2, consumed: 0, missing: 2, unclassified: 0 },
     },
     {
       resource: 'isswf-interview',
@@ -414,51 +400,14 @@ try {
         { reason: 'other reason', count: 1 },
         { reason: 'the operator accepted this', count: 1 },
       ],
-      consumption: { observed: 0, selfReported: 0, consumed: 0, missing: 0, unclassified: 1 },
     },
   ];
 
-  // The decision comes from the latest brief only; a brief with no field, or no entry for a resource, is counted apart as absent; reasons are grouped after whitespace and case.
+  // The report holds the decisions and the decline reasons and nothing else. The decision comes from the latest brief only; a brief with no field, or no entry for a resource, is counted apart as absent; reasons are grouped after whitespace and case.
   test('methodology counts the latest brief decisions and groups reasons', async () => {
     const out = await usageOf(methodologyFiles());
     assert.equal(out.ok, true);
-    assert.deepEqual(
-      out.resources.map(({ resource, selected, declined, absent, declineReasons }) => ({
-        resource,
-        selected,
-        declined,
-        absent,
-        declineReasons,
-      })),
-      expectedUsage.map(({ consumption, ...rest }) => rest),
-    );
-  });
-
-  // Consumption is counted from the attempt records' field, split by `;`, by sentence and by nested bullets; an entry that states no source or no status is unclassified, a placeholder counts nothing.
-  test('methodology counts observed, self-reported, consumed, missing and unclassified', async () => {
-    const out = await usageOf(methodologyFiles());
-    assert.deepEqual(
-      out.resources.map((entry) => entry.consumption),
-      expectedUsage.map((entry) => entry.consumption),
-    );
-  });
-
-  // A sentence about one resource gives its status to no other resource on the same line, and the dot of a `.md` path ends no sentence.
-  test('methodology reads each sentence of a consumption line on its own', async () => {
-    const files = injected();
-    files.put(
-      'initiatives/I0022/jobs/J001/A001.md',
-      '# attempt\n\n- Required-resource consumption: skills/isswf-tdd/SKILL.md read in full (self-reported). The planner was not read (self-reported).\n',
-    );
-    const out = await usageOf(files);
-    assert.deepEqual(
-      out.resources.map(({ resource, consumption }) => [resource, consumption.consumed, consumption.missing]),
-      [
-        ['isswf-tdd', 1, 0],
-        ['planner', 0, 1],
-        ['isswf-interview', 0, 0],
-      ],
-    );
+    assert.deepEqual(out.resources, expectedUsage);
   });
 
   // The same records with CRLF line endings parse the same, and the named initiatives bound the report.
