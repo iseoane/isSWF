@@ -89,18 +89,25 @@ The [report](report.md) gives the saving, the loss and the check of each one.
 
 - Merged into initiative/I0144; V001 pass; job-tier stamp at 70bc4f30 (exit 0, 381 s); the CI times are written at the close
 - merge risk: high (V001)
+- CI times of the first pull request (142, run 52771225000), Windows, against the pull request of I0143 (run 52702168608): review handoff and preparation 332 s (508 s), tools and records 214 s (66 s). The slowest job took 519 s (508 s): it is now `Package and host discovery`, which took 407 to 464 s in four earlier runs. So this run did not wait less; one run does not show the usual saving
 
 ## J004
 
-- Status: in-progress
+- Status: completed
 - Size: XS, it removes a count and its test
 - Objective: `isswf-misses methodology` no longer prints counts that mislead
 - Depends on: J003
 - Brief: [brief-r1.md](jobs/J004/brief-r1.md)
 - Blocker: None.
-- Next step: Remove the counts, then the review.
+- Next step: None.
 
 ### Acceptance
 
 - The command prints the decisions and the decline reasons, and no consumption counts
 - The field of the attempt record stays
+
+### Evidence
+
+- V001 pass; job tier passed at 1d91aa97; pull request 142 merged at 6cc96e9c with every Linux and Windows job green at 49c2a53b (run 52771225000)
+- merge risk: medium (V001)
+- Close: the initiative tier took 615 s at 49c2a53b, where the repeated scripts still ran, and 399 s at 6cc96e9c, where they did not; the full check inside it went from 357 s to 123 s. One run each, one script at a time, on the same computer
